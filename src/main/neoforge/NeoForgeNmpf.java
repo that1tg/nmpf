@@ -48,7 +48,7 @@ public final class NeoForgeNmpf {
             Constructor<?> constructor=screenType.getConstructor(ModContainer.class,parentType);
             Object factory=Proxy.newProxyInstance(factoryType.getClassLoader(),new Class<?>[]{factoryType},
                     (proxy,method,args) -> constructor.newInstance(container,args[1]));
-            container.registerExtensionPoint((Class)factoryType,() -> factory);
+            container.registerExtensionPoint((Class)factoryType,factory);
         } catch (Throwable ignored) {}
     }
 
