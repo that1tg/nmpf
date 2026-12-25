@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.UUID;
 
 final class NmpfHostReport {
-    private static final Pattern ONLINE=Pattern.compile("\"online\"\\s*:\\s*true");
     private NmpfHostReport() {}
 
     static String build(List<NmpfRuntime.MappedPort> mappings,int expected,
@@ -99,7 +98,7 @@ final class NmpfHostReport {
             connection.setConnectTimeout(3500); connection.setReadTimeout(3500);
             if (connection.getResponseCode()!=200) return false;
             String body=new String(read(connection.getInputStream()),StandardCharsets.UTF_8);
-            return body.contains("\\"online\\":true") || body.contains("\\"online\\": true");
+            return body.contains("\"online\":true") || body.contains("\"online\": true");
         } catch (Exception ignored) { return false; }
         finally { if (connection!=null) connection.disconnect(); }
     }
