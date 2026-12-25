@@ -1,54 +1,33 @@
 package io.github.that1tg.nmpf.core;
 
-import java.io.InputStream;
-import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Properties;
 
-/** Client-side preferences for the integrated-server status report. */
 public final class NmpfClientOptions {
-    public static volatile boolean showHostReport = true;
-    public static volatile boolean showLanIp = true;
-    public static volatile boolean hideWanIp = false;
-    public static volatile boolean checkServerStatus = true;
+    public static volatile boolean showHostReport=true,showLanIp=true,hideWanIp=false,checkServerStatus=true;
     private static Path file;
-
     private NmpfClientOptions() {}
 
-    public static synchronized void set(boolean report, boolean lan, boolean hideWan, boolean check) {
-        showHostReport = report;
-        showLanIp = lan;
-        hideWanIp = hideWan;
-        checkServerStatus = check;
+    public static synchronized void set(boolean report,boolean lan,boolean hideWan,boolean check) {
+        showHostReport=report; showLanIp=lan; hideWanIp=hideWan; checkServerStatus=check;
     }
 
     public static synchronized void load(Path directory) {
-        file = directory.resolve("client.properties");
-        Properties values = new Properties();
-        if (Files.isRegularFile(file)) {
-            try (InputStream input = Files.newInputStream(file)) { values.load(input); }
-            catch (Exception ignored) {}
-        }
-        showHostReport = Boolean.parseBoolean(values.getProperty("show-host-report", "true"));
-        showLanIp = Boolean.parseBoolean(values.getProperty("show-lan-ip", "true"));
-        hideWanIp = Boolean.parseBoolean(values.getProperty("hide-wan-ip", "false"));
-        checkServerStatus = Boolean.parseBoolean(values.getProperty("check-server-status", "true"));
+        file=directory.resolve("client.cfg");
+        try {
+            int flags=Integer.parseInt(new String(Files.readAllBytes(file),StandardCharsets.US_ASCII).trim());
+            showHostReport=(flags&1)!=0; showLanIp=(flags&2)!=0;
+            hideWanIp=(flags&4)!=0; checkServerStatus=(flags&8)!=0;
+        } catch (Exception ignored) {}
     }
 
     public static synchronized void save() {
-        if (file == null) return;
-        Properties values = new Properties();
-        values.setProperty("show-host-report", Boolean.toString(showHostReport));
-        values.setProperty("show-lan-ip", Boolean.toString(showLanIp));
-        values.setProperty("hide-wan-ip", Boolean.toString(hideWanIp));
-        values.setProperty("check-server-status", Boolean.toString(checkServerStatus));
+        if (file==null) return;
+        int flags=(showHostReport?1:0)|(showLanIp?2:0)|(hideWanIp?4:0)|(checkServerStatus?8:0);
         try {
-            Path parent = file.getParent();
-            if (parent != null) Files.createDirectories(parent);
-            try (OutputStream output = Files.newOutputStream(file)) {
-                values.store(output, "NMPF client preferences");
-            }
+            Files.createDirectories(file.getParent());
+            Files.write(file,Integer.toString(flags).getBytes(StandardCharsets.US_ASCII));
         } catch (Exception ignored) {}
     }
 }

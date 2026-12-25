@@ -9,32 +9,32 @@
 # Keep loader/runtime packages and place shrunk implementation classes in one non-default package.
 -repackageclasses a
 
--keep class io.github.that1tg.nmpf.platform.bukkit.NmpfPlugin {
+-keep,allowoptimization class io.github.that1tg.nmpf.platform.bukkit.NmpfPlugin {
     public <init>();
     public void onEnable();
     public void onDisable();
 }
--keep class io.github.that1tg.nmpf.platform.fabric.FabricNmpf {
+-keep,allowoptimization class io.github.that1tg.nmpf.platform.fabric.FabricNmpf {
     public <init>();
     public void onInitialize();
 }
--keep class io.github.that1tg.nmpf.platform.fabric.FabricModMenu {
+-keep,allowoptimization class io.github.that1tg.nmpf.platform.fabric.FabricModMenu {
     public <init>();
     public com.terraformersmc.modmenu.api.ConfigScreenFactory getModConfigScreenFactory();
 }
--keep class io.github.that1tg.nmpf.platform.forge.ForgeNmpf {
+-keep,allowoptimization class io.github.that1tg.nmpf.platform.forge.ForgeNmpf {
     public <init>();
 }
--keep class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf {
+-keep,allowoptimization class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf {
     public <init>();
     public void onServerStarted(cpw.mods.fml.common.event.FMLServerStartedEvent);
     public void onServerStopping(cpw.mods.fml.common.event.FMLServerStoppingEvent);
 }
--keep class io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf {
+-keep,allowoptimization class io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf {
     public <init>(net.neoforged.fml.ModContainer);
 }
 
--keep class io.github.that1tg.nmpf.platform.velocity.VelocityNmpf {
+-keep,allowoptimization class io.github.that1tg.nmpf.platform.velocity.VelocityNmpf {
     *;
 }
 

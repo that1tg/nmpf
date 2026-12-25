@@ -11,7 +11,7 @@ public final class NatPmpClient {
     /** Sends the NAT-PMP public-address request; valid error replies still confirm NAT-PMP support. */
     public static InetAddress discoverExternalAddress(InetAddress gateway,int timeout) throws NmpfException {
         if (!(gateway instanceof Inet4Address)) throw new NmpfException("NAT-PMP requires IPv4");
-        byte[] b=DatagramSupport.exchange(gateway,new byte[] {0,0},timeout);
+        byte[] b=DatagramSupport.exchangeNatPmp(gateway,new byte[] {0,0},timeout);
         if (b.length<12 || b[0]!=0 || (b[1]&255)!=128) throw new NmpfException("Invalid NAT-PMP address reply");
         int code=DatagramSupport.u16(b,2);
         if (code==1) throw new NmpfException("NAT-PMP v0 unsupported");
@@ -25,8 +25,9 @@ public final class NatPmpClient {
         int op=r.getProtocol().getIpProtocolNumber()==6 ? 1 : 2;
         byte[] b=DatagramSupport.exchange(gateway,packet(op,r.getInternalPort(),r.getExternalPort(),r.getLifetimeSeconds()),timeout);
         validate(b,op);
+        InetAddress external=discoverExternalAddress(gateway,timeout);
         return new PortMappingResult(MappingProtocol.NAT_PMP,r.getInternalPort(),DatagramSupport.u16(b,10),
-                (int)Math.min(Integer.MAX_VALUE,DatagramSupport.u32(b,12)),null,null,gateway);
+                (int)Math.min(Integer.MAX_VALUE,DatagramSupport.u32(b,12)),external,null,gateway);
     }
 
     public void unmap(PortMappingRequest r,PortMappingResult m) throws NmpfException {
