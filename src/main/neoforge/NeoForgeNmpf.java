@@ -3,6 +3,7 @@ package io.github.that1tg.nmpf.platform.neoforge;
 import io.github.that1tg.nmpf.core.NmpfClientOptions;
 import io.github.that1tg.nmpf.core.NmpfRuntime;
 import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.IExtensionPoint;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.loading.FMLPaths;
@@ -48,7 +49,7 @@ public final class NeoForgeNmpf {
             Constructor<?> constructor=screenType.getConstructor(ModContainer.class,parentType);
             Object factory=Proxy.newProxyInstance(factoryType.getClassLoader(),new Class<?>[]{factoryType},
                     (proxy,method,args) -> constructor.newInstance(container,args[1]));
-            container.registerExtensionPoint((Class)factoryType,factory);
+            container.registerExtensionPoint((Class)factoryType,(IExtensionPoint)factory);
         } catch (Throwable ignored) {}
     }
 
