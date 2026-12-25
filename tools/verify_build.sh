@@ -69,7 +69,7 @@ done
 # them when the server shuts down.
 legacy_code="$(javap -p -s -v -classpath "$jar" "$legacy")"
 grep -Fq 'cpw.mods.fml.common.Mod' <<< "$legacy_code"
-grep -Fq 'FMLServerStartingEvent' <<< "$legacy_code"
+grep -Fq 'FMLServerStartedEvent' <<< "$legacy_code"
 grep -Fq 'FMLServerStoppingEvent' <<< "$legacy_code"
 forge_code="$(javap -p -s -v -classpath "$jar" "$forge")"
 grep -Fq 'net.minecraftforge.fml.common.Mod' <<< "$forge_code"

@@ -10,46 +10,56 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 
 @Mod("nmpf")
 public final class NeoForgeNmpf {
     private static final ModConfigSpec CLIENT_SPEC;
-    private static final ModConfigSpec.BooleanValue SHOW_HOST_REPORT;
-    private static final ModConfigSpec.BooleanValue SHOW_LAN_IP;
-    private static final ModConfigSpec.BooleanValue HIDE_WAN_IP;
-    private static final ModConfigSpec.BooleanValue CHECK_SERVER_STATUS;
+    private static final ModConfigSpec.BooleanValue SHOW_HOST_REPORT,SHOW_LAN_IP,HIDE_WAN_IP,CHECK_SERVER_STATUS;
     static {
-        ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
-        SHOW_HOST_REPORT = builder.define("showHostReport", true);
-        SHOW_LAN_IP = builder.define("showLanIp", true);
-        HIDE_WAN_IP = builder.define("hideWanIp", false);
-        CHECK_SERVER_STATUS = builder.define("checkServerStatus", true);
-        CLIENT_SPEC = builder.build();
+        ModConfigSpec.Builder builder=new ModConfigSpec.Builder();
+        SHOW_HOST_REPORT=builder.define("showHostReport",true);
+        SHOW_LAN_IP=builder.define("showLanIp",true);
+        HIDE_WAN_IP=builder.define("hideWanIp",false);
+        CHECK_SERVER_STATUS=builder.define("checkServerStatus",true);
+        CLIENT_SPEC=builder.build();
     }
 
-    private final Path directory = FMLPaths.CONFIGDIR.get().resolve("nmpf");
+    private final Path directory=FMLPaths.CONFIGDIR.get().resolve("nmpf");
     private NmpfRuntime runtime;
 
     public NeoForgeNmpf(ModContainer container) {
-        container.registerConfig(ModConfig.Type.CLIENT, CLIENT_SPEC);
+        container.registerConfig(ModConfig.Type.CLIENT,CLIENT_SPEC);
+        registerClientScreen(container);
         NeoForge.EVENT_BUS.addListener((ServerStartedEvent event) -> startServer(event));
         NeoForge.EVENT_BUS.addListener((ServerStoppingEvent event) -> stopServer());
     }
 
+    @SuppressWarnings({"unchecked","rawtypes"})
+    private static void registerClientScreen(ModContainer container) {
+        try {
+            Class<?> environment=Class.forName("net.neoforged.fml.loading.FMLEnvironment");
+            if (!"CLIENT".equals(String.valueOf(environment.getField("dist").get(null)))) return;
+            Class<?> factoryType=Class.forName("net.neoforged.neoforge.client.gui.IConfigScreenFactory");
+            Class<?> screenType=Class.forName("net.neoforged.neoforge.client.gui.ConfigurationScreen");
+            Class<?> parentType=Class.forName("net.minecraft.client.gui.screens.Screen");
+            Constructor<?> constructor=screenType.getConstructor(ModContainer.class,parentType);
+            Object factory=Proxy.newProxyInstance(factoryType.getClassLoader(),new Class<?>[]{factoryType},
+                    (proxy,method,args) -> constructor.newInstance(container,args[1]));
+            container.registerExtensionPoint((Class)factoryType,() -> factory);
+        } catch (Throwable ignored) {}
+    }
+
     private void startServer(Object event) {
-        Object server = serverFrom(event);
-        NmpfClientOptions.set(SHOW_HOST_REPORT.get(), SHOW_LAN_IP.get(),
-                HIDE_WAN_IP.get(), CHECK_SERVER_STATUS.get());
-        if (runtime != null) runtime.stop();
-        runtime = NmpfRuntime.start(directory, server);
+        NmpfClientOptions.set(SHOW_HOST_REPORT.get(),SHOW_LAN_IP.get(),HIDE_WAN_IP.get(),CHECK_SERVER_STATUS.get());
+        if (runtime!=null) runtime.stop();
+        runtime=NmpfRuntime.start(directory,serverFrom(event));
     }
 
     private void stopServer() {
-        if (runtime != null) {
-            runtime.stop();
-            runtime = null;
-        }
+        if (runtime!=null) { runtime.stop(); runtime=null; }
     }
 
     private static Object serverFrom(Object event) {

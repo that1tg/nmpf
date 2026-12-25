@@ -86,7 +86,7 @@ Existing `config.txt` settings in the previous `UPnP` data directory are copied 
 
 ## Client settings and status report
 
-Fabric / Quilt exposes client preferences through Mod Menu when Mod Menu and Cloth Config are installed. Fabric API / QFAPI provides lifecycle events for integrated-server reporting. Forge and NeoForge register a native client configuration spec.
+Fabric / Quilt exposes client preferences through Mod Menu when Mod Menu and Cloth Config are installed. Fabric API / QFAPI provides integrated-server lifecycle events. Forge uses a Cloth Config screen through its config button, and NeoForge uses its built-in config screen.
 
 - `showHostReport`: show the report (default: `true`).
 - `showLanIp`: include the LAN address (default: `true`).
@@ -95,7 +95,7 @@ Fabric / Quilt exposes client preferences through Mod Menu when Mod Menu and Clo
 
 The report is sent only to the integrated-server owner in chat; it is never broadcast to other players. Dedicated servers and Velocity write the report to the local console. Java TCP endpoints are checked through mcstatus.io's Java status API, and UDP endpoints through its Bedrock status API. `SERVER STATE: SUCCESS` requires every configured mapping to succeed and, when reachability checks are enabled, every mapped endpoint to report online. A successful router mapping alone does not prove public reachability.
 
-The legacy Forge 1.7.x adapter reads client preferences from `config/nmpf/client.properties`; its older loader API does not provide the modern Forge config-spec screen.
+The legacy Forge 1.7.x adapter reads client preferences from `config/nmpf/client.properties`; its older loader API does not provide the modern config screen. On Fabric and Forge, the client preferences are stored in `config/nmpf/client.properties`.
 
 ## Project layout
 
