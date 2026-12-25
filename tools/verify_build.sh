@@ -18,6 +18,7 @@ class_path() { printf '%s.class' "${1//.//}"; }
 adapters=(
   io.github.that1tg.nmpf.platform.bukkit.NmpfPlugin
   io.github.that1tg.nmpf.platform.fabric.FabricNmpf
+  io.github.that1tg.nmpf.platform.fabric.FabricModMenu
   io.github.that1tg.nmpf.platform.forge.ForgeNmpf
   io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf
   io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf
@@ -43,6 +44,7 @@ done
 
 bukkit="${mapped[io.github.that1tg.nmpf.platform.bukkit.NmpfPlugin]}"
 fabric="${mapped[io.github.that1tg.nmpf.platform.fabric.FabricNmpf]}"
+fabric_menu="${mapped[io.github.that1tg.nmpf.platform.fabric.FabricModMenu]}"
 forge="${mapped[io.github.that1tg.nmpf.platform.forge.ForgeNmpf]}"
 legacy="${mapped[io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf]}"
 neo="${mapped[io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf]}"
@@ -51,6 +53,7 @@ velocity="${mapped[io.github.that1tg.nmpf.platform.velocity.VelocityNmpf]}"
 grep -Fq "main: $bukkit" <(unzip -p "$jar" plugin.yml)
 grep -Fq "version: $version" <(unzip -p "$jar" plugin.yml)
 grep -Fq "$fabric" <(unzip -p "$jar" fabric.mod.json)
+grep -Fq "$fabric_menu" <(unzip -p "$jar" fabric.mod.json)
 grep -Fq "$velocity" <(unzip -p "$jar" velocity-plugin.json)
 grep -Fxq 'folia-supported: true' <(unzip -p "$jar" plugin.yml)
 for descriptor in fabric.mod.json META-INF/mods.toml META-INF/neoforge.mods.toml velocity-plugin.json; do
@@ -62,15 +65,20 @@ for descriptor in fabric.mod.json META-INF/mods.toml META-INF/neoforge.mods.toml
   fi
 done
 
-# Platform descriptors must point to valid entrypoints. The compact run-#232
-# adapters use NmpfRuntime's JVM shutdown hook where a native stop event
-# would add several KB across Fabric, Forge and NeoForge.
+# Loader adapters must start mappings on server lifecycle events and stop
+# them when the server shuts down.
 legacy_code="$(javap -p -s -v -classpath "$jar" "$legacy")"
 grep -Fq 'cpw.mods.fml.common.Mod' <<< "$legacy_code"
+grep -Fq 'FMLServerStartingEvent' <<< "$legacy_code"
+grep -Fq 'FMLServerStoppingEvent' <<< "$legacy_code"
 forge_code="$(javap -p -s -v -classpath "$jar" "$forge")"
 grep -Fq 'net.minecraftforge.fml.common.Mod' <<< "$forge_code"
+grep -Fq 'ServerStartedEvent' <<< "$forge_code"
+grep -Fq 'ServerStoppingEvent' <<< "$forge_code"
 neo_code="$(javap -p -s -v -classpath "$jar" "$neo")"
 grep -Fq 'net.neoforged.fml.common.Mod' <<< "$neo_code"
+grep -Fq 'ServerStartedEvent' <<< "$neo_code"
+grep -Fq 'ServerStoppingEvent' <<< "$neo_code"
 fabric_code="$(javap -p -s -v -classpath "$jar" "$fabric")"
 grep -Fq 'net.fabricmc.api.ModInitializer' <<< "$fabric_code"
 grep -Fq 'onInitialize' <<< "$fabric_code"

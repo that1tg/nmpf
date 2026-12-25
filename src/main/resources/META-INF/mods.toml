@@ -12,11 +12,11 @@ modId="forge"
 mandatory=false
 versionRange="[25,)"
 ordering="NONE"
-side="SERVER"
+side="BOTH"
 
 [[dependencies.nmpf]]
 modId="minecraft"
 mandatory=true
 versionRange="[1.13,)"
 ordering="NONE"
-side="SERVER"
+side="BOTH"

@@ -24,6 +24,7 @@ public final class NmpfRuntime {
 
     private final Path directory;
     private final Log log;
+    private final Object reportServer;
     private NmpfClient client = NmpfClient.create();
     private MappingProtocol mappingProtocol;
     private List<MappedPort> mappings = new ArrayList<MappedPort>();
@@ -31,16 +32,25 @@ public final class NmpfRuntime {
     private boolean closeOnStop = true, started;
     private volatile boolean stopped;
     private ScheduledExecutorService executor;
-    private Thread shutdownHook, networkThread, cleanupThread;
+    private Thread shutdownHook, networkThread, cleanupThread, reportThread;
 
     public NmpfRuntime(Path directory, Log log) {
+        this(directory, log, null);
+    }
+
+    public NmpfRuntime(Path directory, Log log, Object server) {
         if (directory == null || log == null) throw new IllegalArgumentException("directory and log required");
         this.directory = directory;
         this.log = log;
+        this.reportServer = server;
     }
 
     public static NmpfRuntime start(Path directory) {
-        NmpfRuntime runtime = new NmpfRuntime(directory, jul(Logger.getLogger("NMPF")));
+        return start(directory, null);
+    }
+
+    public static NmpfRuntime start(Path directory, Object server) {
+        NmpfRuntime runtime = new NmpfRuntime(directory, jul(Logger.getLogger("NMPF")), server);
         runtime.start();
         return runtime;
     }
@@ -99,6 +109,8 @@ public final class NmpfRuntime {
             service = executor;
             executor = null;
         }
+        Thread reporter = reportThread;
+        if (reporter != null) reporter.interrupt();
         try {
             shutdownLog("Shutdown requested.");
             if (shutdownHook != null) {
@@ -225,7 +237,37 @@ public final class NmpfRuntime {
             for (int port : udp) map(port, TransportProtocol.UDP);
         } finally {
             writeLog(0, "Port mapping attempts finished.");
+            startStatusReport();
         }
+    }
+
+    private void startStatusReport() {
+        final int expected = tcp.length + udp.length;
+        if (expected == 0 || stopped || !NmpfClientOptions.showHostReport) return;
+        final List<NmpfHostReport.Endpoint> endpoints = new ArrayList<NmpfHostReport.Endpoint>();
+        synchronized (this) {
+            if (stopped) return;
+            for (MappedPort mapped : mappings)
+                endpoints.add(new NmpfHostReport.Endpoint(mapped.request.getProtocol(), mapped.result));
+        }
+        final boolean showLan = NmpfClientOptions.showLanIp;
+        final boolean hideWan = NmpfClientOptions.hideWanIp;
+        final boolean checkStatus = NmpfClientOptions.checkServerStatus;
+        Thread reporter = new Thread(() -> {
+            try {
+                String report = NmpfHostReport.build(endpoints, expected, showLan, hideWan, checkStatus);
+                if (!stopped && !Thread.currentThread().isInterrupted())
+                    NmpfHostReport.publish(reportServer, report, log);
+            } catch (RuntimeException error) {
+                writeLog(1, "Status report failed: " + message(error));
+            }
+        }, "NMPF-Status-Check");
+        reporter.setDaemon(true);
+        synchronized (this) {
+            if (stopped) return;
+            reportThread = reporter;
+        }
+        reporter.start();
     }
 
     private void map(int port, TransportProtocol transport) {

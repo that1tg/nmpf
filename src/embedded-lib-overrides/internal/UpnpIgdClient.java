@@ -153,11 +153,11 @@ public final class UpnpIgdClient {
             x.close();
             if (bestControl==null) return null;
             URL root=base==null || base.trim().isEmpty() ? location : new URL(base.trim());
-            URL control=new URL(root,bestControl);
+            URL controlUrl=new URL(root,bestControl);
             validateUrl(root,gateway);
-            validateUrl(control,gateway);
+            validateUrl(controlUrl,gateway);
             NetworkInterface ni=NetworkInterface.getByInetAddress(local);
-            return new Service(control,bestType,gateway,local,ni==null ? null : ni.getName());
+            return new Service(controlUrl,bestType,gateway,local,ni==null ? null : ni.getName());
         } finally { c.disconnect(); }
     }
 

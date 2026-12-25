@@ -16,17 +16,24 @@
     public void onDisable();
 }
 -keep class io.github.that1tg.nmpf.platform.fabric.FabricNmpf {
-    public <init>();
-    public void onInitialize();
+    *;
+}
+-keep class io.github.that1tg.nmpf.platform.fabric.FabricModMenu {
+    *;
+}
+-keep class io.github.that1tg.nmpf.platform.fabric.NmpfFabricConfigScreen {
+    *;
 }
 -keep class io.github.that1tg.nmpf.platform.forge.ForgeNmpf {
     public <init>();
 }
 -keep class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf {
     public <init>();
+    public void onServerStarting(cpw.mods.fml.common.event.FMLServerStartingEvent);
+    public void onServerStopping(cpw.mods.fml.common.event.FMLServerStoppingEvent);
 }
 -keep class io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf {
-    public <init>();
+    public <init>(net.neoforged.fml.ModContainer);
 }
 
 -keep class io.github.that1tg.nmpf.platform.velocity.VelocityNmpf {

@@ -3,13 +3,23 @@
   "id": "nmpf",
   "version": "${version}",
   "name": "NMPF",
-  "environment": "server",
+  "environment": "*",
   "entrypoints": {
-    "main": ["io.github.that1tg.nmpf.platform.fabric.FabricNmpf"]
+    "main": [
+      "io.github.that1tg.nmpf.platform.fabric.FabricNmpf"
+    ],
+    "modmenu": [
+      "io.github.that1tg.nmpf.platform.fabric.FabricModMenu"
+    ]
   },
   "depends": {
     "fabricloader": ">=0.4.0",
     "minecraft": ">=1.14",
     "java": ">=8"
+  },
+  "suggests": {
+    "fabric-api": "*",
+    "modmenu": "*",
+    "cloth-config": "*"
   }
 }

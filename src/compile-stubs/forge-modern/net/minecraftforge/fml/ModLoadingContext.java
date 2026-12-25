@@ -1,0 +1,1 @@
+package net.minecraftforge.fml; import net.minecraftforge.common.ForgeConfigSpec; import net.minecraftforge.fml.config.ModConfig; public final class ModLoadingContext { public static ModLoadingContext get() { return null; } public void registerConfig(ModConfig.Type type, ForgeConfigSpec spec) {} }

@@ -1,0 +1,1 @@
+package net.minecraftforge.common; public class ForgeConfigSpec { public static class Builder { public BooleanValue define(String name, boolean value) { return null; } public ForgeConfigSpec build() { return null; } } public static class BooleanValue { public Boolean get() { return false; } } }

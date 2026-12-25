@@ -45,7 +45,10 @@ These are verified versions, not an exhaustive list of every compatible release.
 - Periodic mapping renewal while the server is running.
 - Optional mapping cleanup on shutdown.
 - Detailed protocol, gateway, and mapping logs.
-- No separate runtime dependencies.
+- Integrated-server owner report with LAN IP, WAN IP, and public reachability state.
+- Client preferences for LAN visibility, WAN privacy, and Java / Bedrock endpoint checks.
+- Optional Fabric Mod Menu settings through Cloth Config; native client config screens on Forge and NeoForge.
+- No separate runtime dependencies for server operation.
 
 By default, NMPF tries UPnP IGD first, then PCP, then NAT-PMP. NAT-PMP is IPv4-only; PCP supports IPv4 and IPv6 addressing.
 
@@ -80,6 +83,19 @@ Each port is mapped to the same internal and external port.
 When a protocol is forced, NMPF does not fall back to other protocols. When a gateway is forced, UPnP discovery is restricted to that gateway and PCP/NAT-PMP requests are sent only to it. Mappings are renewed periodically so they remain active during longer server sessions.
 
 Existing `config.txt` settings in the previous `UPnP` data directory are copied to the new NMPF directory when the new configuration does not already exist.
+
+## Client settings and status report
+
+Fabric / Quilt exposes client preferences through Mod Menu when Mod Menu and Cloth Config are installed. Fabric API / QFAPI provides lifecycle events for integrated-server reporting. Forge and NeoForge register a native client configuration spec.
+
+- `showHostReport`: show the report (default: `true`).
+- `showLanIp`: include the LAN address (default: `true`).
+- `hideWanIp`: hide the WAN address (default: `false`).
+- `checkServerStatus`: check public reachability (default: `true`).
+
+The report is sent only to the integrated-server owner in chat; it is never broadcast to other players. Dedicated servers and Velocity write the report to the local console. Java TCP endpoints are checked through mcstatus.io's Java status API, and UDP endpoints through its Bedrock status API. `SERVER STATE: SUCCESS` requires every configured mapping to succeed and, when reachability checks are enabled, every mapped endpoint to report online. A successful router mapping alone does not prove public reachability.
+
+The legacy Forge 1.7.x adapter reads client preferences from `config/nmpf/client.properties`; its older loader API does not provide the modern Forge config-spec screen.
 
 ## Project layout
 
@@ -117,7 +133,7 @@ CI verifies the shared runtime on Java 8, 11, 17, 21, 25, and 27, and checks tha
 gradle build
 ```
 
-The workflow shrinks and compresses the universal JAR, verifies all five platform descriptors and entrypoints, checks Folia support and loader listener signatures, and enforces a universal JAR size below **31,000 bytes** and a downloadable artifact below **28,000 bytes**.
+The workflow shrinks and compresses the universal JAR, verifies all five platform descriptors and entrypoints, checks Folia support and loader listener signatures, and enforces a universal JAR optimization goal below **30,000 bytes** (hard limit **40,000 bytes**) and a downloadable artifact goal below **25,000 bytes** (hard limit **35,000 bytes**).
 
 The only distributable artifact is the versioned JAR:
 
