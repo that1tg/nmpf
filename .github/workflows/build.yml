@@ -1,0 +1,360 @@
+name: Build NMPF Universal JAR
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: nmpf-universal-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.value }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Read project version
+        id: version
+        run: |
+          version="$(sed -n 's/^version=//p' gradle.properties | head -n 1)"
+          test -n "$version"
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Sync embedded NMPF Library
+        id: sync
+        run: |
+          expected="$(tr -d '\r\n' < NMPF-LIB-COMMIT)"
+          if [[ ! "$expected" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::NMPF-LIB-COMMIT must contain a full 40-character commit SHA."
+            exit 1
+          fi
+          git init "$RUNNER_TEMP/nmpf-lib"
+          git -C "$RUNNER_TEMP/nmpf-lib" remote add origin https://github.com/that1tg/nmpf-lib.git
+          git -C "$RUNNER_TEMP/nmpf-lib" fetch --depth 1 origin "$expected"
+          git -C "$RUNNER_TEMP/nmpf-lib" checkout --detach FETCH_HEAD
+          actual="$(git -C "$RUNNER_TEMP/nmpf-lib" rev-parse HEAD)"
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error::Fetched NMPF Library commit mismatch. Expected $expected, got $actual."
+            exit 1
+          fi
+          python tools/sync_embedded_lib.py "$RUNNER_TEMP/nmpf-lib"
+
+      - name: Build universal JAR
+        run: gradle --no-daemon build
+
+      - name: Compress universal JAR
+        run: |
+          python -m pip install --disable-pip-version-check zopfli==0.2.3.post1
+          python tools/compress_jars.py "build/libs/NMPF-${{ steps.version.outputs.value }}.jar"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NMPF-${{ steps.version.outputs.value }}.zip
+          path: build/libs/NMPF-${{ steps.version.outputs.value }}.jar
+          if-no-files-found: error
+          compression-level: 9
+          retention-days: 30
+
+      - name: Upload size diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: NMPF-size-diagnostics
+          path: |
+            build/reports/proguard/universal.map
+            build/intermediates/universal/NMPF-${{ steps.version.outputs.value }}-universal-raw.jar
+          if-no-files-found: warn
+          compression-level: 0
+          retention-days: 7
+
+      - name: Verify universal JAR structure
+        run: bash tools/verify_build.sh "${{ steps.version.outputs.value }}" 40000
+
+      - name: Confirm pinned library synchronization
+        run: |
+          echo "Build uses the exact NMPF Library commit recorded in NMPF-LIB-COMMIT."
+
+  size-check:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: NMPF-${{ needs.build.outputs.version }}.zip
+          path: universal
+      - name: Enforce 31,000-byte universal JAR target
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          jars=(universal/NMPF-*.jar)
+          test "${#jars[@]}" -eq 1
+          size="$(stat -c %s "${jars[0]}")"
+          echo "Universal JAR size: $size bytes"
+          if (( size >= 31000 )); then
+            echo "::error::Universal JAR is $size bytes; it must be below 31,000 bytes."
+            exit 1
+          fi
+          artifact_size="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[] | select(.name == "NMPF-${{ needs.build.outputs.version }}.zip") | .size_in_bytes' | head -n 1)"
+          if [[ ! "$artifact_size" =~ ^[0-9]+$ ]]; then
+            echo "::error::Could not determine the downloadable ZIP artifact size."
+            exit 1
+          fi
+          echo "Downloadable ZIP size: $artifact_size bytes"
+          if (( artifact_size >= 28000 )); then
+            echo "::error::Downloadable ZIP is $artifact_size bytes; it must be below 28,000 bytes."
+            exit 1
+          fi
+
+  compatibility:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        java: ['8', '11', '17', '21', '25', '27-ea']
+    steps:
+      - uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: ${{ matrix.java }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: NMPF-${{ needs.build.outputs.version }}.zip
+          path: universal
+
+      - name: Test runtime on Java ${{ matrix.java }}
+        run: |
+          cat > CompatibilitySmoke.java <<'JAVA'
+          import java.lang.reflect.Constructor;
+          import java.lang.reflect.Method;
+          import java.lang.reflect.Proxy;
+          import java.nio.file.Path;
+          import java.nio.file.Paths;
+          import java.util.Enumeration;
+          import java.util.jar.JarEntry;
+          import java.util.jar.JarFile;
+          public final class CompatibilitySmoke {
+              public static void main(String[] args) throws Exception {
+                  ClassLoader loader = CompatibilitySmoke.class.getClassLoader();
+                  try (JarFile jar = new JarFile(args[0])) {
+                      Enumeration<JarEntry> entries = jar.entries();
+                      while (entries.hasMoreElements()) {
+                          String entry = entries.nextElement().getName();
+                          if (!entry.endsWith(".class")) continue;
+                          String name = entry.substring(0, entry.length() - 6).replace('/', '.');
+                          try {
+                              Class<?> type = Class.forName(name, false, loader);
+                              for (Constructor<?> constructor : type.getConstructors()) {
+                                  Class<?>[] parameters = constructor.getParameterTypes();
+                                  if (parameters.length != 2 || parameters[0] != Path.class || !parameters[1].isInterface()) continue;
+                                  boolean callback = false;
+                                  for (Method method : parameters[1].getMethods()) {
+                                      Class<?>[] p = method.getParameterTypes();
+                                      if (method.getReturnType() == void.class && p.length == 2
+                                              && p[0] == int.class && p[1] == String.class) callback = true;
+                                  }
+                                  if (!callback) continue;
+                                  Object log = Proxy.newProxyInstance(loader, new Class<?>[] { parameters[1] },
+                                      (proxy, method, values) -> null);
+                                  constructor.newInstance(Paths.get("nmpf-ci-test"), log);
+                                  System.out.println("NMPF runtime constructed on Java " + System.getProperty("java.version"));
+                                  return;
+                              }
+                          } catch (LinkageError | ReflectiveOperationException ignored) {
+                          }
+                      }
+                  }
+                  throw new IllegalStateException("NMPF runtime constructor not found");
+              }
+          }
+          JAVA
+          jar="universal/NMPF-${{ needs.build.outputs.version }}.jar"
+          test -f "$jar"
+          test "$(find universal -name '*.jar' | wc -l)" -eq 1
+          javac -cp "$jar" CompatibilitySmoke.java
+          java -Xverify:all -cp "$jar:." CompatibilitySmoke "$jar"
+
+
+  minecraft-integration:
+    if: ${{ vars.MINECRAFT_EULA_ACCEPTED == 'true' }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The legacy Spigot 1.7.10 artifact is no longer available from the
+          # test image's configured download source; verify the older API on 1.8.8.
+          - server: spigot-1.8.8
+            type: SPIGOT
+            version: '1.8.8'
+            image: itzg/minecraft-server:java8
+            directory: plugins
+          - server: fabric-1.14.4
+            type: FABRIC
+            version: '1.14.4'
+            image: itzg/minecraft-server:java8
+            directory: mods
+          - server: quilt-1.14.4
+            type: QUILT
+            version: '1.14.4'
+            image: itzg/minecraft-server:java17
+            directory: mods
+          - server: neoforge-1.20.2
+            type: NEOFORGE
+            version: '1.20.2'
+            image: itzg/minecraft-server:java17
+            directory: mods
+          - server: paper-1.12.2
+            type: PAPER
+            version: '1.12.2'
+            image: itzg/minecraft-server:java8
+            directory: plugins
+          - server: paper-26.4.1
+            type: PAPER
+            version: '26.4.1'
+            image: itzg/minecraft-server:java25
+            directory: plugins
+          - server: fabric-1.21
+            type: FABRIC
+            version: '1.21'
+            image: itzg/minecraft-server:java21
+            directory: mods
+          - server: fabric-26.4.1
+            type: FABRIC
+            version: '26.4.1'
+            image: itzg/minecraft-server:java25
+            directory: mods
+          - server: quilt-1.21
+            type: QUILT
+            version: '1.21'
+            image: itzg/minecraft-server:java21
+            directory: mods
+          - server: quilt-26.3
+            type: QUILT
+            version: '26.3'
+            image: itzg/minecraft-server:java25
+            directory: mods
+          # Forge 1.7.2's upstream LaunchWrapper crashes before mod discovery
+          # on current Java 8 runtimes; Forge 1.7.10 is the oldest runnable test.
+
+          - server: forge-1.7.10
+            type: FORGE
+            version: '1.7.10'
+            image: itzg/minecraft-server:java8
+            directory: mods
+          - server: forge-1.12.2
+            type: FORGE
+            version: '1.12.2'
+            image: itzg/minecraft-server:java8
+            directory: mods
+          - server: forge-1.21
+            type: FORGE
+            version: '1.21'
+            image: itzg/minecraft-server:java21
+            directory: mods
+          - server: forge-26.4.1
+            type: FORGE
+            version: '26.4.1'
+            image: itzg/minecraft-server:java25
+            directory: mods
+          - server: neoforge-1.21
+            type: NEOFORGE
+            version: '1.21'
+            image: itzg/minecraft-server:java21
+            directory: mods
+          - server: neoforge-26.4.1
+            type: NEOFORGE
+            version: '26.4.1'
+            image: itzg/minecraft-server:java25
+            directory: mods
+          - server: folia-1.19.4
+            type: FOLIA
+            version: '1.19.4'
+            image: itzg/minecraft-server:java17
+            directory: plugins
+          - server: folia-26.3
+            type: FOLIA
+            version: '26.3'
+            image: itzg/minecraft-server:java25
+            directory: plugins
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: NMPF-${{ needs.build.outputs.version }}.zip
+          path: universal
+
+      - name: Test Minecraft server lifecycle
+        env:
+          UNIVERSAL_DIR: universal
+          SERVER_NAME: ${{ matrix.server }}
+          SERVER_TYPE: ${{ matrix.type }}
+          SERVER_VERSION: ${{ matrix.version }}
+          SERVER_IMAGE: ${{ matrix.image }}
+          SERVER_DIRECTORY: ${{ matrix.directory }}
+          MINECRAFT_EULA_ACCEPTED: ${{ vars.MINECRAFT_EULA_ACCEPTED }}
+          NEOFORGE_VERSION: ${{ matrix.server == 'neoforge-26.4.1' && 'beta' || '' }}
+          # Fabric lifecycle events are provided by Fabric API; QSL bundles QFAPI for Quilt 1.21.
+          MODRINTH_PROJECTS: ${{ matrix.type == 'FABRIC' && 'fabric-api' || matrix.server == 'quilt-1.21' && 'qsl:beta' || '' }}
+        run: bash tools/test_server_worker.sh
+
+  velocity-integration:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - server: velocity-3.4.0
+            version: '3.4.0'
+            image: itzg/mc-proxy:java21
+          - server: velocity-4.4.1
+            version: '4.4.1'
+            image: itzg/mc-proxy:java25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: NMPF-${{ needs.build.outputs.version }}.zip
+          path: universal
+
+      - name: Test Velocity proxy lifecycle
+        env:
+          UNIVERSAL_DIR: universal
+          SERVER_NAME: ${{ matrix.server }}
+          SERVER_TYPE: VELOCITY
+          SERVER_VERSION: ${{ matrix.version }}
+          SERVER_IMAGE: ${{ matrix.image }}
+          SERVER_DIRECTORY: plugins
+        run: bash tools/test_server_worker.sh
+
+  minecraft-eula-notice:
+    if: ${{ vars.MINECRAFT_EULA_ACCEPTED != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Explain skipped Minecraft server tests
+        run: echo "::notice::Minecraft server tests were skipped. They run only after an adult has reviewed the Minecraft EULA and configured the repository Actions variable MINECRAFT_EULA_ACCEPTED=true."

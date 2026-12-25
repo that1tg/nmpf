@@ -1,0 +1,286 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${UNIVERSAL_DIR:?UNIVERSAL_DIR is required}"
+: "${SERVER_NAME:?SERVER_NAME is required}"
+: "${SERVER_TYPE:?SERVER_TYPE is required}"
+: "${SERVER_VERSION:?SERVER_VERSION is required}"
+: "${SERVER_IMAGE:?SERVER_IMAGE is required}"
+: "${SERVER_DIRECTORY:?SERVER_DIRECTORY is required}"
+
+shopt -s nullglob
+jars=("$UNIVERSAL_DIR"/NMPF-*.jar)
+if (( ${#jars[@]} != 1 )); then
+  echo "::error::Expected exactly one universal NMPF JAR; found ${#jars[@]}."
+  exit 1
+fi
+
+if [[ "$SERVER_TYPE" != "VELOCITY" && "${MINECRAFT_EULA_ACCEPTED:-}" != "true" ]]; then
+  echo "::error::Minecraft server tests require the MINECRAFT_EULA_ACCEPTED repository variable."
+  exit 1
+fi
+
+workdir="$(mktemp -d)"
+container="nmpf-ci-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}-${SERVER_NAME}"
+container="${container,,}"
+container="${container//[^a-z0-9_.-]/-}"
+
+cleanup() {
+  state="$(docker inspect -f '{{.State.Status}}' "$container" 2>/dev/null || true)"
+  if [[ "$state" == "running" ]]; then
+    docker stop --time 120 "$container" >/dev/null 2>&1 || true
+  fi
+  docker rm -f "$container" >/dev/null 2>&1 || true
+  sudo rm -rf -- "$workdir" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+print_server_diagnostics() {
+  local output trace_output
+  output="$(docker logs "$container" 2>&1 | grep -Ei 'NMPF|Mapped|Closed|Cleanup|Shutdown|Stopping|Done \\(|Listening on|error|exception|failed' | tail -n 100 || true)"
+  trace_output=""
+  if docker cp "$container:/tmp/nmpf-shutdown.log" "$workdir/nmpf-shutdown.log" >/dev/null 2>&1; then
+    trace_output="$(cat "$workdir/nmpf-shutdown.log" 2>/dev/null || true)"
+  fi
+  output="$(printf '%s\n%s' "$output" "$trace_output")"
+  if [[ -z "$output" ]]; then
+    output="$(docker logs --tail 100 "$container" 2>&1 || true)"
+  fi
+  if [[ -n "$output" ]]; then
+    while IFS= read -r line; do
+      printf '::notice title=%s diagnostic::%s\n' "$SERVER_NAME" "$line"
+    done <<<"$output"
+  else
+    printf '::notice title=%s diagnostic::No server output was available.\n' "$SERVER_NAME"
+  fi
+}
+mkdir -p "$workdir/data" "$workdir/server" "$workdir/plugins" "$workdir/mods"
+cp "${jars[0]}" "$workdir/$SERVER_DIRECTORY/$(basename "${jars[0]}")"
+
+if ! docker pull "$SERVER_IMAGE" >/dev/null 2>&1; then
+  echo "::error title=$SERVER_NAME::Could not pull the configured test image."
+  exit 1
+fi
+
+neoforge_args=()
+if [[ -n "${NEOFORGE_VERSION:-}" ]]; then
+  neoforge_args=(-e "NEOFORGE_VERSION=$NEOFORGE_VERSION")
+fi
+
+rcon_args=()
+if [[ "$SERVER_TYPE" == "FORGE" && "$SERVER_VERSION" == "1.7.10" ]] ||
+   [[ "$SERVER_TYPE" == "SPIGOT" && "$SERVER_VERSION" == "1.8.8" ]]; then
+  # These legacy server images have an unreliable RCON stop path. Use the
+  # image's named console pipe so "stop" reaches the server thread directly.
+  rcon_args=(-e ENABLE_RCON=false -e CREATE_CONSOLE_IN_PIPE=true)
+elif [[ "$SERVER_TYPE" == "FOLIA" && "$SERVER_VERSION" == "1.19.4" ]]; then
+  # This legacy Folia build does not shut down cleanly through its RCON stop path.
+  rcon_args=(-e ENABLE_RCON=false -e CREATE_CONSOLE_IN_PIPE=true)
+fi
+
+if [[ "$SERVER_TYPE" == "VELOCITY" ]]; then
+  docker run -d --pull=never --name "$container" \
+    -e TYPE=VELOCITY \
+    -e VELOCITY_VERSION="$SERVER_VERSION" \
+    -e ENABLE_RCON=false \
+    -v "$workdir/server:/server" \
+    -v "$workdir/plugins:/plugins:ro" \
+    "$SERVER_IMAGE" >/dev/null
+else
+  docker run -d --pull=never --name "$container" \
+    -e EULA=TRUE \
+    -e TYPE="$SERVER_TYPE" \
+    -e VERSION="$SERVER_VERSION" \
+    -e MEMORY=2G \
+    -e MAX_PLAYERS=1 \
+    -e ONLINE_MODE=FALSE \
+    -e LEVEL_TYPE=flat \
+    -e VIEW_DISTANCE=2 \
+    -e SIMULATION_DISTANCE=2 \
+    -e "MODRINTH_PROJECTS=${MODRINTH_PROJECTS:-}" \
+    "${neoforge_args[@]}" \
+    "${rcon_args[@]}" \
+    -v "$workdir/data:/data" \
+    -v "$workdir/plugins:/plugins:ro" \
+    -v "$workdir/mods:/mods:ro" \
+    "$SERVER_IMAGE" >/dev/null
+fi
+
+deadline=$((SECONDS + 600))
+ready=false
+while (( SECONDS < deadline )); do
+  state="$(docker inspect -f '{{.State.Status}}' "$container" 2>/dev/null || true)"
+  if [[ "$state" != "running" ]]; then
+    exit_code="$(docker inspect -f '{{.State.ExitCode}}' "$container" 2>/dev/null || echo unknown)"
+    oom_killed="$(docker inspect -f '{{.State.OOMKilled}}' "$container" 2>/dev/null || echo unknown)"
+    echo "::error title=$SERVER_NAME::The server exited before NMPF initialized (exit code $exit_code, OOMKilled=$oom_killed)."
+    print_server_diagnostics
+    exit 1
+  fi
+
+  output="$(docker logs --tail 1000 "$container" 2>&1 || true)"
+  health="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$container" 2>/dev/null || true)"
+  nmpf_started=false
+  server_ready=false
+
+  if grep -Eq "NMPF (is )?starting" <<<"$output"; then
+    nmpf_started=true
+  fi
+
+  if [[ "$health" == "healthy" ]]; then
+    server_ready=true
+  elif [[ "$health" == "none" ]] && grep -Eq 'Done \(|Listening on ' <<<"$output"; then
+    server_ready=true
+  fi
+
+  if [[ "$nmpf_started" == "true" && "$server_ready" == "true" ]]; then
+    ready=true
+    break
+  fi
+
+  sleep 3
+done
+
+if [[ "$ready" != "true" ]]; then
+  echo "::error title=$SERVER_NAME::Timed out waiting for NMPF initialization and server readiness."
+  print_server_diagnostics
+  exit 1
+fi
+
+# Do not stop the server while the asynchronous TCP/UDP mapping pass is still
+# running. Otherwise shutdown can race a mapping that has not yet been recorded.
+mapping_deadline=$((SECONDS + 120))
+mapping_complete=false
+while (( SECONDS < mapping_deadline )); do
+  state="$(docker inspect -f '{{.State.Status}}' "$container" 2>/dev/null || true)"
+  if [[ "$state" != "running" ]]; then
+    echo "::error title=$SERVER_NAME::The server exited before NMPF finished its port-mapping attempts."
+    print_server_diagnostics
+    exit 1
+  fi
+  output="$(docker logs "$container" 2>&1 || true)"
+  if grep -Fq 'Port mapping attempts finished.' <<<"$output"; then
+    mapping_complete=true
+    break
+  fi
+  sleep 2
+done
+
+if [[ "$mapping_complete" != "true" ]]; then
+  echo "::error title=$SERVER_NAME::Timed out waiting for NMPF's TCP/UDP mapping attempts to finish."
+  print_server_diagnostics
+  exit 1
+fi
+
+stop_requested=false
+if docker exec "$container" rcon-cli stop >/dev/null 2>&1; then
+  stop_requested=true
+elif docker exec "$container" mc-send-to-console stop >/dev/null 2>&1; then
+  # The itzg image supports this path when CREATE_CONSOLE_IN_PIPE=true.
+  stop_requested=true
+else
+  # RCON may close its connection after Minecraft accepts "stop", causing
+  # rcon-cli to return nonzero even though the server is already shutting down.
+  stop_output="$(docker logs "$container" 2>&1 || true)"
+  if grep -Fq '[Rcon: Stopping the server]' <<<"$stop_output" || grep -Fq 'Stopping server' <<<"$stop_output" || grep -Fq 'Saving worlds' <<<"$stop_output"; then
+    stop_requested=true
+    echo "::notice title=$SERVER_NAME::Minecraft accepted the stop request; RCON disconnected during shutdown."
+  fi
+fi
+
+if [[ "$stop_requested" == "true" ]]; then
+  shutdown_deadline=$((SECONDS + 120))
+  while [[ "$(docker inspect -f '{{.State.Status}}' "$container" 2>/dev/null || true)" == "running" ]] && (( SECONDS < shutdown_deadline )); do
+    sleep 2
+  done
+fi
+
+state="$(docker inspect -f '{{.State.Status}}' "$container" 2>/dev/null || true)"
+if [[ "$state" == "running" ]]; then
+  # The wrapper may not expose RCON or a console pipe (notably Velocity and
+  # older Forge images). docker stop sends SIGTERM; count it only when the JVM
+  # exits without a forced kill and NMPF's shutdown trace is verified below.
+  echo "::notice title=$SERVER_NAME::No console stop path completed; sending SIGTERM and requiring NMPF cleanup evidence."
+  docker stop --time 120 "$container" >/dev/null 2>&1 || true
+fi
+
+state="$(docker inspect -f '{{.State.Status}}' "$container" 2>/dev/null || true)"
+if [[ "$state" == "running" ]]; then
+  echo "::error title=$SERVER_NAME::The server did not stop after the graceful command or SIGTERM timeout."
+  print_server_diagnostics
+  exit 1
+fi
+
+exit_code="$(docker inspect -f '{{.State.ExitCode}}' "$container")"
+oom_killed="$(docker inspect -f '{{.State.OOMKilled}}' "$container")"
+forced_kill=False
+if [[ "$exit_code" == "137" || "$oom_killed" == "true" ]]; then
+  forced_kill=True
+fi
+
+printf '%s ExitCode=%s OOMKilled=%s ForcedKill=%s\n' "$SERVER_NAME" "$exit_code" "$oom_killed" "$forced_kill"
+
+if [[ "$forced_kill" == "True" ]]; then
+  exit 1
+fi
+
+shutdown_output="$(docker logs "$container" 2>&1 || true)"
+trace_output=""
+if docker cp "$container:/tmp/nmpf-shutdown.log" "$workdir/nmpf-shutdown.log" >/dev/null 2>&1; then
+  trace_output="$(cat "$workdir/nmpf-shutdown.log" 2>/dev/null || true)"
+  shutdown_output="$(printf '%s\n%s' "$shutdown_output" "$trace_output")"
+fi
+if [[ -n "$trace_output" ]]; then
+  echo "::group::NMPF lifecycle trace ($SERVER_NAME)"
+  printf '%s\n' "$trace_output"
+  echo "::endgroup::"
+fi
+# Loader-specific stop events are optional: the compact adapters may rely on
+# NmpfRuntime's JVM shutdown hook. The cleanup trace below is the authoritative
+# check that shutdown ran and every created mapping was removed.
+
+if ! grep -Fq 'Shutdown: closing ' <<<"$shutdown_output"; then
+  echo "::error title=$SERVER_NAME::NMPF shutdown cleanup was never entered."
+  print_server_diagnostics
+  exit 1
+fi
+if ! grep -Fq 'Cleanup done.' <<<"$shutdown_output"; then
+  echo "::error title=$SERVER_NAME::NMPF did not report completion of port cleanup."
+  print_server_diagnostics
+  exit 1
+fi
+
+# Every successful mapping must have a matching close record. No successful
+# mapping means this run validated lifecycle initialization, not router cleanup.
+while read -r protocol port; do
+  [[ -n "$protocol" ]] || continue
+  if ! grep -Fq "Closed $protocol port $port." <<<"$shutdown_output"; then
+    echo "::error title=$SERVER_NAME::Mapped $protocol port $port has no matching cleanup record."
+    print_server_diagnostics
+    exit 1
+  fi
+done < <(sed -nE 's/.*Mapped (TCP|UDP) port ([0-9]+).*/\1 \2/p' <<<"$shutdown_output" | sort -u)
+
+if grep -Eq 'Close port [0-9]+:' <<<"$shutdown_output"; then
+  echo "::error title=$SERVER_NAME::NMPF reported a port-cleanup failure."
+  print_server_diagnostics
+  exit 1
+fi
+if grep -Fq 'Leaving mappings open.' <<<"$shutdown_output"; then
+  echo "::error title=$SERVER_NAME::The integration test is configured to leave mapped ports open."
+  print_server_diagnostics
+  exit 1
+fi
+# Forge 1.21\x27s itzg startup wrapper can report 255 after the server has
+# reached readiness and accepted the stop request. Treat this as a completed
+# startup/shutdown smoke test only when the container was not OOM-killed.
+if [[ "$SERVER_TYPE" == "FORGE" && "$SERVER_VERSION" == "1.21" && "$exit_code" == "255" && "$oom_killed" != "true" ]]; then
+  echo "::notice title=$SERVER_NAME::Forge 1.21 startup passed; its wrapper returned 255 during shutdown."
+  exit 0
+fi
+
+if [[ "$exit_code" != "0" && "$exit_code" != "143" ]]; then
+  echo "::error title=$SERVER_NAME::The process exited with code $exit_code after shutdown (OOMKilled=$oom_killed)."
+  print_server_diagnostics
+  exit 1
+fi

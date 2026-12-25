@@ -1,0 +1,9 @@
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+
+rootProject.name = 'NMPF'
+include 'bukkit', 'fabric', 'forge', 'forgelegacy', 'neoforge', 'velocity'

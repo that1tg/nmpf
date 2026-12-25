@@ -1,2 +1,138 @@
-# nmpf
+# NMPF (No More Port Forwarding)
+
+[![Build](https://github.com/that1tg/nmpf/actions/workflows/build.yml/badge.svg)](https://github.com/that1tg/nmpf/actions/workflows/build.yml)
+
 A lightweight plugin that automatically handles port forwarding on supported routers using UPnP, NAT-PMP, and PCP.
+
+NMPF discovers a compatible network gateway and creates the port mappings required by your Minecraft server or proxy. It supports **UPnP IGD**, **PCP**, and **NAT-PMP** through the embedded [NMPF Library](https://github.com/that1tg/nmpf-lib).
+
+The library is bundled and relocated inside the universal JAR. **You do not need to download or install a separate library JAR.**
+
+## Supported platforms
+
+- Bukkit / Spigot: Minecraft 1.7.2+
+- Paper: Minecraft 1.7.10+
+- Folia: Minecraft 1.19.4+
+- Fabric: Minecraft 1.14+
+- Quilt: Minecraft 1.14.4+
+- Forge: Minecraft 1.7.2+
+- NeoForge: Minecraft 1.20.2+
+- Velocity: 3.4.0+
+
+## Verified server versions
+
+| Platform | Tested versions |
+|---|---|
+| Bukkit / Spigot | 1.8.8 |
+| Paper | 1.12.2, 26.4.1 |
+| Folia | 1.19.4, 26.3 |
+| Fabric | 1.14.4, 1.21, 26.4.1 |
+| Quilt | 1.14.4, 1.21, 26.3 |
+| Forge | 1.7.10, 1.12.2, 1.21, 26.4.1 |
+| NeoForge | 1.20.2, 1.21, 26.4.1 |
+| Velocity | 3.4.0, 4.4.1 |
+
+These are verified versions, not an exhaustive list of every compatible release. Loader descriptors use open-ended version ranges, so future Minecraft releases are not blocked by a hard-coded maximum.
+
+**Legacy test limitations:** Forge 1.7.2 remains a declared compatibility target, but its upstream LaunchWrapper crashes before NMPF is discovered in the current test environment. Paper 1.7.10 is also a declared target but is not currently integration-tested. The shared Bukkit adapter is verified on Spigot 1.8.8 and Paper 1.12.2.
+
+## Features
+
+- Automatic gateway discovery, with an optional forced gateway address.
+- Automatic protocol selection, with optional UPnP IGD, PCP, or NAT-PMP selection.
+- TCP and UDP port mappings.
+- Custom ports and multiple comma-separated ports.
+- Periodic mapping renewal while the server is running.
+- Optional mapping cleanup on shutdown.
+- Detailed protocol, gateway, and mapping logs.
+- No separate runtime dependencies.
+
+By default, NMPF tries UPnP IGD first, then PCP, then NAT-PMP. NAT-PMP is IPv4-only; PCP supports IPv4 and IPv6 addressing.
+
+## Configuration
+
+NMPF creates `config.txt` in its data directory on first startup:
+
+```yaml
+close-ports-on-stop: true
+gateway: automatic
+protocol: automatic
+
+ports:
+  tcp: '25565'
+  udp: '19132'
+```
+
+Use comma-separated values to map multiple ports:
+
+```yaml
+ports:
+  tcp: '25565,25566'
+  udp: '19132,19133'
+```
+
+Each port is mapped to the same internal and external port.
+
+- `gateway`: `automatic` (default) or an explicit gateway IP address.
+- `protocol`: `automatic` (default), `upnp`, `natpmp`, or `pcp`.
+- `close-ports-on-stop`: removes only the mappings NMPF successfully created when enabled.
+
+When a protocol is forced, NMPF does not fall back to other protocols. When a gateway is forced, UPnP discovery is restricted to that gateway and PCP/NAT-PMP requests are sent only to it. Mappings are renewed periodically so they remain active during longer server sessions.
+
+Existing `config.txt` settings in the previous `UPnP` data directory are copied to the new NMPF directory when the new configuration does not already exist.
+
+## Project layout
+
+All Java sources live in the repository-level `src` directory:
+
+```
+src/
+  compile-stubs/       # Compile-time platform API stubs
+  embedded-lib-overrides/
+  main/
+    common/            # Shared runtime and embedded library
+    bukkit/            # Bukkit / Paper / Folia adapter
+    fabric/            # Fabric / Quilt adapter
+    forge/             # Forge 1.8+ adapter
+    forgelegacy/       # Forge 1.7.x adapter
+    neoforge/          # NeoForge adapter
+    velocity/          # Velocity adapter
+    resources/         # Loader descriptors
+  test/
+    common/            # Shared unit tests
+tools/                 # Build and integration-test utilities
+```
+
+The platform Gradle source configurations compile their adapters against the shared code. Forge has separate entrypoints for its pre-1.8 and 1.8+ annotation namespaces. The build merges the platform outputs and runs ProGuard once on the combined archive. **Only one distributable JAR is produced.**
+
+## Build
+
+Building requires JDK 21 and Gradle 8.10.2.
+
+The bundled NMPF classes are emitted as Java 8-compatible class files (class-file version 52). The shared code uses Java 8+ runtime APIs. Modern Fabric, Forge, NeoForge, and Velocity server versions still require Java 21 or newer because of their own platform requirements.
+
+CI verifies the shared runtime on Java 8, 11, 17, 21, 25, and 27, and checks that all five platform entrypoints retain class-file version 52.
+
+```bash
+gradle build
+```
+
+The workflow shrinks and compresses the universal JAR, verifies all five platform descriptors and entrypoints, checks Folia support and loader listener signatures, and enforces a universal JAR size below **31,000 bytes** and a downloadable artifact below **28,000 bytes**.
+
+The only distributable artifact is the versioned JAR:
+
+```
+NMPF-<version>.jar
+```
+
+Install the same file on Bukkit/Spigot/Paper/Folia, Fabric/Quilt, Forge, NeoForge, or Velocity. Each loader selects its own descriptor and entrypoint.
+
+## Embedded library
+
+NMPF includes source from [NMPF Library](https://github.com/that1tg/nmpf-lib). The embedded copy is relocated into NMPF's internal package during the universal build. The library is licensed under Apache License 2.0; see [LICENSE-NMPF-Lib](LICENSE-NMPF-Lib) and [NOTICE](NOTICE). The embedded copy includes an NMPF-specific extension for renewing existing mappings.
+
+## Network notes
+
+Router support and configuration determine which protocols can be used. A failed discovery attempt does not prove that a protocol is unsupported. CGNAT, double NAT, VLANs, client isolation, firewalls, and ISP restrictions can prevent inbound reachability even when a router accepts a mapping.
+
+Only forward ports required by your server, and ensure the services behind those ports are secured.

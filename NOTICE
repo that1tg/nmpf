@@ -1,0 +1,12 @@
+NMPF includes source code from NMPF Library.
+
+NMPF Library
+Copyright 2026 that1tg
+Source: https://github.com/that1tg/nmpf-lib
+License: Apache License, Version 2.0 (see LICENSE-NMPF-Lib).
+
+The library includes NMPF integration support for renewing mappings while
+preserving the original gateway and PCP nonce. These extensions are maintained
+upstream so automated updates can safely synchronize the embedded library.
+
+The embedded library is relocated into NMPF's internal package at build time.

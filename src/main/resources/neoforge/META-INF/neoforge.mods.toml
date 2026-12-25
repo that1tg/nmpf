@@ -1,0 +1,22 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="nmpf"
+version="${version}"
+displayName="NMPF"
+
+[[dependencies.nmpf]]
+modId="neoforge"
+type="required"
+versionRange="[20.2,)"
+ordering="NONE"
+side="SERVER"
+
+[[dependencies.nmpf]]
+modId="minecraft"
+type="required"
+versionRange="[1.20.2,)"
+ordering="NONE"
+side="SERVER"

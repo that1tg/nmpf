@@ -1,0 +1,22 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="nmpf"
+version="${version}"
+displayName="NMPF"
+
+[[dependencies.nmpf]]
+modId="forge"
+mandatory=false
+versionRange="[25,)"
+ordering="NONE"
+side="SERVER"
+
+[[dependencies.nmpf]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.13,)"
+ordering="NONE"
+side="SERVER"

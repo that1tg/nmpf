@@ -1,0 +1,46 @@
+# Preserve loader entry points and the reflective Velocity event methods.
+# The embedded library is private to NMPF, so its implementation can be fully
+# shrunk, optimized, obfuscated and repackaged in the universal artifact.
+-keepattributes RuntimeVisibleAnnotations
+
+-allowaccessmodification
+-target 1.8
+
+# Keep loader/runtime packages and place shrunk implementation classes in one non-default package.
+-keeppackagenames io.github.that1tg.nmpf.platform.**
+-repackageclasses a
+
+-keep class io.github.that1tg.nmpf.platform.bukkit.NmpfPlugin {
+    public <init>();
+    public void onEnable();
+    public void onDisable();
+}
+-keep class io.github.that1tg.nmpf.platform.fabric.FabricNmpf {
+    public <init>();
+    public void onInitialize();
+}
+-keep class io.github.that1tg.nmpf.platform.forge.ForgeNmpf {
+    public <init>();
+}
+-keep class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf {
+    public <init>();
+}
+-keep class io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf {
+    public <init>();
+}
+
+-keep class io.github.that1tg.nmpf.platform.velocity.VelocityNmpf {
+    *;
+}
+
+# Preserve only the runtime type names required by the Java compatibility check.
+# Its reachable methods remain available, while unused members can be removed.
+-keepclassmembers class io.github.that1tg.nmpf.core.NmpfRuntime {
+    public <init>(...);
+}
+
+-optimizeaggressively
+# Let ProGuard merge private embedded implementation classes where safe.
+-optimizationpasses 30
+-mergeinterfacesaggressively
+-overloadaggressively

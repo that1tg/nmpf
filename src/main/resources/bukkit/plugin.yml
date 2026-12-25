@@ -1,0 +1,4 @@
+name: NMPF
+version: ${version}
+main: io.github.that1tg.nmpf.platform.bukkit.NmpfPlugin
+folia-supported: true

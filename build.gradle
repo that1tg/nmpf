@@ -1,0 +1,138 @@
+buildscript {
+    repositories { mavenCentral() }
+    dependencies { classpath 'com.guardsquare:proguard-gradle:7.7.0' }
+}
+
+plugins { id 'java' }
+
+// Compile-only Forge annotation contracts for multiple Forge generations.
+sourceSets {
+    forgeStubs { java.srcDirs = [rootProject.file('src/compile-stubs')] }
+}
+def forgeStubsJar = tasks.register('forgeStubsJar', Jar) {
+    archiveFileName.set('forge-api-stubs.jar')
+    destinationDirectory.set(layout.buildDirectory.dir('compileOnly'))
+    dependsOn tasks.named(sourceSets.forgeStubs.classesTaskName)
+    from sourceSets.forgeStubs.output
+}
+tasks.named('jar') { enabled = false }
+
+allprojects {
+    group = 'io.github.that1tg'
+    version = rootProject.providers.gradleProperty('version').get()
+    repositories {
+        mavenCentral()
+        maven { url = 'https://libraries.minecraft.net/' }
+        maven { url = 'https://hub.spigotmc.org/nexus/content/repositories/snapshots/' }
+        maven { url = 'https://maven.fabricmc.net/' }
+        maven { url = 'https://maven.minecraftforge.net/' }
+        maven { url = 'https://maven.neoforged.net/releases/' }
+        maven { url = 'https://repo.aikar.co/nexus/content/repositories/aikar/' }
+    }
+}
+
+def modules = ['bukkit', 'fabric', 'forge', 'forgelegacy', 'neoforge', 'velocity']
+def metadataFiles = [
+    bukkit: 'plugin.yml', fabric: 'fabric.mod.json', forge: 'META-INF/mods.toml',
+neoforge: 'META-INF/neoforge.mods.toml', velocity: 'velocity-plugin.json'
+]
+
+modules.each { moduleName ->
+    project(":${moduleName}") {
+        apply plugin: 'java'
+        sourceSets {
+            main.java.setSrcDirs([
+                rootProject.file('src/main/common'),
+                rootProject.file("src/main/${moduleName}")
+            ])
+            if (moduleName == 'forge') {
+                main.resources.setSrcDirs([rootProject.file('src/main/resources')])
+                main.resources.include('META-INF/**')
+            } else {
+                main.resources.setSrcDirs([rootProject.file("src/main/resources/${moduleName}")])
+            }
+            if (moduleName == 'bukkit') test.java.setSrcDirs([rootProject.file('src/test/common')])
+        }
+
+        java {
+            // Resolve current platform APIs on their real JVM baseline. ProGuard
+            // emits Java 8-compatible class files (class-file version 52).
+            sourceCompatibility = JavaVersion.VERSION_21
+            targetCompatibility = JavaVersion.VERSION_21
+        }
+        configurations.matching { it.name.equalsIgnoreCase('compileClasspath') || it.name.endsWith('CompileClasspath') }.configureEach {
+            attributes.attribute(
+                org.gradle.api.attributes.java.TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 21
+            )
+        }
+        tasks.withType(JavaCompile).configureEach {
+            // Compile Java-8 bytecode while resolving platform dependencies as Java 21.
+            options.release = 8
+            options.encoding = 'UTF-8'
+            options.compilerArgs.add('-g:none')
+            options.compilerArgs.add('-XDstringConcat=inline')
+        }
+
+        switch (moduleName) {
+            case 'bukkit':
+                dependencies.add('compileOnly', 'org.spigotmc:spigot-api:1.12.2-R0.1-SNAPSHOT')
+                dependencies.add('testImplementation', 'junit:junit:4.13.2')
+                break
+            case 'fabric':
+                dependencies.add('compileOnly', 'net.fabricmc:fabric-loader:0.20.1')
+                break
+            case 'forge':
+            case 'forgelegacy':
+                dependencies.add('compileOnly', files(forgeStubsJar.flatMap { it.archiveFile }))
+                tasks.named('compileJava') { dependsOn forgeStubsJar }
+                break
+            case 'neoforge':
+                dependencies.add('compileOnly', 'net.neoforged:neoforge:21.1.207:universal')
+                dependencies.add('compileOnly', 'net.neoforged.fancymodloader:loader:4.0.41')
+                break
+            case 'velocity':
+                dependencies.add('compileOnly', 'com.velocitypowered:velocity-api:3.4.0-SNAPSHOT')
+                break
+        }
+        if (metadataFiles[moduleName] != null) {
+            tasks.named('processResources') {
+                inputs.property 'version', project.version
+                filesMatching(metadataFiles[moduleName]) { expand(version: project.version) }
+            }
+        }
+        tasks.named('jar') { enabled = false }
+    }
+}
+
+// Compile the five adapters, but assemble and publish only one universal archive.
+// Bukkit/common classes are first so the shared runtime uses Java 8 bytecode.
+def universalStagingJar = tasks.register('universalStagingJar', Jar) {
+    archiveFileName.set("NMPF-${project.version}-universal-raw.jar")
+    destinationDirectory.set(layout.buildDirectory.dir('intermediates/universal'))
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    modules.each { moduleName ->
+        def moduleProject = project(":${moduleName}")
+        dependsOn moduleProject.tasks.named('classes')
+        from(moduleProject.sourceSets.main.output)
+    }
+    dependsOn project(':bukkit').tasks.named('test')
+}
+
+def minimizeUniversalJar = tasks.register('minimizeUniversalJar', proguard.gradle.ProGuardTask) {
+    dependsOn universalStagingJar
+    injars(universalStagingJar.flatMap { it.archiveFile })
+    outjars(layout.buildDirectory.file("libs/NMPF-${project.version}.jar"))
+    configuration rootProject.file('proguard.pro')
+    def platformLibraries = modules.collectMany { moduleName ->
+        project(":${moduleName}").configurations.compileClasspath.files
+    }.toSet()
+    platformLibraries.sort { it.absolutePath }.each { library -> libraryjars library }
+    fileTree("${System.getProperty('java.home')}/jmods") {
+        include '*.jmod'
+    }.files.sort().each { module ->
+        libraryjars module, jarfilter: '!**.jar', filter: '!module-info.class'
+    }
+    printmapping(layout.buildDirectory.file('reports/proguard/universal.map'))
+}
+
+tasks.named('build') { dependsOn minimizeUniversalJar }
