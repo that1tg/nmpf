@@ -112,8 +112,7 @@ public final class UpnpIgdClient {
                 if (h==null || !gatewayTarget(h[0])) continue;
                 try {
                     URL location=new URL(h[1]);
-                    if (!("http".equalsIgnoreCase(location.getProtocol())
-                            || "https".equalsIgnoreCase(location.getProtocol()))) continue;
+                    validateUrl(location,packet.getAddress());
                     Service s=description(location,packet.getAddress(),local);
                     if (s!=null) found.put(s.gatewayAddress+"|"+s.control,s);
                 } catch (Exception ignored) {}
@@ -123,11 +122,16 @@ public final class UpnpIgdClient {
     }
 
     private Service description(URL location,InetAddress gateway,InetAddress local) throws Exception {
+        validateUrl(location,gateway);
         HttpURLConnection c=(HttpURLConnection)location.openConnection();
+        c.setInstanceFollowRedirects(false);
         c.setConnectTimeout(timeout); c.setReadTimeout(timeout);
         try {
+            int status=c.getResponseCode();
+            if (status<200 || status>=300) throw new IOException("UPnP description HTTP "+status);
+            byte[] xml=read(c.getInputStream());
             XMLInputFactory f=xmlFactory();
-            XMLStreamReader x=f.createXMLStreamReader(c.getInputStream());
+            XMLStreamReader x=f.createXMLStreamReader(new ByteArrayInputStream(xml));
             String base=null,type=null,control=null,bestType=null,bestControl=null;
             while (x.hasNext()) {
                 int event=x.next();
@@ -149,8 +153,11 @@ public final class UpnpIgdClient {
             x.close();
             if (bestControl==null) return null;
             URL root=base==null || base.trim().isEmpty() ? location : new URL(base.trim());
+            URL control=new URL(root,bestControl);
+            validateUrl(root,gateway);
+            validateUrl(control,gateway);
             NetworkInterface ni=NetworkInterface.getByInetAddress(local);
-            return new Service(new URL(root,bestControl),bestType,gateway,local,ni==null ? null : ni.getName());
+            return new Service(control,bestType,gateway,local,ni==null ? null : ni.getName());
         } finally { c.disconnect(); }
     }
 
@@ -161,7 +168,9 @@ public final class UpnpIgdClient {
                 +body+"</s:Body></s:Envelope>";
         HttpURLConnection c=null;
         try {
+            validateUrl(s.control,s.gatewayAddress);
             c=(HttpURLConnection)s.control.openConnection();
+            c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(timeout); c.setReadTimeout(timeout);
             c.setRequestMethod("POST"); c.setDoOutput(true);
             c.setRequestProperty("Content-Type","text/xml; charset=\"utf-8\"");
@@ -234,12 +243,27 @@ public final class UpnpIgdClient {
         return s.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")
                 .replace("\"","&quot;").replace("'","&apos;");
     }
+    private static void validateUrl(URL url,InetAddress gateway) throws IOException {
+        String scheme=url.getProtocol();
+        if (!("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+                || url.getUserInfo()!=null || url.getHost()==null || url.getHost().isEmpty())
+            throw new IOException("Unsafe UPnP URL");
+        InetAddress[] addresses=InetAddress.getAllByName(url.getHost());
+        if (addresses.length==0) throw new IOException("UPnP URL has no address");
+        for (InetAddress address:addresses)
+            if (!gateway.equals(address))
+                throw new IOException("UPnP URL does not resolve to its SSDP responder");
+    }
+
     private static byte[] read(InputStream in) throws IOException {
         if (in==null) return new byte[0];
         try (InputStream input=in) {
             ByteArrayOutputStream out=new ByteArrayOutputStream();
             byte[] b=new byte[4096]; int n;
-            while ((n=input.read(b))!=-1) out.write(b,0,n);
+            while ((n=input.read(b))!=-1) {
+                if (out.size()+n>1048576) throw new IOException("UPnP response exceeds 1 MiB");
+                out.write(b,0,n);
+            }
             return out.toByteArray();
         }
     }

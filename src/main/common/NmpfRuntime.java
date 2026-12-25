@@ -22,7 +22,6 @@ public final class NmpfRuntime {
         };
     }
 
-    private static final long RENEW_MINUTES = 30;
     private final Path directory;
     private final Log log;
     private NmpfClient client = NmpfClient.create();
@@ -79,7 +78,6 @@ public final class NmpfRuntime {
         synchronized (this) {
             if (stopped || executor != service) return;
             service.execute(this::mapConfiguredPorts);
-            service.scheduleWithFixedDelay(this::renewMappings, RENEW_MINUTES, RENEW_MINUTES, TimeUnit.MINUTES);
         }
     }
 
@@ -250,26 +248,51 @@ public final class NmpfRuntime {
             String external = result.getExternalAddress() == null ? ""
                     : " (external " + result.getExternalAddress().getHostAddress() + ")";
             writeLog(0, "Mapped " + transport + " port " + port + " via " + result.getProtocol() + external + ".");
+            scheduleRenewal(mapped);
         } catch (Exception e) {
             writeLog(2, "Map: " + transport + " port " + port + ": " + message(e));
         }
     }
 
-    private void renewMappings() {
-        if (stopped) return;
-        List<MappedPort> current;
-        synchronized (this) { current = mappings; }
-        for (MappedPort mapped : current) {
-            if (stopped) return;
-            try {
-                PortMappingResult renewed = client.renew(mapped.request, mapped.result);
-                mapped.result = renewed;
-                if (!stopped) writeLog(0, "Renewed " + mapped.request.getProtocol() + " port "
-                        + mapped.request.getExternalPort() + " via " + renewed.getProtocol() + ".");
-            } catch (Exception e) {
-                writeLog(1, "Renew port " + mapped.request.getExternalPort() + ": " + message(e));
-            }
+    private void scheduleRenewal(MappedPort mapped) {
+        int lease = mapped.result.getLifetimeSeconds();
+        long delay = lease <= 0 ? 1800L : Math.max(30L, (long)lease * 3L / 4L);
+        delay = Math.max(30L, (long)(delay * (0.90 + Math.random() * 0.10)));
+        ScheduledExecutorService service;
+        synchronized (this) {
+            if (stopped || !mappings.contains(mapped)) return;
+            service = executor;
         }
+        if (service == null || service.isShutdown()) return;
+        try { service.schedule(() -> renewMapping(mapped), delay, TimeUnit.SECONDS); }
+        catch (RejectedExecutionException ignored) {}
+    }
+
+    private void renewMapping(MappedPort mapped) {
+        if (stopped) return;
+        try {
+            PortMappingResult renewed = client.renew(mapped.request, mapped.result);
+            mapped.result = renewed;
+            if (!stopped) {
+                writeLog(0, "Renewed " + mapped.request.getProtocol() + " port "
+                        + mapped.request.getExternalPort() + " via " + renewed.getProtocol() + ".");
+                scheduleRenewal(mapped);
+            }
+        } catch (Exception e) {
+            writeLog(1, "Renew port " + mapped.request.getExternalPort() + ": " + message(e));
+            scheduleRetry(mapped, 30L);
+        }
+    }
+
+    private void scheduleRetry(MappedPort mapped, long seconds) {
+        ScheduledExecutorService service;
+        synchronized (this) {
+            if (stopped || !mappings.contains(mapped)) return;
+            service = executor;
+        }
+        if (service == null || service.isShutdown()) return;
+        try { service.schedule(() -> renewMapping(mapped), seconds, TimeUnit.SECONDS); }
+        catch (RejectedExecutionException ignored) {}
     }
 
     private void unmap(MappedPort mapped) {

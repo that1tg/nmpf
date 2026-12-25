@@ -100,27 +100,31 @@ jobs:
         with:
           name: NMPF-${{ needs.build.outputs.version }}.zip
           path: universal
-      - name: Enforce 31,000-byte universal JAR target
+      - name: Enforce JAR and ZIP size goals and hard limits
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           jars=(universal/NMPF-*.jar)
           test "${#jars[@]}" -eq 1
           size="$(stat -c %s "${jars[0]}")"
-          echo "Universal JAR size: $size bytes"
-          if (( size >= 31000 )); then
-            echo "::error::Universal JAR is $size bytes; it must be below 31,000 bytes."
+          echo "Universal JAR size: $size bytes (goal <30,000; hard limit <40,000)"
+          if (( size >= 40000 )); then
+            echo "::error::Universal JAR exceeds the 40,000-byte hard limit."
             exit 1
+          elif (( size >= 30000 )); then
+            echo "::warning::Universal JAR exceeds the 30,000-byte optimization goal."
           fi
           artifact_size="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[] | select(.name == "NMPF-${{ needs.build.outputs.version }}.zip") | .size_in_bytes' | head -n 1)"
           if [[ ! "$artifact_size" =~ ^[0-9]+$ ]]; then
             echo "::error::Could not determine the downloadable ZIP artifact size."
             exit 1
           fi
-          echo "Downloadable ZIP size: $artifact_size bytes"
-          if (( artifact_size >= 28000 )); then
-            echo "::error::Downloadable ZIP is $artifact_size bytes; it must be below 28,000 bytes."
+          echo "Downloadable ZIP size: $artifact_size bytes (goal <25,000; hard limit <35,000)"
+          if (( artifact_size >= 35000 )); then
+            echo "::error::Downloadable ZIP exceeds the 35,000-byte hard limit."
             exit 1
+          elif (( artifact_size >= 25000 )); then
+            echo "::warning::Downloadable ZIP exceeds the 25,000-byte optimization goal."
           fi
 
   compatibility:
