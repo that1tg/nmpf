@@ -1,0 +1,1 @@
+package net.minecraftforge.client; import java.util.function.BiFunction; import net.minecraft.client.Minecraft; import net.minecraft.client.gui.screens.Screen; public final class ConfigScreenHandler { public static class ConfigScreenFactory { public ConfigScreenFactory(BiFunction<Minecraft,Screen,Screen> factory) {} } }

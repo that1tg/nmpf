@@ -25,7 +25,8 @@ public final class NatPmpClient {
         int op=r.getProtocol().getIpProtocolNumber()==6 ? 1 : 2;
         byte[] b=DatagramSupport.exchangeNatPmp(gateway,packet(op,r.getInternalPort(),r.getExternalPort(),r.getLifetimeSeconds()),timeout);
         validate(b,op);
-        InetAddress external=discoverExternalAddress(gateway,timeout);
+        InetAddress external=null;
+        try { external=discoverExternalAddress(gateway,timeout); } catch (NmpfException ignored) {}
         return new PortMappingResult(MappingProtocol.NAT_PMP,r.getInternalPort(),DatagramSupport.u16(b,10),
                 (int)Math.min(Integer.MAX_VALUE,DatagramSupport.u32(b,12)),external,null,gateway);
     }

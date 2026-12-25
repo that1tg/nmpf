@@ -3,61 +3,44 @@ package io.github.that1tg.nmpf.platform.fabric;
 import io.github.that1tg.nmpf.core.NmpfClientOptions;
 import io.github.that1tg.nmpf.core.NmpfRuntime;
 import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import java.nio.file.Path;
-import java.util.function.Consumer;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
 
 public final class FabricNmpf implements ModInitializer {
-    private static volatile NmpfRuntime activeRuntime;
-
     @Override public void onInitialize() {
-        Path directory = FabricLoader.getInstance().getConfigDir().resolve("nmpf");
+        Path directory=FabricLoader.getInstance().getConfigDir().resolve("nmpf");
         NmpfClientOptions.load(directory);
-        boolean serverEnvironment =
-                "SERVER".equals(FabricLoader.getInstance().getEnvironmentType().name());
-        boolean hooked = registerLifecycleEvents(directory);
-        if (serverEnvironment && !hooked) activeRuntime = NmpfRuntime.start(directory);
-    }
-
-    private static boolean registerLifecycleEvents(final Path directory) {
-        try {
-            Class<?> events = Class.forName(
-                    "net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents");
-            register(events.getField("SERVER_STARTED").get(null), server -> {
-                NmpfClientOptions.load(directory);
-                stopActiveRuntime();
-                activeRuntime = NmpfRuntime.start(directory, server);
-            });
-            register(events.getField("SERVER_STOPPING").get(null), server -> stopActiveRuntime());
-            return true;
-        } catch (Exception error) {
-            return false;
+        if ("SERVER".equals(FabricLoader.getInstance().getEnvironmentType().name())) {
+            NmpfRuntime.start(directory);
+            return;
         }
+        Thread watcher=new Thread(() -> watchIntegratedServer(directory),"NMPF-Server-Watcher");
+        watcher.setDaemon(true);
+        watcher.start();
     }
 
-    private static void register(Object event, final Consumer<Object> consumer) throws Exception {
-        Method register = null;
-        for (Method method : event.getClass().getMethods()) {
-            if ("register".equals(method.getName()) && method.getParameterTypes().length == 1) {
-                register = method;
-                break;
+    private static void watchIntegratedServer(Path directory) {
+        Object active=null;
+        NmpfRuntime runtime=null;
+        while (!Thread.currentThread().isInterrupted()) {
+            Object server=integratedServer();
+            if (server!=active) {
+                if (runtime!=null) runtime.stop();
+                runtime=server==null?null:NmpfRuntime.start(directory,server);
+                active=server;
             }
+            try { Thread.sleep(750L); }
+            catch (InterruptedException e) { Thread.currentThread().interrupt(); }
         }
-        if (register == null) throw new NoSuchMethodException("Fabric event register");
-        Class<?> callbackType = register.getParameterTypes()[0];
-        Object callback = Proxy.newProxyInstance(callbackType.getClassLoader(),
-                new Class<?>[] { callbackType }, (proxy, method, args) -> {
-                    if (args != null && args.length > 0) consumer.accept(args[0]);
-                    return null;
-                });
-        register.invoke(event, callback);
+        if (runtime!=null) runtime.stop();
     }
 
-    private static void stopActiveRuntime() {
-        NmpfRuntime runtime = activeRuntime;
-        activeRuntime = null;
-        if (runtime != null) runtime.stop();
+    private static Object integratedServer() {
+        try {
+            Class<?> type=Class.forName("net.minecraft.client.MinecraftClient");
+            Object client=type.getMethod("getInstance").invoke(null);
+            return type.getMethod("getServer").invoke(client);
+        } catch (Exception ignored) { return null; }
     }
 }

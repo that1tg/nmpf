@@ -10,7 +10,6 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
-import java.util.regex.Pattern;
 
 final class NmpfHostReport {
     private static final Pattern ONLINE=Pattern.compile("\"online\"\\s*:\\s*true");
@@ -99,7 +98,8 @@ final class NmpfHostReport {
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(3500); connection.setReadTimeout(3500);
             if (connection.getResponseCode()!=200) return false;
-            return ONLINE.matcher(new String(read(connection.getInputStream()),StandardCharsets.UTF_8)).find();
+            String body=new String(read(connection.getInputStream()),StandardCharsets.UTF_8);
+            return body.contains("\\"online\\":true") || body.contains("\\"online\\": true");
         } catch (Exception ignored) { return false; }
         finally { if (connection!=null) connection.disconnect(); }
     }
