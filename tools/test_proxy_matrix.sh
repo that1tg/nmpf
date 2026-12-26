@@ -2,10 +2,13 @@
 set -euo pipefail
 
 : "${UNIVERSAL_DIR:?UNIVERSAL_DIR is required}"
+: "${PROXY_GROUP:?PROXY_GROUP is required}"
 
 log_dir="$(mktemp -d)"
 pids=()
 names=()
+pull_pids=()
+pull_names=()
 
 cleanup() {
   local status=$?
@@ -23,10 +26,13 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Each runner normally downloads the same proxy image independently.
-# Pull each distinct image only once, then share the local Docker cache.
-docker pull itzg/mc-proxy:java21 >/dev/null
-docker pull itzg/mc-proxy:java25 >/dev/null
+pull_image() {
+  local image="$1"
+  local label="$2"
+  pull_names+=("$label")
+  docker pull "$image" >"$log_dir/pull-$label.log" 2>&1 &
+  pull_pids+=("$!")
+}
 
 launch_proxy() {
   local name="$1"
@@ -45,11 +51,50 @@ launch_proxy() {
   pids+=("$!")
 }
 
-# Keep the same four proxy/version checks; only the runner allocation changes.
-launch_proxy velocity-3.4.0 VELOCITY 3.4.0 itzg/mc-proxy:java21
-launch_proxy velocity-4.4.1 VELOCITY 4.4.1 itzg/mc-proxy:java25
-launch_proxy bungeecord-current BUNGEECORD lastStableBuild itzg/mc-proxy:java21
-launch_proxy waterfall-current WATERFALL latest itzg/mc-proxy:java21
+case "$PROXY_GROUP" in
+  same-image)
+    # Keep the two Java 21 proxies together so their shared image is pulled once.
+    pull_image itzg/mc-proxy:java21 java21
+    launch_specs=(
+      "velocity-3.4.0|VELOCITY|3.4.0|itzg/mc-proxy:java21"
+      "waterfall-current|WATERFALL|latest|itzg/mc-proxy:java21"
+    )
+    ;;
+  mixed-images)
+    # Pair the remaining two proxies; pull their distinct images concurrently.
+    pull_image itzg/mc-proxy:java21 java21
+    pull_image itzg/mc-proxy:java25 java25
+    launch_specs=(
+      "velocity-4.4.1|VELOCITY|4.4.1|itzg/mc-proxy:java25"
+      "bungeecord-current|BUNGEECORD|lastStableBuild|itzg/mc-proxy:java21"
+    )
+    ;;
+  *)
+    echo "::error::Unknown PROXY_GROUP '$PROXY_GROUP'."
+    exit 2
+    ;;
+esac
+
+pull_failed=0
+for index in "${!pull_pids[@]}"; do
+  status=0
+  wait "${pull_pids[$index]}" || status=$?
+  if (( status != 0 )); then
+    pull_failed=1
+    echo "::group::Docker image pull log (${pull_names[$index]})"
+    cat "$log_dir/pull-${pull_names[$index]}.log"
+    echo "::endgroup::"
+  fi
+done
+if (( pull_failed != 0 )); then
+  echo "::error::One or more proxy test images could not be pulled."
+  exit 1
+fi
+
+for spec in "${launch_specs[@]}"; do
+  IFS='|' read -r name type version image <<<"$spec"
+  launch_proxy "$name" "$type" "$version" "$image"
+done
 
 failed=0
 for index in "${!pids[@]}"; do

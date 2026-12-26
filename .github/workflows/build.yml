@@ -336,6 +336,10 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [same-image, mixed-images]
     steps:
       - uses: actions/checkout@v4
 
@@ -344,7 +348,8 @@ jobs:
           name: NMPF-${{ needs.build.outputs.version }}.zip
           path: universal
 
-      - name: Test all proxy lifecycles in parallel
+      - name: Test proxy lifecycles (${{ matrix.group }})
         env:
           UNIVERSAL_DIR: universal
+          PROXY_GROUP: ${{ matrix.group }}
         run: bash tools/test_proxy_matrix.sh
