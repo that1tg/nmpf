@@ -24,7 +24,7 @@
 -keep,allowoptimization class io.github.that1tg.nmpf.platform.forge.ForgeNmpf {
     public <init>();
 }
--keep,allowoptimization class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf {
+-keep class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf {
     public <init>();
     public void onServerStarted(cpw.mods.fml.common.event.FMLServerStartedEvent);
     public void onServerStopping(cpw.mods.fml.common.event.FMLServerStoppingEvent);
