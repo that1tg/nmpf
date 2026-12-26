@@ -225,7 +225,7 @@ def sponge_release(minecraft_version: str | None = None) -> dict:
         raise RuntimeError(f"Could not parse the recommended SpongeVanilla release on {url}")
 
     full_version = match.group(0)
-    download_name = f"spongevanilla-{full_version}-universal.jar"
+    download_name = f"spongevanilla-{full_version}.jar"
     download_url = ""
     for href in parser.hrefs:
         if download_name in href:
