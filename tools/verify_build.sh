@@ -25,6 +25,7 @@ adapters=(
   io.github.that1tg.nmpf.platform.velocity.VelocityNmpf
   io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf
   io.github.that1tg.nmpf.platform.sponge.SpongeNmpf
+  io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf
 )
 declare -A mapped
 for source in "${adapters[@]}"; do
@@ -61,6 +62,7 @@ neo="${mapped[io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf]}"
 velocity="${mapped[io.github.that1tg.nmpf.platform.velocity.VelocityNmpf]}"
 bungee="${mapped[io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf]}"
 sponge="${mapped[io.github.that1tg.nmpf.platform.sponge.SpongeNmpf]}"
+sponge_legacy="${mapped[io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf]}"
 
 grep -Fq "main: $bukkit" <(unzip -p "$jar" plugin.yml)
 grep -Fq "version: $version" <(unzip -p "$jar" plugin.yml)
@@ -144,6 +146,15 @@ grep -Fq 'org.spongepowered.api.event.lifecycle.StartedEngineEvent' <<< "$sponge
 grep -Fq 'org.spongepowered.api.event.lifecycle.StoppingEngineEvent' <<< "$sponge_code"
 grep -Fq 'org.spongepowered.api.config.ConfigDir' <<< "$sponge_code"
 grep -Fq 'org.spongepowered.api.Server' <<< "$sponge_code"
+sponge_legacy_code="$(javap -p -s -v -classpath "$jar" "$sponge_legacy")"
+grep -Fq 'org.spongepowered.api.plugin.Plugin' <<< "$sponge_legacy_code"
+grep -Fq 'org.spongepowered.api.event.Listener' <<< "$sponge_legacy_code"
+grep -Fq 'org.spongepowered.api.event.game.state.GameStartedServerEvent' <<< "$sponge_legacy_code"
+grep -Fq 'org.spongepowered.api.event.game.state.GameStoppingServerEvent' <<< "$sponge_legacy_code"
+grep -Fq 'org.spongepowered.api.config.ConfigDir' <<< "$sponge_legacy_code"
+grep -Fq 'org/slf4j/Logger.info' <<< "$sponge_legacy_code"
+grep -Fq 'org/slf4j/Logger.warn' <<< "$sponge_legacy_code"
+grep -Fq 'org/slf4j/Logger.error' <<< "$sponge_legacy_code"
 
 size="$(stat -c %s "$jar")"
 echo "Universal JAR size: $size bytes"

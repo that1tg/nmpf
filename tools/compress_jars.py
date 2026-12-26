@@ -12,7 +12,6 @@ import zlib
 import zopfli.zlib
 
 ITERATIONS = 10
-STORE_CLASS_MAX = 2500
 MAX_JAR_SIZE = 50000
 OUTER_COMPRESSION_LEVEL = 9
 
@@ -83,13 +82,16 @@ def compress_jar(path):
                 raise RuntimeError("Compression verification failed: " + info.filename)
             entries.append((info, name, data, compressed))
 
-    stored = {
-        info.filename for info, _, data, _ in entries
-        if info.filename.endswith(".class") and len(data) <= STORE_CLASS_MAX
-    }
+    # Start with every entry DEFLATED; the outer-ZIP optimizer below may
+    # selectively store classes, but only when the final JAR remains under cap.
+    stored = set()
     current = build_jar(entries, stored)
     if len(current) >= MAX_JAR_SIZE:
-        raise RuntimeError("Baseline JAR exceeds the 50,000-byte size limit")
+        raise RuntimeError(
+            "Fully compressed baseline JAR is {:,} bytes; limit is {:,}".format(
+                len(current), MAX_JAR_SIZE
+            )
+        )
     current_outer_size = outer_deflate_size(current)
 
     # The JAR is wrapped in an Actions ZIP. Storing some class files can make
