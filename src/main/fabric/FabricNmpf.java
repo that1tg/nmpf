@@ -38,9 +38,15 @@ public final class FabricNmpf implements ModInitializer {
 
     private static Object integratedServer() {
         try {
-            Class<?> type=Class.forName("net.minecraft.client.MinecraftClient");
-            Object client=type.getMethod("getInstance").invoke(null);
-            return type.getMethod("getServer").invoke(client);
+            for (String name:new String[]{"net.minecraft.class_310","net.minecraft.client.MinecraftClient"}) try {
+                Class<?> type=Class.forName(name);
+                Object client;
+                try { client=type.getMethod("getInstance").invoke(null); }
+                catch (NoSuchMethodException missing) { client=type.getMethod("method_1551").invoke(null); }
+                try { return type.getMethod("getServer").invoke(client); }
+                catch (NoSuchMethodException missing) { return type.getMethod("method_1576").invoke(client); }
+            } catch (ClassNotFoundException ignored) {}
+            return null;
         } catch (Exception ignored) { return null; }
     }
 }

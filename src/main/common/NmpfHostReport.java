@@ -31,7 +31,8 @@ final class NmpfHostReport {
     }
 
     static void publish(Object server,String report,NmpfRuntime.Log log) {
-        if (server==null || !server.getClass().getName().contains("IntegratedServer")) {
+        String serverName=server==null ? "" : server.getClass().getName();
+        if (!(serverName.contains("IntegratedServer") || serverName.endsWith(".class_1132"))) {
             log.log(0,report.replace('\n',' '));
             return;
         }
@@ -43,28 +44,53 @@ final class NmpfHostReport {
 
     private static void sendToHost(Object server,String report,NmpfRuntime.Log log) {
         try {
-            Object profile=server.getClass().getMethod("getSingleplayerProfile").invoke(server);
+            Object profile=call(server,new String[]{"getSingleplayerProfile","getHostProfile","method_43824"});
             UUID id=(UUID)profile.getClass().getMethod("getId").invoke(profile);
-            Object players;
-            try { players=server.getClass().getMethod("getPlayerList").invoke(server); }
-            catch (NoSuchMethodException missing) { players=server.getClass().getMethod("getPlayerManager").invoke(server); }
-            Object player=players.getClass().getMethod("getPlayer",UUID.class).invoke(players,id);
+            Object players=call(server,new String[]{"getPlayerList","getPlayerManager","method_3760"});
+            Object player=call(players,new String[]{"getPlayer","method_14602"},UUID.class,id);
             if (player==null || !sendChat(player,report)) throw new IllegalStateException();
         } catch (Exception error) { log.log(1,"NMPF could not deliver its private host report."); }
     }
 
     private static boolean sendChat(Object player,String message) {
-        for (String name:new String[]{"net.minecraft.network.chat.Component","net.minecraft.text.Text"}) try {
+        for (String name:new String[]{"net.minecraft.network.chat.Component","net.minecraft.text.Text",
+                "net.minecraft.class_2561"}) try {
             Class<?> type=Class.forName(name);
-            Object text=type.getMethod("literal",String.class).invoke(null,message);
-            String method=name.endsWith(".Text")?"sendMessage":"sendSystemMessage";
+            Object text=literal(type,message);
+            if (name.endsWith(".class_2561")) {
+                player.getClass().getMethod("method_7353",type,boolean.class).invoke(player,text,false);
+                return true;
+            }
+            String method=name.endsWith(".Component")?"sendSystemMessage":"sendMessage";
             try { player.getClass().getMethod(method,type).invoke(player,text); return true; }
             catch (NoSuchMethodException missing) {
-                player.getClass().getMethod("sendMessage",type,UUID.class).invoke(player,text,null);
-                return true;
+                try { player.getClass().getMethod(method,type,boolean.class).invoke(player,text,false); return true; }
+                catch (NoSuchMethodException ignored) {
+                    player.getClass().getMethod("sendMessage",type,UUID.class).invoke(player,text,null);
+                    return true;
+                }
             }
         } catch (Exception ignored) {}
         return false;
+    }
+
+    private static Object literal(Class<?> type,String message) throws Exception {
+        for (String method:new String[]{"literal","of","method_30163","method_43470"}) try {
+            return type.getMethod(method,String.class).invoke(null,message);
+        } catch (NoSuchMethodException ignored) {}
+        throw new NoSuchMethodException("Minecraft text literal factory");
+    }
+
+    private static Object call(Object target,String[] names) throws Exception {
+        for (String name:names) try { return target.getClass().getMethod(name).invoke(target); }
+        catch (NoSuchMethodException ignored) {}
+        throw new NoSuchMethodException(names[0]);
+    }
+
+    private static Object call(Object target,String[] names,Class<?> type,Object argument) throws Exception {
+        for (String name:names) try { return target.getClass().getMethod(name,type).invoke(target,argument); }
+        catch (NoSuchMethodException ignored) {}
+        throw new NoSuchMethodException(names[0]);
     }
 
     private static String localAddress() {

@@ -86,7 +86,7 @@ Existing `config.txt` settings in the previous `UPnP` data directory are copied 
 
 ## Client settings and status report
 
-Fabric / Quilt exposes client preferences through Mod Menu when Mod Menu and Cloth Config are installed. Fabric API / QFAPI provides integrated-server lifecycle events. Forge uses a Cloth Config screen through its config button, and NeoForge uses its built-in config screen.
+Fabric / Quilt exposes client preferences through Mod Menu when Mod Menu and Cloth Config are installed. Fabric API / QFAPI is not required for the integrated-server hook. Forge exposes its registered client config through Forge's native config UI, and NeoForge uses its built-in config screen.
 
 - `showHostReport`: show the report (default: `true`).
 - `showLanIp`: include the LAN address (default: `true`).

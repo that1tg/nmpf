@@ -247,9 +247,15 @@ public final class NmpfRuntime {
             if (stopped) return;
             snapshot=new ArrayList<MappedPort>(mappings);
         }
-        String report=NmpfHostReport.build(snapshot,expected,NmpfClientOptions.showLanIp,
-                NmpfClientOptions.hideWanIp,NmpfClientOptions.checkServerStatus);
-        if (!stopped) NmpfHostReport.publish(reportServer,report,log);
+        boolean showLan=NmpfClientOptions.showLanIp,hideWan=NmpfClientOptions.hideWanIp;
+        boolean checkStatus=NmpfClientOptions.checkServerStatus;
+        Thread worker=new Thread(() -> {
+            if (stopped) return;
+            String report=NmpfHostReport.build(snapshot,expected,showLan,hideWan,checkStatus);
+            if (!stopped) NmpfHostReport.publish(reportServer,report,log);
+        },"NMPF-Status-Report");
+        worker.setDaemon(true);
+        worker.start();
     }
 
     private void map(int port, TransportProtocol transport) {
