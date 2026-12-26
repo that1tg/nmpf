@@ -34,7 +34,7 @@ public final class ForgeNmpf {
     private void startServer(Object event) {
         if (FMLEnvironment.dist==Dist.CLIENT)
             NmpfClientOptions.set(SHOW_HOST_REPORT.get(),HIDE_WAN_IP.get());
-        else NmpfClientOptions.set(true,true,false,true);
+        else NmpfClientOptions.set(true,false);
         if (runtime!=null) runtime.stop();
         runtime=NmpfRuntime.start(new File("config","nmpf").toPath(),serverFrom(event));
     }

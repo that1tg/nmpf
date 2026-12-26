@@ -54,7 +54,7 @@ public final class NeoForgeNmpf {
     private void startServer(Object event) {
         if (isClient())
             NmpfClientOptions.set(SHOW_HOST_REPORT.get(),HIDE_WAN_IP.get());
-        else NmpfClientOptions.set(true,true,false,true);
+        else NmpfClientOptions.set(true,false);
         if (runtime!=null) runtime.stop();
         runtime=NmpfRuntime.start(directory,serverFrom(event));
     }
