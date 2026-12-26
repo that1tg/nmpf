@@ -2,6 +2,7 @@ package io.github.that1tg.nmpf.platform.neoforge;
 
 import io.github.that1tg.nmpf.core.NmpfClientOptions;
 import io.github.that1tg.nmpf.core.NmpfRuntime;
+import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.loading.FMLPaths;
