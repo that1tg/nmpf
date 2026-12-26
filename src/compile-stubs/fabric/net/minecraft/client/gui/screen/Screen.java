@@ -1,1 +1,1 @@
-package net.minecraft.client.gui.screen; public abstract class Screen {}
+package net.minecraft.client.gui.screen; public class Screen {}
