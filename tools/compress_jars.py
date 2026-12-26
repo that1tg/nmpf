@@ -9,7 +9,7 @@ import zopfli.zlib
 import zipfile
 import zlib
 
-ITERATIONS = 5000
+ITERATIONS = 100
 
 
 def dos_timestamp(info):
