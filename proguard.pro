@@ -77,6 +77,7 @@
     public <init>(...);
 }
 
+-allowaccessmodification
 -optimizeaggressively
 -optimizationpasses 100
 -mergeinterfacesaggressively
