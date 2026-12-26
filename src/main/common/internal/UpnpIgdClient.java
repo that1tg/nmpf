@@ -83,7 +83,7 @@ public final class UpnpIgdClient {
         String action=add ? "AddPortMapping" : "DeletePortMapping";
         String body="<u:"+action+" xmlns:u=\""+s.type+"\">"
                 +tag("NewRemoteHost","")+tag("NewExternalPort",externalPort)
-                +tag("NewProtocol",r.getProtocol()==TransportProtocol.TCP ? "TCP" : "UDP");
+                +tag("NewProtocol",r.getProtocol().name());
         if (add) body+=tag("NewInternalPort",r.getInternalPort())
                 +tag("NewInternalClient",s.localAddress.getHostAddress())+tag("NewEnabled",1)
                 +tag("NewPortMappingDescription",escape(r.getDescription()))

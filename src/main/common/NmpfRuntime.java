@@ -271,12 +271,12 @@ public final class NmpfRuntime {
             }
             if (shuttingDown) {
                 if (closeOnStop) unmap(mapped);
-                else writeLog(0, "Mapped " + transportName(transport) + " port " + port + " via " + mappingName(result.getProtocol()) + " during shutdown.");
+                else writeLog(0, "Mapped " + transport + " port " + port + " via " + result.getProtocol() + " during shutdown.");
                 return;
             }
             String external = result.getExternalAddress() == null ? ""
                     : " (external " + result.getExternalAddress().getHostAddress() + ")";
-            writeLog(0, "Mapped " + transportName(transport) + " port " + port + " via " + mappingName(result.getProtocol()) + external + ".");
+            writeLog(0, "Mapped " + transport + " port " + port + " via " + result.getProtocol() + external + ".");
             scheduleRenewal(mapped);
         } catch (Exception e) {
             writeLog(2, "Map: " + transport + " port " + port + ": " + message(e));
@@ -305,8 +305,8 @@ public final class NmpfRuntime {
             PortMappingResult renewed = client.renew(mapped.request, mapped.result);
             mapped.result = renewed;
             if (!stopped) {
-                writeLog(0, "Renewed " + transportName(mapped.request.getProtocol()) + " port "
-                        + mapped.request.getExternalPort() + " via " + mappingName(renewed.getProtocol()) + ".");
+                writeLog(0, "Renewed " + mapped.request.getProtocol() + " port "
+                        + mapped.request.getExternalPort() + " via " + renewed.getProtocol() + ".");
                 scheduleRenewal(mapped);
             }
         } catch (Exception e) {
@@ -320,7 +320,7 @@ public final class NmpfRuntime {
         for (int attempt = 0; attempt < 2; attempt++) {
             try {
                 client.unmap(mapped.request, mapped.result);
-                shutdownLog("Closed " + transportName(mapped.request.getProtocol()) + " port "
+                shutdownLog("Closed " + mapped.request.getProtocol() + " port "
                         + mapped.request.getExternalPort() + ".");
                 return;
             } catch (Exception e) {
@@ -328,15 +328,6 @@ public final class NmpfRuntime {
             }
         }
         shutdownLog("Close port " + mapped.request.getExternalPort() + ": " + message(failure));
-    }
-
-    private static String mappingName(MappingProtocol protocol) {
-        return protocol==null ? "null" : protocol==MappingProtocol.UPNP_IGD ? "UPNP_IGD"
-                : protocol==MappingProtocol.NAT_PMP ? "NAT_PMP" : "PCP";
-    }
-
-    private static String transportName(TransportProtocol protocol) {
-        return protocol==TransportProtocol.TCP ? "TCP" : "UDP";
     }
 
     private void shutdownLog(String message) {
