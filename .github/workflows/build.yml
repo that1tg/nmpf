@@ -219,7 +219,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        fail-fast: false
         include: ${{ fromJson(needs.select-platform-versions.outputs.matrix) }}
     steps:
       - name: Require explicit Minecraft EULA confirmation

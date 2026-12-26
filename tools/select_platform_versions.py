@@ -76,7 +76,7 @@ def bungee_versions() -> list[dict]:
             continue
         published = release.get("published_at") or release.get("created_at") or ""
         tag = str(release.get("tag_name", ""))
-        build_match = re.search(r"(?:b|build/)(\\d+)$", tag)
+        build_match = re.search(r"(?:b|build/)(\d+)$", tag)
         build_id = build_match.group(1) if build_match else tag.rsplit("/", 1)[-1]
         available.append({
             "published": published,
