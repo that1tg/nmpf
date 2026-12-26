@@ -49,7 +49,7 @@ def numeric_version(version: str) -> tuple[int, ...]:
 
 
 def bungee_versions() -> list[dict]:
-    base = "https://ci.md-5.net/job/BungeeCord"
+    base = "https://hub.spigotmc.org/jenkins/job/BungeeCord"
     latest_info = fetch_json(
         base + "/lastStableBuild/api/json?" + urlencode({"tree": "number"})
     )

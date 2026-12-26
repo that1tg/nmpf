@@ -101,7 +101,10 @@ if [[ "$SERVER_TYPE" == "VELOCITY" || "$SERVER_TYPE" == "BUNGEECORD" || "$SERVER
   proxy_args=()
   case "$SERVER_TYPE" in
     VELOCITY) proxy_args=(-e "VELOCITY_VERSION=$SERVER_VERSION") ;;
-    BUNGEECORD) proxy_args=(-e "BUNGEE_JOB_ID=$SERVER_VERSION") ;;
+    BUNGEECORD)
+      proxy_args=(-e "BUNGEE_JOB_ID=$SERVER_VERSION"
+                  -e "BUNGEE_BASE_URL=https://hub.spigotmc.org/jenkins/job/BungeeCord")
+      ;;
     WATERFALL)
       proxy_args=(-e "WATERFALL_VERSION=$SERVER_VERSION"
                   -e "WATERFALL_BUILD_ID=${WATERFALL_BUILD_ID:-latest}")
