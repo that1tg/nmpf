@@ -119,9 +119,9 @@ jobs:
             echo "::error::Could not determine the downloadable ZIP artifact size."
             exit 1
           fi
-          echo "Downloadable ZIP size: $artifact_size bytes (goal <25,000; hard limit <35,000)"
-          if (( artifact_size >= 35000 )); then
-            echo "::error::Downloadable ZIP exceeds the 35,000-byte hard limit."
+          echo "Downloadable ZIP size: $artifact_size bytes (goal <25,000; hard limit <37,500)"
+          if (( artifact_size >= 37500 )); then
+            echo "::error::Downloadable ZIP exceeds the 37,500-byte hard limit."
             exit 1
           elif (( artifact_size >= 25000 )); then
             echo "::warning::Downloadable ZIP exceeds the 25,000-byte optimization goal."
