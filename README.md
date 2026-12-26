@@ -4,7 +4,7 @@
 
 A lightweight plugin that automatically handles port forwarding on supported routers using UPnP, NAT-PMP, and PCP.
 
-**Current release: 1.0.0**
+**Project version: 1.0.0**
 
 NMPF discovers a compatible network gateway and creates the port mappings required by your Minecraft server or proxy. It supports **UPnP IGD**, **PCP**, and **NAT-PMP** through the embedded [NMPF Library](https://github.com/that1tg/nmpf-lib).
 
