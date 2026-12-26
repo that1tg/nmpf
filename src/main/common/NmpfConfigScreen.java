@@ -1,7 +1,6 @@
 package io.github.that1tg.nmpf.core;
 
 import java.lang.reflect.Method;
-import java.util.function.Consumer;
 
 /** Shared optional Cloth Config UI for Fabric and Forge clients. */
 public final class NmpfConfigScreen {
@@ -22,20 +21,16 @@ public final class NmpfConfigScreen {
             call(builder,"setSavingRunnable",(Runnable)NmpfClientOptions::save);
             Object category=call(builder,"getOrCreateCategory",literal(text,"General"));
             Object entries=call(builder,"entryBuilder");
-            toggle(category,entries,text,"Hide WAN IP",
-                    NmpfClientOptions.hideWanIp,false,v -> NmpfClientOptions.hideWanIp=v);
+            Object option=call(entries,"startBooleanToggle",
+                    literal(text,"Hide WAN IP"),NmpfClientOptions.hideWanIp);
+            option=call(option,"setDefaultValue",false);
+            option=call(option,"setSaveConsumer",
+                    (java.util.function.Consumer<Boolean>)(value -> NmpfClientOptions.hideWanIp=value));
+            call(category,"addEntry",call(option,"build"));
             return call(builder,"build");
         } catch (Exception error) {
             throw new IllegalStateException("Unable to create NMPF settings screen",error);
         }
-    }
-
-    private static void toggle(Object category,Object entries,Class<?> text,String label,
-            boolean current,boolean initial,Consumer<Boolean> save) throws Exception {
-        Object option=call(entries,"startBooleanToggle",literal(text,label),current);
-        option=call(option,"setDefaultValue",initial);
-        option=call(option,"setSaveConsumer",save);
-        call(category,"addEntry",call(option,"build"));
     }
 
     private static Object literal(Class<?> type,String value) throws Exception {
