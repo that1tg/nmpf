@@ -32,6 +32,9 @@
 -keep,allowoptimization class io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf {
     public <init>(net.neoforged.fml.ModContainer);
 }
+-keepclassmembers class io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf {
+    public <init>(net.neoforged.fml.ModContainer);
+}
 
 -keep class io.github.that1tg.nmpf.platform.velocity.VelocityNmpf {
     public <init>();
