@@ -92,6 +92,17 @@ modules.each { moduleName ->
         }
 
         configureJava8Bytecode(delegate)
+
+        // Sponge's listener discovery reads generic event parameter types from
+        // LocalVariableTypeTable. Keep variable debug metadata for the modern
+        // Sponge adapter while leaving every other adapter on stripped bytecode.
+        if (moduleName == 'sponge') {
+            tasks.withType(JavaCompile).configureEach {
+                options.compilerArgs.remove('-g:none')
+                options.compilerArgs.add('-g:vars')
+            }
+        }
+
         dependencies.add('compileOnly', files(coreOutput))
         tasks.named('compileJava') { dependsOn coreClasses }
 

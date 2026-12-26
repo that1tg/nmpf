@@ -170,6 +170,13 @@ while (( SECONDS < deadline )); do
   nmpf_started=false
   server_ready=false
 
+  if [[ "$SERVER_TYPE" == "SPONGECUSTOM" ]] &&
+     grep -Eq 'SPONGE PLUGINS FAILED TO LOAD|Failed to construct plugin nmpf|InvalidPluginException' <<<"$output"; then
+    echo "::error title=$SERVER_NAME::Sponge rejected the NMPF plugin during listener registration."
+    print_server_diagnostics
+    exit 1
+  fi
+
   if grep -Eq "NMPF (is )?starting" <<<"$output"; then
     nmpf_started=true
   fi
