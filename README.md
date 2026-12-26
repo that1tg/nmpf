@@ -20,27 +20,27 @@ The library is bundled and relocated inside the universal JAR. **You do not need
 - Forge: Minecraft 1.7.2+
 - NeoForge: Minecraft 1.20.2+
 - Sponge: SpongeAPI 7.4.x (Minecraft 1.12.2) through current SpongeAPI releases, using API-specific entrypoints.
-- BungeeCord: current stable builds; current multi-protocol versions retain compatibility with legacy 1.8 clients.
-- Waterfall: archived 1.8 and newest available 1.21 builds (BungeeCord plugin-compatible; Waterfall is end-of-life).
+- BungeeCord: current stable builds, with older successful Jenkins builds included in the compatibility sample.
+- Waterfall: archived Minecraft-version streams; Waterfall is end-of-life.
 - Velocity: 3.4.0+
 
 ## Verified server versions
 
-| Platform | Tested versions |
+| Platform | CI version selection |
 |---|---|
 | Bukkit / Spigot | 1.8.8 |
 | Paper | 1.12.2, 26.4.1 |
 | Folia | 1.19.4, 26.3 |
 | Fabric | 1.14.4, 1.21, 26.4.1 |
 | Quilt | 1.14.4, 1.21, 26.3 |
-| Forge | 1.7.10, 1.12.2, 1.21, 26.4.1 |
+| Forge | 1.7.10, 1.13.2, 1.21, 26.4.1 |
 | NeoForge | 1.20.2, 1.21, 26.4.1 |
-| Sponge | API 7.4.7, latest recommended stable, and experimental future builds (CI lifecycle tests) |
-| BungeeCord | latest stable build (CI lifecycle test; legacy 1.8 protocol support) |
-| Waterfall | 1.8 legacy line and latest archived build (CI lifecycle tests) |
+| Sponge | 3 randomly selected recommended releases plus the latest recommended SpongeVanilla release |
+| BungeeCord | 3 randomly selected successful builds plus `lastStableBuild` |
+| Waterfall | 3 randomly selected archived version streams plus the latest archived stream |
 | Velocity | 3.4.0, 4.4.1 |
 
-These are verified versions, not an exhaustive list of every compatible release. Weekly Actions runs follow BungeeCord's latest stable build and Sponge's stable and experimental channels. Waterfall is end-of-life, so its latest test means the newest archived build rather than a future release. Loader descriptors use open-ended version ranges, so future Minecraft releases are not blocked by a hard-coded maximum.
+Each BungeeCord, Waterfall, and Sponge integration run selects exactly three random supported versions plus one always-latest target. Selection runs on every push, pull request, manual run, and weekly scheduled run. Sponge follows the latest recommended SpongeVanilla release. BungeeCord follows Jenkins `lastStableBuild`. Waterfall has reached end of life, so its latest target follows the newest archived build rather than a future release. SpongeVanilla plugins are installed in `/mods`.
 
 **Legacy test limitations:** Forge 1.7.2 remains a declared compatibility target, but its upstream LaunchWrapper crashes before NMPF is discovered in the current test environment. Paper 1.7.10 is also a declared target but is not currently integration-tested. The shared Bukkit adapter is verified on Spigot 1.8.8 and Paper 1.12.2.
 

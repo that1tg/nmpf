@@ -69,12 +69,21 @@ if [[ -n "${NEOFORGE_VERSION:-}" ]]; then
   neoforge_args=(-e "NEOFORGE_VERSION=$NEOFORGE_VERSION")
 fi
 
-sponge_args=()
-if [[ -n "${SPONGE_VERSION:-}" ]]; then
-  sponge_args+=(-e "SPONGEVERSION=$SPONGE_VERSION")
+modrinth_args=()
+if [[ -n "${MODRINTH_PROJECTS:-}" ]]; then
+  modrinth_args=(-e "MODRINTH_PROJECTS=$MODRINTH_PROJECTS")
 fi
-if [[ -n "${SPONGE_BRANCH:-}" ]]; then
-  sponge_args+=(-e "SPONGEBRANCH=$SPONGE_BRANCH")
+
+server_type="$SERVER_TYPE"
+custom_server_args=()
+version_args=(-e "VERSION=$SERVER_VERSION")
+server_mount_args=(-v "$workdir/plugins:/plugins:ro" -v "$workdir/mods:/mods:ro")
+if [[ "$SERVER_TYPE" == "SPONGECUSTOM" ]]; then
+  : "${SPONGE_SERVER_URL:?SPONGE_SERVER_URL is required for SpongeVanilla custom-server tests}"
+  server_type=CUSTOM
+  custom_server_args=(-e "CUSTOM_SERVER=$SPONGE_SERVER_URL")
+  version_args=()
+  server_mount_args=(-v "$workdir/mods:/data/mods:ro")
 fi
 
 rcon_args=()
@@ -93,7 +102,10 @@ if [[ "$SERVER_TYPE" == "VELOCITY" || "$SERVER_TYPE" == "BUNGEECORD" || "$SERVER
   case "$SERVER_TYPE" in
     VELOCITY) proxy_args=(-e "VELOCITY_VERSION=$SERVER_VERSION") ;;
     BUNGEECORD) proxy_args=(-e "BUNGEE_JOB_ID=$SERVER_VERSION") ;;
-    WATERFALL) proxy_args=(-e "WATERFALL_VERSION=$SERVER_VERSION") ;;
+    WATERFALL)
+      proxy_args=(-e "WATERFALL_VERSION=$SERVER_VERSION"
+                  -e "WATERFALL_BUILD_ID=${WATERFALL_BUILD_ID:-latest}")
+      ;;
   esac
   docker run -d --pull=never --name "$container" \
     -e "TYPE=$SERVER_TYPE" \
@@ -105,21 +117,20 @@ if [[ "$SERVER_TYPE" == "VELOCITY" || "$SERVER_TYPE" == "BUNGEECORD" || "$SERVER
 else
   docker run -d --pull=never --name "$container" \
     -e EULA=TRUE \
-    -e TYPE="$SERVER_TYPE" \
-    -e VERSION="$SERVER_VERSION" \
+    -e TYPE="$server_type" \
+    "${custom_server_args[@]}" \
+    "${version_args[@]}" \
     -e MEMORY=2G \
     -e MAX_PLAYERS=1 \
     -e ONLINE_MODE=FALSE \
     -e LEVEL_TYPE=flat \
     -e VIEW_DISTANCE=2 \
     -e SIMULATION_DISTANCE=2 \
-    -e "MODRINTH_PROJECTS=${MODRINTH_PROJECTS:-}" \
+    "${modrinth_args[@]}" \
     "${neoforge_args[@]}" \
     "${rcon_args[@]}" \
-    "${sponge_args[@]}" \
     -v "$workdir/data:/data" \
-    -v "$workdir/plugins:/plugins:ro" \
-    -v "$workdir/mods:/mods:ro" \
+    "${server_mount_args[@]}" \
     "$SERVER_IMAGE" >/dev/null
 fi
 

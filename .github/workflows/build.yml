@@ -18,6 +18,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  select-platform-versions:
+    runs-on: ubuntu-latest
+    outputs:
+      bungee: ${{ steps.select.outputs.bungee }}
+      waterfall: ${{ steps.select.outputs.waterfall }}
+      sponge: ${{ steps.select.outputs.sponge }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select three random releases and the latest release
+        id: select
+        run: python3 tools/select_platform_versions.py >> "$GITHUB_OUTPUT"
+
   build:
     runs-on: ubuntu-latest
     outputs:
@@ -337,35 +349,64 @@ jobs:
         run: bash tools/test_server_worker.sh
 
 
+
+  bungeecord-integration:
+    needs: [build, select-platform-versions]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.select-platform-versions.outputs.bungee) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: NMPF-${{ needs.build.outputs.version }}.zip
+          path: universal
+      - name: Test BungeeCord lifecycle (${{ matrix.name }})
+        env:
+          UNIVERSAL_DIR: universal
+          SERVER_NAME: ${{ matrix.name }}
+          SERVER_TYPE: BUNGEECORD
+          SERVER_VERSION: ${{ matrix.job_id }}
+          SERVER_IMAGE: itzg/mc-proxy:java21
+          SERVER_DIRECTORY: plugins
+        run: bash tools/test_server_worker.sh
+
+  waterfall-integration:
+    needs: [build, select-platform-versions]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.select-platform-versions.outputs.waterfall) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: NMPF-${{ needs.build.outputs.version }}.zip
+          path: universal
+      - name: Test Waterfall lifecycle (${{ matrix.name }})
+        env:
+          UNIVERSAL_DIR: universal
+          SERVER_NAME: ${{ matrix.name }}
+          SERVER_TYPE: WATERFALL
+          SERVER_VERSION: ${{ matrix.version }}
+          WATERFALL_BUILD_ID: ${{ matrix.build_id }}
+          SERVER_IMAGE: itzg/mc-proxy:java21
+          SERVER_DIRECTORY: plugins
+        run: bash tools/test_server_worker.sh
+
   sponge-integration:
-    needs: build
+    needs: [build, select-platform-versions]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # SpongeAPI 7.4.7 is the final legacy SpongeVanilla line for Minecraft 1.12.2.
-          - server: sponge-api-7.4.7
-            version: '1.12.2'
-            sponge_version: '1.12.2-7.4.7'
-            sponge_branch: 'STABLE'
-            image: itzg/minecraft-server:java8
-            directory: mods
-          # STABLE automatically resolves the newest recommended SpongeVanilla release.
-          - server: sponge-stable-latest
-            version: 'latest'
-            sponge_version: ''
-            sponge_branch: 'STABLE'
-            image: itzg/minecraft-server:java25
-            directory: plugins
-          # EXPERIMENTAL tracks upcoming builds to catch compatibility breaks before release.
-          - server: sponge-future-experimental
-            version: 'latest'
-            sponge_version: ''
-            sponge_branch: 'EXPERIMENTAL'
-            image: itzg/minecraft-server:java25
-            directory: plugins
+        include: ${{ fromJson(needs.select-platform-versions.outputs.sponge) }}
     steps:
       - name: Require explicit Minecraft EULA confirmation
         env:
@@ -375,45 +416,49 @@ jobs:
             echo "::error::Sponge integration requires the MINECRAFT_EULA_ACCEPTED repository variable."
             exit 1
           fi
-
       - uses: actions/checkout@v4
-
       - uses: actions/download-artifact@v4
         with:
           name: NMPF-${{ needs.build.outputs.version }}.zip
           path: universal
-
-      - name: Test Sponge lifecycle (${{ matrix.server }})
+      - name: Test SpongeVanilla lifecycle (${{ matrix.name }})
         env:
           UNIVERSAL_DIR: universal
-          SERVER_NAME: ${{ matrix.server }}
-          SERVER_TYPE: SPONGEVANILLA
+          SERVER_NAME: ${{ matrix.name }}
+          SERVER_TYPE: SPONGECUSTOM
           SERVER_VERSION: ${{ matrix.version }}
+          SPONGE_SERVER_URL: ${{ matrix.server_url }}
           SERVER_IMAGE: ${{ matrix.image }}
           SERVER_DIRECTORY: ${{ matrix.directory }}
           MINECRAFT_EULA_ACCEPTED: ${{ vars.MINECRAFT_EULA_ACCEPTED }}
-          SPONGE_VERSION: ${{ matrix.sponge_version }}
-          SPONGE_BRANCH: ${{ matrix.sponge_branch }}
         run: bash tools/test_server_worker.sh
 
-  proxy-integration:
+  velocity-integration:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        group: [same-image, mixed-images]
+        include:
+          - server: velocity-3.4.0
+            version: '3.4.0'
+            image: itzg/mc-proxy:java21
+          - server: velocity-4.4.1
+            version: '4.4.1'
+            image: itzg/mc-proxy:java25
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/download-artifact@v4
         with:
           name: NMPF-${{ needs.build.outputs.version }}.zip
           path: universal
-
-      - name: Test proxy lifecycles (${{ matrix.group }})
+      - name: Test Velocity lifecycle (${{ matrix.server }})
         env:
           UNIVERSAL_DIR: universal
-          PROXY_GROUP: ${{ matrix.group }}
-        run: bash tools/test_proxy_matrix.sh
+          SERVER_NAME: ${{ matrix.server }}
+          SERVER_TYPE: VELOCITY
+          SERVER_VERSION: ${{ matrix.version }}
+          SERVER_IMAGE: ${{ matrix.image }}
+          SERVER_DIRECTORY: plugins
+        run: bash tools/test_server_worker.sh
