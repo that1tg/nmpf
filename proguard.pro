@@ -44,6 +44,10 @@
     public <init>(...);
 }
 
+# The NeoForge settings screen is client-only and intentionally not linked on a dedicated server.
+-dontwarn net.minecraft.client.**
+-dontwarn net.neoforged.neoforge.client.gui.**
+
 -optimizeaggressively
 # Let ProGuard merge private embedded implementation classes where safe.
 -optimizationpasses 30
