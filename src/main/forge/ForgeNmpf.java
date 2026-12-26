@@ -4,14 +4,13 @@ import io.github.that1tg.nmpf.core.NmpfClientOptions;
 import io.github.that1tg.nmpf.core.NmpfRuntime;
 import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.server.ServerStartedEvent;
-import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.config.ModConfig;
 import java.io.File;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.function.Consumer;
 
 @Mod("nmpf")
 public final class ForgeNmpf {
@@ -26,8 +25,71 @@ public final class ForgeNmpf {
 
     public ForgeNmpf() {
         registerClientConfig();
-        MinecraftForge.EVENT_BUS.addListener((ServerStartedEvent event)->startServer(event));
-        MinecraftForge.EVENT_BUS.addListener((ServerStoppingEvent event)->stopServer());
+        registerServerLifecycle();
+    }
+
+    /*
+     * Forge 1.13 used FMLServer* events on MinecraftForge.EVENT_BUS.
+     * Forge 1.14-26.3 used Server* events on that bus.
+     * Forge 26.4 moved to EventBus 7, where each event owns a BUS field.
+     * Resolve both the event class and its bus reflectively so the universal
+     * JAR never links against a loader-specific field or event descriptor.
+     */
+    private void registerServerLifecycle() {
+        registerServerEvent(
+                "net.minecraftforge.event.server.ServerStartedEvent",
+                "net.minecraftforge.fml.event.server.FMLServerStartedEvent",
+                event -> startServer(event));
+        registerServerEvent(
+                "net.minecraftforge.event.server.ServerStoppingEvent",
+                "net.minecraftforge.fml.event.server.FMLServerStoppingEvent",
+                event -> stopServer());
+    }
+
+    private static void registerServerEvent(String modernName,String legacyName,Consumer<Object> listener) {
+        Class<?> eventType;
+        try {
+            eventType=Class.forName(modernName);
+        } catch (ClassNotFoundException modernMissing) {
+            try {
+                eventType=Class.forName(legacyName);
+            } catch (ClassNotFoundException legacyMissing) {
+                legacyMissing.addSuppressed(modernMissing);
+                throw new IllegalStateException("Forge server lifecycle event is unavailable: "+modernName,legacyMissing);
+            }
+        }
+
+        Object bus=null;
+        try {
+            Field eventBus=eventType.getField("BUS");
+            bus=eventBus.get(null);
+        } catch (NoSuchFieldException ignored) {
+            // EventBus 6 exposes a shared global bus instead of per-event BUS fields.
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("Could not resolve the Forge event bus for "+eventType.getName(),error);
+        }
+
+        if (bus==null) {
+            try {
+                Class<?> forge=Class.forName("net.minecraftforge.common.MinecraftForge");
+                bus=forge.getField("EVENT_BUS").get(null);
+            } catch (ReflectiveOperationException error) {
+                throw new IllegalStateException("Could not resolve a Forge event bus for "+eventType.getName(),error);
+            }
+        }
+
+        for (Method method:bus.getClass().getMethods()) {
+            Class<?>[] parameters=method.getParameterTypes();
+            if (!"addListener".equals(method.getName()) || parameters.length!=1
+                    || parameters[0]!=Consumer.class) continue;
+            try {
+                method.invoke(bus,listener);
+                return;
+            } catch (ReflectiveOperationException error) {
+                throw new IllegalStateException("Could not register Forge listener for "+eventType.getName(),error);
+            }
+        }
+        throw new IllegalStateException("No compatible addListener(Consumer) method on Forge event bus for "+eventType.getName());
     }
 
     /*
