@@ -10,7 +10,6 @@ import zipfile
 import zlib
 
 ITERATIONS = 1000
-STORE_CLASS_MAX = 2500
 
 
 def dos_timestamp(info):
@@ -32,16 +31,13 @@ def compress_jar(path):
                     continue
                 name = info.filename.encode("utf-8")
                 data = source.read(info.filename)
-                stored = info.filename.endswith(".class") and len(data) <= STORE_CLASS_MAX
-                if stored:
-                    method = 0
-                    compressed = data
-                else:
-                    method = 8
-                    wrapped = zopfli.zlib.compress(data, numiterations=ITERATIONS, blocksplitting=True)
-                    compressed = wrapped[2:-4]
-                    if zlib.decompress(compressed, -15) != data:
-                        raise RuntimeError("Compression verification failed: " + info.filename)
+                # Deflate every entry, including small class files. Storing small
+                # classes raw made the "compression" step increase the final JAR size.
+                method = 8
+                wrapped = zopfli.zlib.compress(data, numiterations=ITERATIONS, blocksplitting=True)
+                compressed = wrapped[2:-4]
+                if zlib.decompress(compressed, -15) != data:
+                    raise RuntimeError("Compression verification failed: " + info.filename)
                 crc = binascii.crc32(data) & 0xFFFFFFFF
                 dos_time, dos_date = dos_timestamp(info)
                 flags = 0x800 if any(byte >= 128 for byte in name) else 0
