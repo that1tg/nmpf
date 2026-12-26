@@ -24,12 +24,8 @@ public final class NmpfConfigScreen {
             Object entries=call(builder,"entryBuilder");
             toggle(category,entries,text,"Show host-only status report",
                     NmpfClientOptions.showHostReport,true,v -> NmpfClientOptions.showHostReport=v);
-            toggle(category,entries,text,"Show LAN IP",
-                    NmpfClientOptions.showLanIp,true,v -> NmpfClientOptions.showLanIp=v);
             toggle(category,entries,text,"Hide WAN IP",
                     NmpfClientOptions.hideWanIp,false,v -> NmpfClientOptions.hideWanIp=v);
-            toggle(category,entries,text,"Check server reachability",
-                    NmpfClientOptions.checkServerStatus,true,v -> NmpfClientOptions.checkServerStatus=v);
             return call(builder,"build");
         } catch (Exception error) {
             throw new IllegalStateException("Unable to create NMPF settings screen",error);

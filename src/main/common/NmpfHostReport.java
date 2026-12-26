@@ -13,18 +13,17 @@ import java.util.UUID;
 final class NmpfHostReport {
     private NmpfHostReport() {}
 
-    static String build(List<NmpfRuntime.MappedPort> mappings,int expected,
-            boolean showLan,boolean hideWan,boolean checkStatus) {
+    static String build(List<NmpfRuntime.MappedPort> mappings,int expected,boolean hideWan) {
         InetAddress wan=null;
         for (NmpfRuntime.MappedPort mapped:mappings) {
             InetAddress address=mapped.result.getExternalAddress();
             if (address!=null && !address.isAnyLocalAddress()) { wan=address; break; }
         }
         StringBuilder out=new StringBuilder("NMPF server report");
-        if (showLan) out.append("\nLAN IP: ").append(localAddress());
+        out.append("\nLAN IP: ").append(localAddress());
         if (!hideWan) out.append("\nWAN IP: ").append(wan==null?"unavailable":wan.getHostAddress());
         boolean success=expected>0 && mappings.size()==expected;
-        if (checkStatus) for (NmpfRuntime.MappedPort mapped:mappings)
+        for (NmpfRuntime.MappedPort mapped:mappings)
             success &= wan!=null && status(wan.getHostAddress(),mapped.result.getExternalPort(),
                     mapped.request.getProtocol()==TransportProtocol.UDP);
         return out.append("\nSERVER STATE: ").append(success?"SUCCESS":"FAILURE").toString();

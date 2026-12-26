@@ -89,9 +89,8 @@ Existing `config.txt` settings in the previous `UPnP` data directory are copied 
 Fabric / Quilt exposes client preferences through Mod Menu when Mod Menu and Cloth Config are installed. Fabric API / QFAPI is not required for the integrated-server hook. Forge exposes its registered client config through Forge's native config UI, and NeoForge uses its built-in config screen.
 
 - `showHostReport`: show the report (default: `true`).
-- `showLanIp`: include the LAN address (default: `true`).
+- The LAN address and public reachability check are always included.
 - `hideWanIp`: hide the WAN address (default: `false`).
-- `checkServerStatus`: check public reachability (default: `true`).
 
 The report is sent only to the integrated-server owner in chat; it is never broadcast to other players. NAT-PMP, PCP, and UPnP each supply the WAN address from their gateway mapping response. Dedicated servers and Velocity write the report to the local console. Java TCP endpoints are checked through mcstatus.io's Java status API, and UDP endpoints through its Bedrock status API. `SERVER STATE: SUCCESS` requires every configured mapping to succeed and, when reachability checks are enabled, every mapped endpoint to report online. A successful router mapping alone does not prove public reachability.
 

@@ -247,11 +247,10 @@ public final class NmpfRuntime {
             if (stopped) return;
             snapshot=new ArrayList<MappedPort>(mappings);
         }
-        boolean showLan=NmpfClientOptions.showLanIp,hideWan=NmpfClientOptions.hideWanIp;
-        boolean checkStatus=NmpfClientOptions.checkServerStatus;
+        boolean hideWan=NmpfClientOptions.hideWanIp;
         Thread worker=new Thread(() -> {
             if (stopped) return;
-            String report=NmpfHostReport.build(snapshot,expected,showLan,hideWan,checkStatus);
+            String report=NmpfHostReport.build(snapshot,expected,hideWan);
             if (!stopped) NmpfHostReport.publish(reportServer,report,log);
         },"NMPF-Status-Report");
         worker.setDaemon(true);
