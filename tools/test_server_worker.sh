@@ -87,6 +87,7 @@ if [[ "$SERVER_TYPE" == "VELOCITY" || "$SERVER_TYPE" == "BUNGEECORD" || "$SERVER
   esac
   docker run -d --pull=never --name "$container" \
     -e "TYPE=$SERVER_TYPE" \
+    -e ENABLE_RCON=false \
     "${proxy_args[@]}" \
     -v "$workdir/server:/server" \
     -v "$workdir/plugins:/plugins:ro" \

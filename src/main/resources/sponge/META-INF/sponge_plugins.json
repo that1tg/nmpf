@@ -4,13 +4,13 @@
     "version": "1.0"
   },
   "license": "All rights reserved",
-  "contributors": [
-    {
-      "name": "that1tg",
-      "description": "Project author"
-    }
-  ],
   "global": {
+    "contributors": [
+      {
+        "name": "that1tg",
+        "description": "Project author"
+      }
+    ],
     "version": "${version}",
     "dependencies": [
       {
