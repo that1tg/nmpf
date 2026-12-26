@@ -45,6 +45,14 @@ done
 bukkit="${mapped[io.github.that1tg.nmpf.platform.bukkit.NmpfPlugin]}"
 fabric="${mapped[io.github.that1tg.nmpf.platform.fabric.FabricNmpf]}"
 fabric_menu="${mapped[io.github.that1tg.nmpf.platform.fabric.FabricModMenu]}"
+config_screen="$(mapped_class io.github.that1tg.nmpf.core.NmpfConfigScreen)"
+client_options="$(mapped_class io.github.that1tg.nmpf.core.NmpfClientOptions)"
+for source in io.github.that1tg.nmpf.core.NmpfConfigScreen io.github.that1tg.nmpf.core.NmpfClientOptions; do
+  target="$(mapped_class "$source")"
+  test -n "$target" || { echo "Missing ProGuard mapping for $source"; exit 1; }
+  path="$(class_path "$target")"
+  grep -Fxq "$path" <<< "$entries" || { echo "Missing packaged client settings class $target ($path)"; exit 1; }
+done
 forge="${mapped[io.github.that1tg.nmpf.platform.forge.ForgeNmpf]}"
 legacy="${mapped[io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf]}"
 neo="${mapped[io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf]}"
@@ -82,6 +90,24 @@ grep -Fq 'ServerStoppingEvent' <<< "$neo_code"
 fabric_code="$(javap -p -s -v -classpath "$jar" "$fabric")"
 grep -Fq 'net.fabricmc.api.ModInitializer' <<< "$fabric_code"
 grep -Fq 'onInitialize' <<< "$fabric_code"
+
+# Verify the actual packaged Mod Menu API implementation and its settings
+# screen wiring, rather than checking only the fabric.mod.json entrypoint.
+fabric_menu_code="$(javap -p -s -v -classpath "$jar" "$fabric_menu")"
+grep -Fq 'com.terraformersmc.modmenu.api.ModMenuApi' <<< "$fabric_menu_code"
+grep -Fq 'com.terraformersmc.modmenu.api.ConfigScreenFactory' <<< "$fabric_menu_code"
+grep -Fq 'getModConfigScreenFactory' <<< "$fabric_menu_code"
+config_screen_code="$(javap -p -s -v -classpath "$jar" "$config_screen")"
+for required in 'me.shedaniel.clothconfig2.api.ConfigBuilder' 'Hide WAN IP' 'startBooleanToggle' 'setSaveConsumer' 'setSavingRunnable'; do
+  grep -Fq "$required" <<< "$config_screen_code" || {
+    echo "Missing Fabric/Cloth Config setting-screen behavior: $required"
+    exit 1
+  }
+done
+client_options_code="$(javap -p -s -v -classpath "$jar" "$client_options")"
+grep -Fq 'client.cfg' <<< "$client_options_code"
+grep -Fq 'hideWanIp' <<< "$client_options_code"
+
 bukkit_code="$(javap -p -s -v -classpath "$jar" "$bukkit")"
 grep -Fq 'onEnable' <<< "$bukkit_code"
 grep -Fq 'onDisable' <<< "$bukkit_code"
