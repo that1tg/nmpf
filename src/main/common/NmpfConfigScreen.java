@@ -52,13 +52,8 @@ public final class NmpfConfigScreen {
     private static Object call(Object target,String name,Object... args) throws Exception {
         for (Method method:target.getClass().getMethods()) {
             if (!method.getName().equals(name) || method.getParameterTypes().length!=args.length) continue;
-            Class<?>[] types=method.getParameterTypes();
-            boolean valid=true;
-            for (int i=0;i<types.length;i++) {
-                if (args[i]!=null && !types[i].isAssignableFrom(args[i].getClass())
-                        && !(types[i]==boolean.class && args[i] instanceof Boolean)) { valid=false; break; }
-            }
-            if (valid) return method.invoke(target,args);
+            try { return method.invoke(target,args); }
+            catch (IllegalArgumentException ignored) {}
         }
         throw new NoSuchMethodException(name);
     }

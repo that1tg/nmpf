@@ -34,7 +34,13 @@
 }
 
 -keep class io.github.that1tg.nmpf.platform.velocity.VelocityNmpf {
-    *;
+    public <init>();
+    @com.velocitypowered.api.event.Subscribe public void onProxyInitialize(com.velocitypowered.api.event.proxy.ProxyInitializeEvent);
+    @com.velocitypowered.api.event.Subscribe public void onProxyShutdown(com.velocitypowered.api.event.proxy.ProxyShutdownEvent);
+}
+-keepclassmembers class io.github.that1tg.nmpf.platform.velocity.VelocityNmpf {
+    @com.google.inject.Inject <fields>;
+    @com.velocitypowered.api.plugin.annotation.DataDirectory <fields>;
 }
 
 # Preserve only the runtime type names required by the Java compatibility check.
@@ -48,3 +54,5 @@
 -optimizeaggressively
 -optimizationpasses 30
 -mergeinterfacesaggressively
+-overloadaggressively
+-allowaccessmodification
