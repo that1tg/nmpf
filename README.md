@@ -88,7 +88,7 @@ Existing `config.txt` settings in the previous `UPnP` data directory are copied 
 
 ## Client settings and status report
 
-Fabric / Quilt exposes a client settings screen through Mod Menu when **both Mod Menu and Cloth Config** are installed. Without those optional mods, NMPF still runs normally but does not add a Mod Menu screen. Fabric API / QFAPI is not required for NMPF's integrated-server lifecycle hook. Forge exposes its client setting through Forge's native config UI, and NeoForge registers its config screen through the NeoForge client UI.
+Fabric / Quilt exposes a client settings screen through Mod Menu when **both Mod Menu and Cloth Config** are installed. Without those optional mods, NMPF still runs normally but does not add a Mod Menu screen. Fabric API / QFAPI is not required for NMPF's integrated-server lifecycle hook. Legacy Forge 1.7.x exposes its client setting through a dedicated Forge Mods-menu config screen; Forge exposes its client setting through Forge's native config UI, and NeoForge registers its config screen through the NeoForge client UI.
 
 - The LAN address is always included in the report.
 - The WAN address is included unless `hideWanIp` is enabled (default: `false`).
@@ -96,7 +96,7 @@ Fabric / Quilt exposes a client settings screen through Mod Menu when **both Mod
 
 The report is sent only to the integrated-server owner in chat; it is never broadcast to other players. NAT-PMP, PCP, and UPnP each supply the WAN address from their gateway mapping response. Dedicated servers and Velocity write the report to the local console. Java TCP endpoints are checked through mcstatus.io's Java status API, and UDP endpoints through its Bedrock status API. `SERVER STATE: SUCCESS` requires every configured mapping to succeed and every mapped endpoint to report online. A successful router mapping alone does not prove public reachability.
 
-Fabric / Quilt and legacy Forge 1.7.x store the shared client preference in `config/nmpf/client.cfg`; legacy Forge has no graphical settings screen. Forge and NeoForge use their native client config systems. Fabric detects integrated servers directly, so Fabric API / QFAPI is not required for NMPF's lifecycle hook.
+Fabric / Quilt and legacy Forge 1.7.x store the shared client preference in `config/nmpf/client.cfg`. Legacy Forge exposes the preference in its Mods-menu config screen. Forge and NeoForge use their native client config systems. Fabric detects integrated servers directly, so Fabric API / QFAPI is not required for NMPF's lifecycle hook.
 
 ## Project layout
 
