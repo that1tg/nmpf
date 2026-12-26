@@ -4,8 +4,9 @@
 
 -target 1.8
 
-# Repackage the shared runtime and all loader adapters into a short package.
--repackageclasses
+# Repackage into a short, non-empty package. Velocity 3.4's legacy lambda
+# generator defines helper classes in the plugin package and rejects the default package.
+-repackageclasses a
 
 # The descriptors are rewritten by -adaptresourcefilecontents. Keep loader-
 # required members by their original names while allowing adapter class names
