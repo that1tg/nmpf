@@ -117,7 +117,11 @@ jobs:
             echo "::error::Could not determine the downloadable ZIP artifact size."
             exit 1
           fi
-          echo "Downloadable ZIP size: $artifact_size bytes (limit <40,000)"
+          margin=$((40000 - artifact_size))
+          echo "Downloadable ZIP size: $artifact_size bytes (limit <40,000; $margin bytes remaining)"
+          if (( margin < 1500 )); then
+            echo "::warning::The universal ZIP is within 1,500 bytes of its hard limit; consider another size optimization before adding features."
+          fi
           if (( artifact_size >= 40000 )); then
             echo "::error::Downloadable ZIP exceeds the 40,000-byte limit."
             exit 1

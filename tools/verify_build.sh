@@ -69,7 +69,10 @@ grep -Fq "$fabric_menu" <(unzip -p "$jar" fabric.mod.json)
 grep -Fq "$velocity" <(unzip -p "$jar" velocity-plugin.json)
 grep -Fq "main: $bungee" <(unzip -p "$jar" bungee.yml)
 grep -Fq "version: $version" <(unzip -p "$jar" bungee.yml)
-grep -Fq "$sponge" <(unzip -p "$jar" META-INF/sponge_plugins.json)
+if ! grep -Fq "\"entrypoint\"" <(unzip -p "$jar" META-INF/sponge_plugins.json) || ! grep -Fq "$sponge" <(unzip -p "$jar" META-INF/sponge_plugins.json); then
+  echo "Sponge metadata does not point to the packaged SpongeNmpf entrypoint ($sponge)."
+  exit 1
+fi
 grep -Fxq 'folia-supported: true' <(unzip -p "$jar" plugin.yml)
 for descriptor in fabric.mod.json META-INF/mods.toml META-INF/neoforge.mods.toml velocity-plugin.json bungee.yml META-INF/sponge_plugins.json; do
   content="$(unzip -p "$jar" "$descriptor")"

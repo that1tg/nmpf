@@ -1,6 +1,6 @@
 # Keep loader metadata annotations, but allow adapter classes to use compact names.
 -keepattributes RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations,Signature
--adaptresourcefilecontents fabric.mod.json,plugin.yml,bungee.yml,velocity-plugin.json,sponge_plugins.json
+-adaptresourcefilecontents fabric.mod.json,plugin.yml,bungee.yml,velocity-plugin.json,META-INF/sponge_plugins.json
 
 -target 1.8
 
