@@ -9,7 +9,8 @@ import zopfli.zlib
 import zipfile
 import zlib
 
-ITERATIONS = 500
+ITERATIONS = 100
+STORE_CLASS_MAX = 2500
 
 
 def dos_timestamp(info):
@@ -31,25 +32,31 @@ def compress_jar(path):
                     continue
                 name = info.filename.encode("utf-8")
                 data = source.read(info.filename)
-                wrapped = zopfli.zlib.compress(data, numiterations=ITERATIONS, blocksplitting=True)
-                compressed = wrapped[2:-4]
-                if zlib.decompress(compressed, -15) != data:
-                    raise RuntimeError("Compression verification failed: " + info.filename)
+                stored = info.filename.endswith(".class") and len(data) <= STORE_CLASS_MAX
+                if stored:
+                    method = 0
+                    compressed = data
+                else:
+                    method = 8
+                    wrapped = zopfli.zlib.compress(data, numiterations=ITERATIONS, blocksplitting=True)
+                    compressed = wrapped[2:-4]
+                    if zlib.decompress(compressed, -15) != data:
+                        raise RuntimeError("Compression verification failed: " + info.filename)
                 crc = binascii.crc32(data) & 0xFFFFFFFF
                 dos_time, dos_date = dos_timestamp(info)
                 flags = 0x800 if any(byte >= 128 for byte in name) else 0
                 offset = output.tell()
-                output.write(struct.pack("<IHHHHHIIIHH", 0x04034B50, 20, flags, 8,
+                output.write(struct.pack("<IHHHHHIIIHH", 0x04034B50, 20, flags, method,
                     dos_time, dos_date, crc, len(compressed), len(data), len(name), 0))
                 output.write(name)
                 output.write(compressed)
                 entries.append((name, info, crc, len(compressed), len(data),
-                                dos_time, dos_date, flags, offset))
+                                dos_time, dos_date, flags, offset, method))
             central_offset = output.tell()
-            for name, info, crc, compressed_size, size, dos_time, dos_date, flags, offset in entries:
+            for name, info, crc, compressed_size, size, dos_time, dos_date, flags, offset, method in entries:
                 version = (info.create_system << 8) | 20
                 output.write(struct.pack("<IHHHHHHIIIHHHHHII", 0x02014B50, version, 20,
-                    flags, 8, dos_time, dos_date, crc, compressed_size, size, len(name),
+                    flags, method, dos_time, dos_date, crc, compressed_size, size, len(name),
                     0, len(info.comment), 0, info.internal_attr, info.external_attr, offset))
                 output.write(name)
                 output.write(info.comment)
