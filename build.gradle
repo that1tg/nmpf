@@ -68,16 +68,16 @@ def metadataFiles = [
 ]
 
 modules.each { moduleName ->
-    project(":\${moduleName}") {
+    project(":${moduleName}") {
         apply plugin: 'java'
         sourceSets {
             // Platform projects now compile only their own adapter sources.
-            main.java.setSrcDirs([rootProject.file("src/main/\${moduleName}")])
+            main.java.setSrcDirs([rootProject.file("src/main/${moduleName}")])
             if (moduleName == 'forge') {
                 main.resources.setSrcDirs([rootProject.file('src/main/resources')])
                 main.resources.include('META-INF/**')
             } else {
-                main.resources.setSrcDirs([rootProject.file("src/main/resources/\${moduleName}")])
+                main.resources.setSrcDirs([rootProject.file("src/main/resources/${moduleName}")])
             }
             if (moduleName == 'bukkit') test.java.setSrcDirs([rootProject.file('src/test/common')])
         }
