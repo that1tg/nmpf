@@ -3,7 +3,6 @@
 # shrunk, optimized, obfuscated and repackaged in the universal artifact.
 -keepattributes RuntimeVisibleAnnotations
 
--allowaccessmodification
 -target 1.8
 
 # Keep loader/runtime packages and place shrunk implementation classes in one non-default package.
@@ -30,7 +29,7 @@
     public void onServerStarted(cpw.mods.fml.common.event.FMLServerStartedEvent);
     public void onServerStopping(cpw.mods.fml.common.event.FMLServerStoppingEvent);
 }
--keep,allowoptimization class io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf {
+-keep class io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf {
     public <init>(net.neoforged.fml.ModContainer);
 }
 
@@ -46,8 +45,6 @@
 
 
 # Retain the project's original size optimization settings.
--verbose
--ignorewarnings
 -optimizeaggressively
 -optimizationpasses 30
 -mergeinterfacesaggressively
