@@ -370,6 +370,7 @@ jobs:
           SERVER_NAME: ${{ matrix.name }}
           SERVER_TYPE: BUNGEECORD
           SERVER_VERSION: ${{ matrix.job_id }}
+          BUNGEE_SERVER_URL: ${{ matrix.server_url }}
           SERVER_IMAGE: itzg/mc-proxy:java21
           SERVER_DIRECTORY: plugins
         run: bash tools/test_server_worker.sh
@@ -394,7 +395,7 @@ jobs:
           SERVER_NAME: ${{ matrix.name }}
           SERVER_TYPE: WATERFALL
           SERVER_VERSION: ${{ matrix.version }}
-          WATERFALL_BUILD_ID: ${{ matrix.build_id }}
+          WATERFALL_SERVER_URL: ${{ matrix.server_url }}
           SERVER_IMAGE: itzg/mc-proxy:java21
           SERVER_DIRECTORY: plugins
         run: bash tools/test_server_worker.sh

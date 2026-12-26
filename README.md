@@ -20,7 +20,7 @@ The library is bundled and relocated inside the universal JAR. **You do not need
 - Forge: Minecraft 1.7.2+
 - NeoForge: Minecraft 1.20.2+
 - Sponge: SpongeAPI 7.4.x (Minecraft 1.12.2) through current SpongeAPI releases, using API-specific entrypoints.
-- BungeeCord: current stable builds, with older successful Jenkins builds included in the compatibility sample.
+- BungeeCord: current stable builds, with older successful Jenkins builds sampled for compatibility.
 - Waterfall: archived Minecraft-version streams; Waterfall is end-of-life.
 - Velocity: 3.4.0+
 
@@ -40,7 +40,7 @@ The library is bundled and relocated inside the universal JAR. **You do not need
 | Waterfall | 3 randomly selected archived version streams plus the latest archived stream |
 | Velocity | 3.4.0, 4.4.1 |
 
-Each BungeeCord, Waterfall, and Sponge integration run selects exactly three random supported versions plus one always-latest target. Selection runs on every push, pull request, manual run, and weekly scheduled run. Sponge follows the latest recommended SpongeVanilla release. BungeeCord follows Jenkins `lastStableBuild`. Waterfall has reached end of life, so its latest target follows the newest archived build rather than a future release. SpongeVanilla plugins are installed in `/mods`.
+Each BungeeCord, Waterfall, and Sponge integration run selects exactly three random supported versions plus one always-latest target. Selection runs on every push, pull request, manual run, and weekly scheduled run. Sponge follows the latest recommended SpongeVanilla release and samples recommended releases only from SpongeAPI 7.4.0 onward. BungeeCord samples successful builds from the Spigot Jenkins `All` view and follows `lastStableBuild`. Waterfall has reached end of life, so its latest target follows the newest archived build rather than a future release. The proxy tests download the exact selected JAR from the official release service; SpongeVanilla plugins are installed in its `mods` directory.
 
 **Legacy test limitations:** Forge 1.7.2 remains a declared compatibility target, but its upstream LaunchWrapper crashes before NMPF is discovered in the current test environment. Paper 1.7.10 is also a declared target but is not currently integration-tested. The shared Bukkit adapter is verified on Spigot 1.8.8 and Paper 1.12.2.
 

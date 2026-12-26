@@ -9,15 +9,17 @@ import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from html.parser import HTMLParser
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urljoin
+from urllib.parse import parse_qs, urlencode, urljoin, urlparse
 from urllib.request import Request, urlopen
 
 USER_AGENT = "NMPF-CI-Version-Selector/1.0 (+https://github.com/that1tg/nmpf)"
 TIMEOUT = 30
-SPONGE_MINECRAFT_VERSIONS = (
-    "1.12.2", "1.12.1", "1.12", "1.16.5", "1.17.1", "1.18.2",
-    "1.19.4", "1.20.6", "1.21.1", "1.21.3", "1.21.4",
-    "1.21.5", "1.21.6", "1.21.7", "1.21.8", "1.21.9", "1.21.10",
+SPONGE_MINIMUM_MINECRAFT = (1, 12, 2)
+SPONGE_MINIMUM_API = (7, 4, 0)
+SPONGE_MINECRAFT_FALLBACK = (
+    "1.12.2", "1.16.5", "1.17.1", "1.18.2", "1.19.4", "1.20.6",
+    "1.21.1", "1.21.3", "1.21.4", "1.21.5", "1.21.6", "1.21.7",
+    "1.21.8", "1.21.9", "1.21.10",
 )
 SPONGE_VERSION_PATTERN = re.compile(
     r"\b\d+\.\d+(?:\.\d+)?-\d+\.\d+\.\d+(?:-RC\d+)?\b"
@@ -25,12 +27,15 @@ SPONGE_VERSION_PATTERN = re.compile(
 
 
 def fetch_bytes(url: str) -> bytes:
-    request = Request(url, headers={"User-Agent": USER_AGENT, "Accept": "*/*"})
+    request = Request(
+        url,
+        headers={"User-Agent": USER_AGENT, "Accept": "application/json,text/html,*/*"},
+    )
     with urlopen(request, timeout=TIMEOUT) as response:
         return response.read()
 
 
-def fetch_json(url: str) -> dict:
+def fetch_json(url: str):
     try:
         return json.loads(fetch_bytes(url))
     except (HTTPError, URLError, TimeoutError, ValueError) as error:
@@ -49,7 +54,8 @@ def numeric_version(version: str) -> tuple[int, ...]:
 
 
 def bungee_versions() -> list[dict]:
-    base = "https://hub.spigotmc.org/jenkins/job/BungeeCord"
+    # The public job lives in Jenkins' All view; /jenkins/job/BungeeCord is a 404.
+    base = "https://hub.spigotmc.org/jenkins/view/All/job/BungeeCord"
     latest_info = fetch_json(
         base + "/lastStableBuild/api/json?" + urlencode({"tree": "number"})
     )
@@ -74,23 +80,65 @@ def bungee_versions() -> list[dict]:
             f"BungeeCord Jenkins returned only {len(candidates)} historical successful builds; need 3."
         )
 
+    def entry(build_id: str, label: str) -> dict:
+        return {
+            "name": f"bungeecord-{label}-{build_id}",
+            "job_id": build_id,
+            "server_url": f"{base}/{build_id}/artifact/bootstrap/target/BungeeCord.jar",
+        }
+
     chosen = random.SystemRandom().sample(candidates, 3)
-    result = [{"name": f"bungeecord-{build}", "job_id": build} for build in chosen]
-    result.append({"name": f"bungeecord-latest-{latest_build}", "job_id": "lastStableBuild"})
+    result = [entry(build, build) for build in chosen]
+    result.append(entry("lastStableBuild", f"latest-{latest_build}"))
     return result
 
 
+def waterfall_release(version: str, latest_label: bool = False) -> dict:
+    url = f"https://fill.papermc.io/v3/projects/waterfall/versions/{version}/builds/latest"
+    build = fetch_json(url)
+    if not isinstance(build, dict) or build.get("channel") != "STABLE":
+        # Prefer the newest stable build if a project's latest build is not stable.
+        stable = fetch_json(
+            f"https://fill.papermc.io/v3/projects/waterfall/versions/{version}/builds?channel=STABLE"
+        )
+        if not isinstance(stable, list) or not stable:
+            raise RuntimeError(f"Waterfall {version} has no stable archived build.")
+        build = stable[0]
+
+    build_id = str(build.get("id", "")).strip()
+    server_url = (
+        build.get("downloads", {})
+        .get("server:default", {})
+        .get("url", "")
+    )
+    if not build_id.isdigit() or not server_url.startswith("https://fill-data.papermc.io/"):
+        raise RuntimeError(f"PaperMC did not return a valid Waterfall server JAR for {version}.")
+
+    label = "latest" if latest_label else f"build-{build_id}"
+    return {
+        "name": f"waterfall-{version.replace('.', '-')}-{label}",
+        "version": version,
+        "build_id": build_id,
+        "server_url": server_url,
+    }
+
+
 def waterfall_versions() -> list[dict]:
-    data = fetch_json("https://api.papermc.io/v2/projects/waterfall/versions")
-    versions = data.get("versions")
-    if not isinstance(versions, list):
-        raise RuntimeError("PaperMC Waterfall API did not return a versions array.")
+    # PaperMC retired API v2; the active release metadata is served by Fill API v3.
+    data = fetch_json("https://fill.papermc.io/v3/projects/waterfall/versions")
+    records = data.get("versions") if isinstance(data, dict) else None
+    if not isinstance(records, list):
+        raise RuntimeError("PaperMC Fill API did not return Waterfall version records.")
 
     available = sorted(
         {
-            str(version)
-            for version in versions
-            if re.fullmatch(r"\d+(?:\.\d+){1,2}", str(version))
+            str(record.get("version", {}).get("id", ""))
+            for record in records
+            if isinstance(record, dict)
+            and re.fullmatch(
+                r"\d+(?:\.\d+){1,2}",
+                str(record.get("version", {}).get("id", "")),
+            )
         },
         key=numeric_version,
     )
@@ -101,22 +149,11 @@ def waterfall_versions() -> list[dict]:
 
     latest = available[-1]
     chosen = random.SystemRandom().sample([v for v in available if v != latest], 3)
-    result = [
-        {
-            "name": f"waterfall-{version.replace('.', '-')}",
-            "version": version,
-            "build_id": "latest",
-        }
-        for version in chosen
-    ]
-    result.append(
-        {
-            "name": f"waterfall-latest-{latest.replace('.', '-')}",
-            "version": "latest",
-            "build_id": "latest",
-        }
-    )
-    return result
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futures = [pool.submit(waterfall_release, version) for version in chosen]
+        historical = [future.result() for future in futures]
+    historical.append(waterfall_release(latest, latest_label=True))
+    return historical
 
 
 class SpongePageParser(HTMLParser):
@@ -124,11 +161,15 @@ class SpongePageParser(HTMLParser):
         super().__init__()
         self.text_parts: list[str] = []
         self.anchors: list[dict[str, str]] = []
+        self.hrefs: list[str] = []
         self.current_anchor: dict[str, str] | None = None
 
     def handle_starttag(self, tag: str, attrs) -> None:
         if tag.lower() == "a":
-            self.current_anchor = {"href": dict(attrs).get("href", ""), "text": ""}
+            href = dict(attrs).get("href", "").strip()
+            if href:
+                self.hrefs.append(href)
+            self.current_anchor = {"href": href, "text": ""}
 
     def handle_endtag(self, tag: str) -> None:
         if tag.lower() == "a" and self.current_anchor is not None:
@@ -143,15 +184,19 @@ class SpongePageParser(HTMLParser):
             self.current_anchor["text"] += cleaned + " "
 
 
-def sponge_release(minecraft_version: str | None = None) -> dict:
+def sponge_page(minecraft_version: str | None = None) -> tuple[str, SpongePageParser, str]:
     base_url = "https://dl.spongepowered.org/spongevanilla"
     url = base_url if minecraft_version is None else (
         base_url + "?" + urlencode({"minecraft": minecraft_version})
     )
+    source = fetch_text(url)
     parser = SpongePageParser()
-    parser.feed(fetch_text(url))
-    text = " ".join(parser.text_parts)
+    parser.feed(source)
+    return url, parser, " ".join(parser.text_parts)
 
+
+def sponge_release(minecraft_version: str | None = None) -> dict:
+    url, parser, text = sponge_page(minecraft_version)
     start = text.find("Latest Recommended Build")
     if start < 0:
         raise RuntimeError(f"No recommended SpongeVanilla build section on {url}")
@@ -161,23 +206,25 @@ def sponge_release(minecraft_version: str | None = None) -> dict:
     if match is None:
         raise RuntimeError(f"Could not parse the recommended SpongeVanilla release on {url}")
 
+    full_version = match.group(0)
+    download_name = f"spongevanilla-{full_version}-universal.jar"
     download_url = ""
-    for anchor in parser.anchors:
-        href = anchor.get("href", "").strip()
-        label = anchor.get("text", "").strip().casefold()
-        if label != "download" or not href:
-            continue
-        candidate = urljoin(url, href)
-        if candidate.startswith("https://") and candidate.lower().endswith(".jar"):
-            download_url = candidate
+    for href in parser.hrefs:
+        if download_name in href:
+            download_url = urljoin(url, href)
             break
     if not download_url:
-        raise RuntimeError(f"Could not identify the SpongeVanilla JAR download link on {url}")
+        # Sponge publishes this artifact at its standard Maven repository path.
+        download_url = (
+            "https://repo.spongepowered.org/repository/maven-releases/org/spongepowered/"
+            f"spongevanilla/{full_version}/{download_name}"
+        )
 
-    full_version = match.group(0)
     minecraft, api_version = full_version.split("-", 1)
-    if not re.match(r"\d+\.", api_version):
-        raise RuntimeError(f"Could not parse SpongeAPI version from {full_version}")
+    if numeric_version(api_version) < SPONGE_MINIMUM_API:
+        raise RuntimeError(
+            f"SpongeVanilla {minecraft} uses SpongeAPI {api_version}, below the supported 7.4.0 minimum."
+        )
 
     mc_parts = numeric_version(minecraft)
     if mc_parts < (1, 17):
@@ -199,14 +246,30 @@ def sponge_release(minecraft_version: str | None = None) -> dict:
     }
 
 
+def sponge_minecraft_versions() -> list[str]:
+    _, parser, _ = sponge_page()
+    versions = set(SPONGE_MINECRAFT_FALLBACK)
+    for href in parser.hrefs:
+        parsed = urlparse(urljoin("https://dl.spongepowered.org/spongevanilla", href))
+        candidate = parse_qs(parsed.query).get("minecraft", [""])[0]
+        if re.fullmatch(r"\d+(?:\.\d+){1,2}", candidate):
+            if numeric_version(candidate) >= SPONGE_MINIMUM_MINECRAFT:
+                versions.add(candidate)
+    return sorted(versions, key=numeric_version)
+
+
 def sponge_versions() -> list[dict]:
     latest = sponge_release()
+    minecraft_versions = [
+        version for version in sponge_minecraft_versions()
+        if version != latest["version"]
+    ]
     releases: dict[str, dict] = {}
     failures: list[str] = []
     with ThreadPoolExecutor(max_workers=8) as pool:
         futures = {
             pool.submit(sponge_release, minecraft): minecraft
-            for minecraft in SPONGE_MINECRAFT_VERSIONS
+            for minecraft in minecraft_versions
         }
         for future in as_completed(futures):
             minecraft = futures[future]
@@ -215,13 +278,13 @@ def sponge_versions() -> list[dict]:
             except RuntimeError as error:
                 failures.append(f"{minecraft}: {error}")
                 continue
-            if release["api_version"] != latest["api_version"]:
+            if release["version"] != latest["version"]:
                 releases[release["name"]] = release
 
     candidates = list(releases.values())
     if len(candidates) < 3:
         raise RuntimeError(
-            f"SpongeVanilla returned only {len(candidates)} historical recommended releases; need 3 plus latest. "
+            f"SpongeVanilla returned only {len(candidates)} supported recommended releases; need 3 plus latest. "
             + "; ".join(failures[-3:])
         )
 
@@ -239,6 +302,7 @@ def main() -> int:
         for platform, versions in selected.items():
             if len(versions) != 4:
                 raise RuntimeError(f"{platform} selected {len(versions)} entries instead of 4.")
+        for platform, versions in selected.items():
             print(f"{platform}={json.dumps(versions, separators=(',', ':'))}")
     except RuntimeError as error:
         print(f"::error::{error}", file=sys.stderr)

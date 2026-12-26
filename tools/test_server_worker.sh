@@ -98,20 +98,25 @@ elif [[ "$SERVER_TYPE" == "FOLIA" && "$SERVER_VERSION" == "1.19.4" ]]; then
 fi
 
 if [[ "$SERVER_TYPE" == "VELOCITY" || "$SERVER_TYPE" == "BUNGEECORD" || "$SERVER_TYPE" == "WATERFALL" ]]; then
+  proxy_type="$SERVER_TYPE"
   proxy_args=()
   case "$SERVER_TYPE" in
-    VELOCITY) proxy_args=(-e "VELOCITY_VERSION=$SERVER_VERSION") ;;
+    VELOCITY)
+      proxy_args=(-e "VELOCITY_VERSION=$SERVER_VERSION")
+      ;;
     BUNGEECORD)
-      proxy_args=(-e "BUNGEE_JOB_ID=$SERVER_VERSION"
-                  -e "BUNGEE_BASE_URL=https://hub.spigotmc.org/jenkins/job/BungeeCord")
+      : "${BUNGEE_SERVER_URL:?BUNGEE_SERVER_URL is required}"
+      proxy_type=CUSTOM
+      proxy_args=(-e "BUNGEE_JAR_URL=$BUNGEE_SERVER_URL" -e CUSTOM_FAMILY=bungeecord)
       ;;
     WATERFALL)
-      proxy_args=(-e "WATERFALL_VERSION=$SERVER_VERSION"
-                  -e "WATERFALL_BUILD_ID=${WATERFALL_BUILD_ID:-latest}")
+      : "${WATERFALL_SERVER_URL:?WATERFALL_SERVER_URL is required}"
+      proxy_type=CUSTOM
+      proxy_args=(-e "BUNGEE_JAR_URL=$WATERFALL_SERVER_URL" -e CUSTOM_FAMILY=bungeecord)
       ;;
   esac
   docker run -d --pull=never --name "$container" \
-    -e "TYPE=$SERVER_TYPE" \
+    -e "TYPE=$proxy_type" \
     -e ENABLE_RCON=false \
     "${proxy_args[@]}" \
     -v "$workdir/server:/server" \
