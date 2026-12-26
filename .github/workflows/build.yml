@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # Follow floating platform channels so new releases are exercised automatically.
+  schedule:
+    - cron: '19 4 * * 1'
 
 permissions:
   contents: read
@@ -330,6 +333,66 @@ jobs:
           NEOFORGE_VERSION: ${{ matrix.server == 'neoforge-26.4.1' && 'beta' || '' }}
           # Fabric lifecycle events are provided by Fabric API; QSL bundles QFAPI for Quilt 1.21.
           MODRINTH_PROJECTS: ${{ matrix.type == 'FABRIC' && 'fabric-api' || matrix.server == 'quilt-1.21' && 'qsl:beta' || '' }}
+        run: bash tools/test_server_worker.sh
+
+
+  sponge-integration:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # SpongeAPI 7.4.7 is the final legacy SpongeVanilla line for Minecraft 1.12.2.
+          - server: sponge-api-7.4.7
+            version: '1.12.2'
+            sponge_version: '1.12.2-7.4.7'
+            sponge_branch: 'STABLE'
+            image: itzg/minecraft-server:java8
+            directory: mods
+          # STABLE automatically resolves the newest recommended SpongeVanilla release.
+          - server: sponge-stable-latest
+            version: 'latest'
+            sponge_version: ''
+            sponge_branch: 'STABLE'
+            image: itzg/minecraft-server:java25
+            directory: plugins
+          # EXPERIMENTAL tracks upcoming builds to catch compatibility breaks before release.
+          - server: sponge-future-experimental
+            version: 'latest'
+            sponge_version: ''
+            sponge_branch: 'EXPERIMENTAL'
+            image: itzg/minecraft-server:java25
+            directory: plugins
+    steps:
+      - name: Require explicit Minecraft EULA confirmation
+        env:
+          MINECRAFT_EULA_ACCEPTED: ${{ vars.MINECRAFT_EULA_ACCEPTED }}
+        run: |
+          if [[ "$MINECRAFT_EULA_ACCEPTED" != "true" ]]; then
+            echo "::error::Sponge integration requires the MINECRAFT_EULA_ACCEPTED repository variable."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: NMPF-${{ needs.build.outputs.version }}.zip
+          path: universal
+
+      - name: Test Sponge lifecycle (${{ matrix.server }})
+        env:
+          UNIVERSAL_DIR: universal
+          SERVER_NAME: ${{ matrix.server }}
+          SERVER_TYPE: SPONGEVANILLA
+          SERVER_VERSION: ${{ matrix.version }}
+          SERVER_IMAGE: ${{ matrix.image }}
+          SERVER_DIRECTORY: ${{ matrix.directory }}
+          MINECRAFT_EULA_ACCEPTED: ${{ vars.MINECRAFT_EULA_ACCEPTED }}
+          SPONGE_VERSION: ${{ matrix.sponge_version }}
+          SPONGE_BRANCH: ${{ matrix.sponge_branch }}
         run: bash tools/test_server_worker.sh
 
   proxy-integration:

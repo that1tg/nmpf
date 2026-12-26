@@ -67,7 +67,7 @@ coreProject.tasks.named('jar') { enabled = false }
 def coreOutput = coreProject.sourceSets.main.output
 def coreClasses = coreProject.tasks.named('classes')
 
-def modules = ['bukkit', 'fabric', 'forge', 'forgelegacy', 'neoforge', 'velocity', 'bungeecord', 'sponge']
+def modules = ['bukkit', 'fabric', 'forge', 'forgelegacy', 'neoforge', 'velocity', 'bungeecord', 'sponge', 'spongelegacy']
 def metadataFiles = [
     bukkit: 'plugin.yml', fabric: 'fabric.mod.json', forge: 'META-INF/mods.toml',
     neoforge: 'META-INF/neoforge.mods.toml', velocity: 'velocity-plugin.json',
@@ -83,6 +83,8 @@ modules.each { moduleName ->
             if (moduleName == 'forge') {
                 main.resources.setSrcDirs([rootProject.file('src/main/resources')])
                 main.resources.include('META-INF/**')
+            } else if (moduleName == 'spongelegacy') {
+                main.resources.setSrcDirs([])
             } else {
                 main.resources.setSrcDirs([rootProject.file("src/main/resources/${moduleName}")])
             }
@@ -122,6 +124,10 @@ modules.each { moduleName ->
                 break
             case 'sponge':
                 dependencies.add('compileOnly', 'org.spongepowered:spongeapi:17.0.0')
+                break
+            case 'spongelegacy':
+                // Final SpongeAPI 7 line for Minecraft 1.12.2.
+                dependencies.add('compileOnly', 'org.spongepowered:spongeapi:7.4.0')
                 break
         }
         if (metadataFiles[moduleName] != null) {

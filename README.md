@@ -19,9 +19,9 @@ The library is bundled and relocated inside the universal JAR. **You do not need
 - Quilt: Minecraft 1.14.4+
 - Forge: Minecraft 1.7.2+
 - NeoForge: Minecraft 1.20.2+
-- Sponge: SpongeAPI 17.0.0 (Minecraft 1.21.9-based implementations)
-- BungeeCord: current BungeeCord proxy builds
-- Waterfall: current Waterfall proxy builds (BungeeCord plugin-compatible)
+- Sponge: SpongeAPI 7.4.x (Minecraft 1.12.2) through current SpongeAPI releases, using API-specific entrypoints.
+- BungeeCord: current stable builds; current multi-protocol versions retain compatibility with legacy 1.8 clients.
+- Waterfall: archived 1.8 and newest available 1.21 builds (BungeeCord plugin-compatible; Waterfall is end-of-life).
 - Velocity: 3.4.0+
 
 ## Verified server versions
@@ -35,12 +35,12 @@ The library is bundled and relocated inside the universal JAR. **You do not need
 | Quilt | 1.14.4, 1.21, 26.3 |
 | Forge | 1.7.10, 1.12.2, 1.21, 26.4.1 |
 | NeoForge | 1.20.2, 1.21, 26.4.1 |
-| Sponge | SpongeAPI 17.0.0 compile and packaging verification |
-| BungeeCord | latest stable build (CI lifecycle test) |
-| Waterfall | latest build (CI lifecycle test) |
+| Sponge | API 7.4.7, latest recommended stable, and experimental future builds (CI lifecycle tests) |
+| BungeeCord | latest stable build (CI lifecycle test; legacy 1.8 protocol support) |
+| Waterfall | 1.8 legacy line and latest archived build (CI lifecycle tests) |
 | Velocity | 3.4.0, 4.4.1 |
 
-These are verified versions, not an exhaustive list of every compatible release. Loader descriptors use open-ended version ranges, so future Minecraft releases are not blocked by a hard-coded maximum.
+These are verified versions, not an exhaustive list of every compatible release. Weekly Actions runs follow BungeeCord's latest stable build and Sponge's stable and experimental channels. Waterfall is end-of-life, so its latest test means the newest archived build rather than a future release. Loader descriptors use open-ended version ranges, so future Minecraft releases are not blocked by a hard-coded maximum.
 
 **Legacy test limitations:** Forge 1.7.2 remains a declared compatibility target, but its upstream LaunchWrapper crashes before NMPF is discovered in the current test environment. Paper 1.7.10 is also a declared target but is not currently integration-tested. The shared Bukkit adapter is verified on Spigot 1.8.8 and Paper 1.12.2.
 
@@ -136,7 +136,7 @@ Building requires JDK 21 and Gradle 8.10.2.
 
 The bundled NMPF classes are emitted as Java 8-compatible class files (class-file version 52). The shared code uses Java 8+ runtime APIs. Modern Fabric, Forge, NeoForge, and Velocity server versions still require Java 21 or newer because of their own platform requirements.
 
-CI verifies the shared runtime on Java 8, 11, 17, 21, 25, and 27, and checks that every packaged platform entrypoint retains class-file version 52. Sponge 17-based servers require Java 21 or newer.
+CI verifies the shared runtime on Java 8, 11, 17, 21, 25, and 27, and checks that every packaged platform entrypoint retains class-file version 52. SpongeAPI 7 runs on Java 8; current and experimental SpongeVanilla releases run on Java 25.
 
 ```bash
 gradle build

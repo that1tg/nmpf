@@ -72,6 +72,15 @@
     @org.spongepowered.api.config.ConfigDir <fields>;
 }
 
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf
+-keepclassmembers class io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf {
+    public <init>();
+    @org.spongepowered.api.event.Listener public void onServerStart(org.spongepowered.api.event.game.state.GameStartedServerEvent);
+    @org.spongepowered.api.event.Listener public void onServerStop(org.spongepowered.api.event.game.state.GameStoppingServerEvent);
+    @com.google.inject.Inject <fields>;
+    @org.spongepowered.api.config.ConfigDir <fields>;
+}
+
 # Preserve the runtime constructor used by the Java compatibility smoke test.
 -keepclassmembers class io.github.that1tg.nmpf.core.NmpfRuntime {
     public <init>(...);

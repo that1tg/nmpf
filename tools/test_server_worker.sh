@@ -37,7 +37,7 @@ trap cleanup EXIT
 
 print_server_diagnostics() {
   local output trace_output
-  output="$(docker logs "$container" 2>&1 | grep -Ei 'NMPF|Mapped|Closed|Cleanup|Shutdown|Stopping|Done \\(|Listening on|error|exception|failed' | tail -n 100 || true)"
+  output="$(docker logs "$container" 2>&1 | grep -Ei 'NMPF|Mapped|Closed|Cleanup|Shutdown|Stopping|Done \(|Listening on|error|exception|failed' | tail -n 100 || true)"
   trace_output=""
   if docker cp "$container:/tmp/nmpf-shutdown.log" "$workdir/nmpf-shutdown.log" >/dev/null 2>&1; then
     trace_output="$(cat "$workdir/nmpf-shutdown.log" 2>/dev/null || true)"
@@ -67,6 +67,14 @@ fi
 neoforge_args=()
 if [[ -n "${NEOFORGE_VERSION:-}" ]]; then
   neoforge_args=(-e "NEOFORGE_VERSION=$NEOFORGE_VERSION")
+fi
+
+sponge_args=()
+if [[ -n "${SPONGE_VERSION:-}" ]]; then
+  sponge_args+=(-e "SPONGEVERSION=$SPONGE_VERSION")
+fi
+if [[ -n "${SPONGE_BRANCH:-}" ]]; then
+  sponge_args+=(-e "SPONGEBRANCH=$SPONGE_BRANCH")
 fi
 
 rcon_args=()
@@ -108,6 +116,7 @@ else
     -e "MODRINTH_PROJECTS=${MODRINTH_PROJECTS:-}" \
     "${neoforge_args[@]}" \
     "${rcon_args[@]}" \
+    "${sponge_args[@]}" \
     -v "$workdir/data:/data" \
     -v "$workdir/plugins:/plugins:ro" \
     -v "$workdir/mods:/mods:ro" \

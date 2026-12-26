@@ -53,11 +53,13 @@ launch_proxy() {
 
 case "$PROXY_GROUP" in
   same-image)
-    # Keep the two Java 21 proxies together so their shared image is pulled once.
+    # Test the current Waterfall line and its oldest available 1.8 protocol line.
     pull_image itzg/mc-proxy:java21 java21
+    pull_image itzg/mc-proxy:java8 java8
     launch_specs=(
       "velocity-3.4.0|VELOCITY|3.4.0|itzg/mc-proxy:java21"
       "waterfall-current|WATERFALL|latest|itzg/mc-proxy:java21"
+      "waterfall-legacy-1.8|WATERFALL|1.8|itzg/mc-proxy:java8"
     )
     ;;
   mixed-images)
