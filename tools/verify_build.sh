@@ -106,7 +106,7 @@ for required in 'me.shedaniel.clothconfig2.api.ConfigBuilder' 'Hide WAN IP' 'sta
 done
 client_options_code="$(javap -p -s -v -classpath "$jar" "$client_options")"
 grep -Fq 'client.cfg' <<< "$client_options_code"
-grep -Fq 'hideWanIp' <<< "$client_options_code"
+grep -Fq 'boolean hideWanIp ->' "$mapping"
 
 bukkit_code="$(javap -p -s -v -classpath "$jar" "$bukkit")"
 grep -Fq 'onEnable' <<< "$bukkit_code"
