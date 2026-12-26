@@ -37,15 +37,14 @@ trap cleanup EXIT
 
 print_server_diagnostics() {
   local output trace_output
-  output="$(docker logs "$container" 2>&1 | grep -Ei 'NMPF|Mapped|Closed|Cleanup|Shutdown|Stopping|Done \(|Listening on|error|exception|failed' | tail -n 100 || true)"
+  # Preserve the complete tail: filtering only for common keywords hid useful
+  # startup errors such as "no main manifest attribute" and downloader details.
+  output="$(docker logs --tail 100 "$container" 2>&1 || true)"
   trace_output=""
   if docker cp "$container:/tmp/nmpf-shutdown.log" "$workdir/nmpf-shutdown.log" >/dev/null 2>&1; then
     trace_output="$(cat "$workdir/nmpf-shutdown.log" 2>/dev/null || true)"
   fi
   output="$(printf '%s\n%s' "$output" "$trace_output")"
-  if [[ -z "$output" ]]; then
-    output="$(docker logs --tail 100 "$container" 2>&1 || true)"
-  fi
   if [[ -n "$output" ]]; then
     while IFS= read -r line; do
       printf '::notice title=%s diagnostic::%s\n' "$SERVER_NAME" "$line"
@@ -111,8 +110,20 @@ if [[ "$SERVER_TYPE" == "VELOCITY" || "$SERVER_TYPE" == "BUNGEECORD" || "$SERVER
       ;;
     WATERFALL)
       : "${WATERFALL_SERVER_URL:?WATERFALL_SERVER_URL is required}"
+      # Download Waterfall on the runner and mount the verified JAR. This avoids
+      # failures in older proxy images' embedded downloader for archived builds.
+      waterfall_jar="$workdir/server/waterfall-${SERVER_VERSION}.jar"
+      if ! curl --fail --location --retry 3 --retry-all-errors --silent --show-error \
+        --output "$waterfall_jar" "$WATERFALL_SERVER_URL"; then
+        echo "::error title=$SERVER_NAME::Could not download the selected Waterfall JAR."
+        exit 1
+      fi
+      if [[ ! -s "$waterfall_jar" ]] || ! unzip -tq "$waterfall_jar" >/dev/null; then
+        echo "::error title=$SERVER_NAME::The downloaded Waterfall artifact is empty or is not a valid JAR."
+        exit 1
+      fi
       proxy_type=CUSTOM
-      proxy_args=(-e "BUNGEE_JAR_URL=$WATERFALL_SERVER_URL" -e CUSTOM_FAMILY=waterfall)
+      proxy_args=(-e "BUNGEE_JAR_FILE=/server/$(basename "$waterfall_jar")" -e CUSTOM_FAMILY=waterfall)
       ;;
   esac
   docker run -d --pull=never --name "$container" \

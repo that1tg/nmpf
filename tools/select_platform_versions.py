@@ -150,6 +150,22 @@ def waterfall_release(version: str, latest_label: bool = False) -> dict:
     }
 
 
+def download_url_is_available(url: str) -> bool:
+    request = Request(
+        url,
+        headers={
+            "User-Agent": USER_AGENT,
+            "Accept": "*/*",
+            "Range": "bytes=0-0",
+        },
+    )
+    try:
+        with urlopen(request, timeout=TIMEOUT) as response:
+            return response.status in (200, 206) and bool(response.read(1))
+    except (HTTPError, URLError, TimeoutError, OSError):
+        return False
+
+
 def waterfall_versions() -> list[dict]:
     # PaperMC retired API v2; the active release metadata is served by Fill API v3.
     data = fetch_json("https://fill.papermc.io/v3/projects/waterfall/versions")
@@ -175,12 +191,33 @@ def waterfall_versions() -> list[dict]:
         )
 
     latest = available[-1]
-    chosen = random.SystemRandom().sample([v for v in available if v != latest], 3)
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        futures = [pool.submit(waterfall_release, version) for version in chosen]
-        historical = [future.result() for future in futures]
-    historical.append(waterfall_release(latest, latest_label=True))
-    return historical
+    latest_release = waterfall_release(latest, latest_label=True)
+    if not download_url_is_available(latest_release["server_url"]):
+        raise RuntimeError(f"Waterfall latest artifact for {latest} is not currently downloadable.")
+
+    candidates = [version for version in available if version != latest]
+    random.SystemRandom().shuffle(candidates)
+    historical = []
+    failures = []
+    for version in candidates:
+        try:
+            release = waterfall_release(version)
+        except RuntimeError as error:
+            failures.append(f"{version}: {error}")
+            continue
+        if not download_url_is_available(release["server_url"]):
+            failures.append(f"{version}: server JAR URL is not downloadable")
+            continue
+        historical.append(release)
+        if len(historical) == 3:
+            break
+
+    if len(historical) < 3:
+        raise RuntimeError(
+            "PaperMC Waterfall has fewer than three downloadable historical releases. "
+            + "; ".join(failures[-5:])
+        )
+    return historical + [latest_release]
 
 
 class SpongePageParser(HTMLParser):
@@ -234,7 +271,7 @@ def sponge_release(minecraft_version: str | None = None) -> dict:
         raise RuntimeError(f"Could not parse the recommended SpongeVanilla release on {url}")
 
     full_version = match.group(0)
-    download_name = f"spongevanilla-{full_version}.jar"
+    download_name = f"spongevanilla-{full_version}-universal.jar"
     download_url = ""
     for href in parser.hrefs:
         if download_name in href:
