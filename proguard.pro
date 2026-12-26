@@ -47,6 +47,7 @@
 
 # Retain the project's original size optimization settings.
 -verbose
+-ignorewarnings
 -optimizeaggressively
 -optimizationpasses 30
 -mergeinterfacesaggressively
