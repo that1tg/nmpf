@@ -44,3 +44,10 @@
     public <init>(...);
 }
 
+
+# Retain the project's original size optimization settings.
+-verbose
+-optimizeaggressively
+-optimizationpasses 30
+-mergeinterfacesaggressively
+-overloadaggressively
