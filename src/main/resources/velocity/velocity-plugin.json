@@ -1,6 +1,1 @@
-{
-  "id": "nmpf",
-  "name": "NMPF",
-  "version": "${version}",
-  "main": "io.github.that1tg.nmpf.platform.velocity.VelocityNmpf"
-}
+{"id":"nmpf","name":"NMPF","version":"${version}","main":"io.github.that1tg.nmpf.platform.velocity.VelocityNmpf"}
