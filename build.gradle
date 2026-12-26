@@ -80,8 +80,6 @@ modules.each { moduleName ->
                 break
             case 'fabric':
                 dependencies.add('compileOnly', 'net.fabricmc:fabric-loader:0.20.1')
-                dependencies.add('compileOnly', files(forgeStubsJar.flatMap { it.archiveFile }))
-                tasks.named('compileJava') { dependsOn forgeStubsJar }
                 break
             case 'forge':
             case 'forgelegacy':

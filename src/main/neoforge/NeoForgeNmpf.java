@@ -2,8 +2,6 @@ package io.github.that1tg.nmpf.platform.neoforge;
 
 import io.github.that1tg.nmpf.core.NmpfClientOptions;
 import io.github.that1tg.nmpf.core.NmpfRuntime;
-import net.neoforged.fml.ModContainer;
-import net.neoforged.fml.IExtensionPoint;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.loading.FMLPaths;
@@ -40,11 +38,17 @@ public final class NeoForgeNmpf {
         try {
             if (!"CLIENT".equals(String.valueOf(Class.forName("net.neoforged.fml.loading.FMLEnvironment")
                     .getField("dist").get(null)))) return;
-            Class factory=Class.forName("net.neoforged.neoforge.client.gui.IConfigScreenFactory");
-            IExtensionPoint screen=(IExtensionPoint)Class.forName(
-                    "io.github.that1tg.nmpf.platform.neoforge.NmpfNeoForgeConfigScreen")
-                    .getConstructor().newInstance();
-            container.registerExtensionPoint(factory,screen);
+            Class<?> factory=Class.forName("net.neoforged.neoforge.client.gui.IConfigScreenFactory");
+            Class<?> extension=Class.forName("net.neoforged.fml.IExtensionPoint");
+            Object screen=java.lang.reflect.Proxy.newProxyInstance(factory.getClassLoader(),
+                    new Class<?>[]{factory},(proxy,method,args)->{
+                        if (!"createScreen".equals(method.getName())) return null;
+                        Class<?>[] types=method.getParameterTypes();
+                        Class<?> screenType=Class.forName("net.neoforged.neoforge.client.gui.ConfigurationScreen");
+                        return screenType.getConstructor(types).newInstance(args);
+                    });
+            container.getClass().getMethod("registerExtensionPoint",Class.class,extension)
+                    .invoke(container,factory,screen);
         } catch (Throwable ignored) {}
     }
 
