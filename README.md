@@ -4,6 +4,8 @@
 
 A lightweight plugin that automatically handles port forwarding on supported routers using UPnP, NAT-PMP, and PCP.
 
+**Current release: 1.0.0**
+
 NMPF discovers a compatible network gateway and creates the port mappings required by your Minecraft server or proxy. It supports **UPnP IGD**, **PCP**, and **NAT-PMP** through the embedded [NMPF Library](https://github.com/that1tg/nmpf-lib).
 
 The library is bundled and relocated inside the universal JAR. **You do not need to download or install a separate library JAR.**
@@ -46,7 +48,7 @@ These are verified versions, not an exhaustive list of every compatible release.
 - Optional mapping cleanup on shutdown.
 - Detailed protocol, gateway, and mapping logs.
 - Integrated-server owner report with LAN IP, WAN IP, and public reachability state.
-- Client preferences for LAN visibility, WAN privacy, and Java / Bedrock endpoint checks.
+- Client-side privacy preference to hide the WAN IP in the integrated-server report (default: off).
 - Optional Fabric Mod Menu settings through Cloth Config; native client config screens on Forge and NeoForge.
 - No separate runtime dependencies for server operation.
 
@@ -86,14 +88,15 @@ Existing `config.txt` settings in the previous `UPnP` data directory are copied 
 
 ## Client settings and status report
 
-Fabric / Quilt exposes client preferences through Mod Menu when Mod Menu and Cloth Config are installed. Fabric API / QFAPI is not required for the integrated-server hook. Forge exposes its registered client config through Forge's native config UI, and NeoForge uses its built-in config screen.
+Fabric / Quilt exposes a client settings screen through Mod Menu when **both Mod Menu and Cloth Config** are installed. Without those optional mods, NMPF still runs normally but does not add a Mod Menu screen. Fabric API / QFAPI is not required for NMPF's integrated-server lifecycle hook. Forge exposes its client setting through Forge's native config UI, and NeoForge registers its config screen through the NeoForge client UI.
 
-- The LAN address and public reachability check are always included.
-- `hideWanIp`: hide the WAN address (default: `false`).
+- The LAN address is always included in the report.
+- The WAN address is included unless `hideWanIp` is enabled (default: `false`).
+- The current client UI only controls WAN-IP visibility. LAN-IP hiding and a switch to disable reachability checks are not implemented; endpoint checks run automatically.
 
-The report is sent only to the integrated-server owner in chat; it is never broadcast to other players. NAT-PMP, PCP, and UPnP each supply the WAN address from their gateway mapping response. Dedicated servers and Velocity write the report to the local console. Java TCP endpoints are checked through mcstatus.io's Java status API, and UDP endpoints through its Bedrock status API. `SERVER STATE: SUCCESS` requires every configured mapping to succeed and, when reachability checks are enabled, every mapped endpoint to report online. A successful router mapping alone does not prove public reachability.
+The report is sent only to the integrated-server owner in chat; it is never broadcast to other players. NAT-PMP, PCP, and UPnP each supply the WAN address from their gateway mapping response. Dedicated servers and Velocity write the report to the local console. Java TCP endpoints are checked through mcstatus.io's Java status API, and UDP endpoints through its Bedrock status API. `SERVER STATE: SUCCESS` requires every configured mapping to succeed and every mapped endpoint to report online. A successful router mapping alone does not prove public reachability.
 
-The legacy Forge 1.7.x, Fabric / Quilt, and Forge clients store the shared client preferences in `config/nmpf/client.cfg`. NeoForge stores them in its native client config and uses the built-in mod-list config screen. Fabric detects integrated servers directly, so Fabric API is not required for NMPF's lifecycle hook.
+Fabric / Quilt and legacy Forge 1.7.x store the shared client preference in `config/nmpf/client.cfg`; legacy Forge has no graphical settings screen. Forge and NeoForge use their native client config systems. Fabric detects integrated servers directly, so Fabric API / QFAPI is not required for NMPF's lifecycle hook.
 
 ## Project layout
 
@@ -131,7 +134,7 @@ CI verifies the shared runtime on Java 8, 11, 17, 21, 25, and 27, and checks tha
 gradle build
 ```
 
-The workflow shrinks and compresses the universal JAR, verifies all five platform descriptors and entrypoints, checks Folia support and loader listener signatures, and enforces a universal JAR optimization goal below **30,000 bytes** (hard limit **40,000 bytes**) and a downloadable artifact goal below **25,000 bytes** (hard limit **35,000 bytes**).
+The workflow shrinks and compresses the universal JAR, verifies all five platform descriptors and entrypoints, checks Folia support and loader listener signatures, and enforces a universal JAR optimization goal below **30,000 bytes** (hard limit **40,000 bytes**) and a downloadable artifact goal below **25,000 bytes** (hard limit **37,500 bytes**).
 
 The only distributable artifact is the versioned JAR:
 
