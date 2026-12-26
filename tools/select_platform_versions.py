@@ -97,8 +97,8 @@ def bungee_versions() -> list[dict]:
     def entry(item: dict, latest_label: bool = False) -> dict:
         label = "latest" if latest_label else item["build_id"]
         return {
-            "name": f"bungeecord-{label}",
-            "job_id": item["build_id"],
+            "server": f"bungeecord-{label}",
+            "version": item["build_id"],
             "server_url": item["server_url"],
             "image": "itzg/mc-proxy:java25",
             "directory": "plugins",
@@ -131,7 +131,7 @@ def waterfall_release(version: str, latest_label: bool = False) -> dict:
 
     label = "latest" if latest_label else f"build-{build_id}"
     return {
-        "name": f"waterfall-{version.replace('.', '-')}-{label}",
+        "server": f"waterfall-{version.replace('.', '-')}-{label}",
         "version": version,
         "build_id": build_id,
         "server_url": server_url,
