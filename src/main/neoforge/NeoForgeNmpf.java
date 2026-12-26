@@ -10,6 +10,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import java.lang.reflect.Method;
 import java.nio.file.Path;
 
 @Mod("nmpf")
@@ -25,10 +26,37 @@ public final class NeoForgeNmpf {
     private NmpfRuntime runtime;
 
     public NeoForgeNmpf(ModContainer container) {
-        container.registerConfig(ModConfig.Type.CLIENT,CLIENT_SPEC);
+        registerClientConfig(container);
         registerClientScreen(container);
         NeoForge.EVENT_BUS.addListener((ServerStartedEvent event)->startServer(event));
         NeoForge.EVENT_BUS.addListener((ServerStoppingEvent event)->stopServer());
+    }
+
+    /*
+     * NeoForge 20.2 used ModLoadingContext for config registration; newer
+     * releases expose it directly on ModContainer. Use reflection to select
+     * the API present in the running loader without creating hard links to
+     * either method signature.
+     */
+    private static void registerClientConfig(ModContainer container) {
+        if (invokeConfigRegistration(container)) return;
+        try {
+            Class<?> loadingContext=Class.forName("net.neoforged.fml.ModLoadingContext");
+            Object context=loadingContext.getMethod("get").invoke(null);
+            invokeConfigRegistration(context);
+        } catch (Throwable ignored) {}
+    }
+
+    private static boolean invokeConfigRegistration(Object target) {
+        if (target==null) return false;
+        for (Method method:target.getClass().getMethods()) {
+            if (!"registerConfig".equals(method.getName()) || method.getParameterTypes().length!=2) continue;
+            try {
+                method.invoke(target,ModConfig.Type.CLIENT,CLIENT_SPEC);
+                return true;
+            } catch (Throwable ignored) {}
+        }
+        return false;
     }
 
     @SuppressWarnings({"unchecked","rawtypes"})

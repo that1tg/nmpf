@@ -266,9 +266,9 @@ jobs:
             version: '1.7.10'
             image: itzg/minecraft-server:java8
             directory: mods
-          - server: forge-1.12.2
+          - server: forge-1.13.2
             type: FORGE
-            version: '1.12.2'
+            version: '1.13.2'
             image: itzg/minecraft-server:java8
             directory: mods
           - server: forge-1.21
