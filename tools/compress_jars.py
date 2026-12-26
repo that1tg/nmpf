@@ -9,7 +9,7 @@ import zopfli.zlib
 import zipfile
 import zlib
 
-ITERATIONS = 100
+ITERATIONS = 10
 STORE_CLASS_MAX = 2500
 
 

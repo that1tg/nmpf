@@ -33,53 +33,65 @@ allprojects {
     }
 }
 
+def configureJava8Bytecode = { target ->
+    target.java {
+        // Resolve modern platform APIs on Java 21 while emitting Java 8 bytecode.
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
+    }
+    target.tasks.withType(JavaCompile).configureEach {
+        options.release = 8
+        options.encoding = 'UTF-8'
+        options.compilerArgs.add('-g:none')
+        options.compilerArgs.add('-XDstringConcat=inline')
+    }
+}
+
+// Shared classes were previously compiled once in every platform module.
+// Compile them once and put that output on each adapter's compile classpath.
+def coreProject = project(':core')
+coreProject.apply plugin: 'java'
+coreProject.sourceSets {
+    main.java.setSrcDirs([rootProject.file('src/main/common')])
+    main.resources.setSrcDirs([])
+}
+configureJava8Bytecode(coreProject)
+coreProject.tasks.named('jar') { enabled = false }
+def coreOutput = coreProject.sourceSets.main.output
+def coreClasses = coreProject.tasks.named('classes')
+
 def modules = ['bukkit', 'fabric', 'forge', 'forgelegacy', 'neoforge', 'velocity', 'bungeecord', 'sponge']
 def metadataFiles = [
     bukkit: 'plugin.yml', fabric: 'fabric.mod.json', forge: 'META-INF/mods.toml',
-neoforge: 'META-INF/neoforge.mods.toml', velocity: 'velocity-plugin.json',
+    neoforge: 'META-INF/neoforge.mods.toml', velocity: 'velocity-plugin.json',
     bungeecord: 'bungee.yml', sponge: 'META-INF/sponge_plugins.json'
 ]
 
 modules.each { moduleName ->
-    project(":${moduleName}") {
+    project(":\${moduleName}") {
         apply plugin: 'java'
         sourceSets {
-            main.java.setSrcDirs([
-                rootProject.file('src/main/common'),
-                rootProject.file("src/main/${moduleName}")
-            ])
+            // Platform projects now compile only their own adapter sources.
+            main.java.setSrcDirs([rootProject.file("src/main/\${moduleName}")])
             if (moduleName == 'forge') {
                 main.resources.setSrcDirs([rootProject.file('src/main/resources')])
                 main.resources.include('META-INF/**')
             } else {
-                main.resources.setSrcDirs([rootProject.file("src/main/resources/${moduleName}")])
+                main.resources.setSrcDirs([rootProject.file("src/main/resources/\${moduleName}")])
             }
             if (moduleName == 'bukkit') test.java.setSrcDirs([rootProject.file('src/test/common')])
         }
 
-        java {
-            // Resolve current platform APIs on their real JVM baseline. ProGuard
-            // emits Java 8-compatible class files (class-file version 52).
-            sourceCompatibility = JavaVersion.VERSION_21
-            targetCompatibility = JavaVersion.VERSION_21
-        }
-        configurations.matching { it.name.equalsIgnoreCase('compileClasspath') || it.name.endsWith('CompileClasspath') }.configureEach {
-            attributes.attribute(
-                org.gradle.api.attributes.java.TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 21
-            )
-        }
-        tasks.withType(JavaCompile).configureEach {
-            // Compile Java-8 bytecode while resolving platform dependencies as Java 21.
-            options.release = 8
-            options.encoding = 'UTF-8'
-            options.compilerArgs.add('-g:none')
-            options.compilerArgs.add('-XDstringConcat=inline')
-        }
+        configureJava8Bytecode(delegate)
+        dependencies.add('compileOnly', files(coreOutput))
+        tasks.named('compileJava') { dependsOn coreClasses }
 
         switch (moduleName) {
             case 'bukkit':
                 dependencies.add('compileOnly', 'org.spigotmc:spigot-api:1.12.2-R0.1-SNAPSHOT')
                 dependencies.add('testImplementation', 'junit:junit:4.13.2')
+                dependencies.add('testImplementation', files(coreOutput))
+                tasks.named('compileTestJava') { dependsOn coreClasses }
                 break
             case 'fabric':
                 dependencies.add('compileOnly', 'net.fabricmc:fabric-loader:0.20.1')
@@ -115,12 +127,13 @@ modules.each { moduleName ->
     }
 }
 
-// Compile all platform adapters, but assemble and publish only one universal archive.
-// Bukkit/common classes are first so the shared runtime uses Java 8 bytecode.
+// Stage the shared runtime once, followed by the eight small platform adapters.
 def universalStagingJar = tasks.register('universalStagingJar', Jar) {
     archiveFileName.set("NMPF-${project.version}-universal-raw.jar")
     destinationDirectory.set(layout.buildDirectory.dir('intermediates/universal'))
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    dependsOn coreClasses
+    from(coreOutput)
     modules.each { moduleName ->
         def moduleProject = project(":${moduleName}")
         dependsOn moduleProject.tasks.named('classes')
@@ -135,9 +148,10 @@ def minimizeUniversalJar = tasks.register('minimizeUniversalJar', proguard.gradl
     outjars(layout.buildDirectory.file("libs/NMPF-${project.version}.jar"))
     configuration rootProject.file('proguard.pro')
     verbose
+    def sharedOutputs = coreOutput.files.collect { it.canonicalFile } as Set
     def platformLibraries = modules.collectMany { moduleName ->
         project(":${moduleName}").configurations.compileClasspath.files
-    }.toSet()
+    }.findAll { library -> !sharedOutputs.contains(library.canonicalFile) }.toSet()
     platformLibraries.sort { it.absolutePath }.each { library -> libraryjars library }
     fileTree("${System.getProperty('java.home')}/jmods") {
         include '*.jmod'
