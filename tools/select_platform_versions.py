@@ -130,12 +130,21 @@ def waterfall_release(version: str, latest_label: bool = False) -> dict:
         raise RuntimeError(f"PaperMC did not return a valid Waterfall server JAR for {version}.")
 
     label = "latest" if latest_label else f"build-{build_id}"
+    mc_version = numeric_version(version)
+    if mc_version < (1, 17):
+        image = "itzg/mc-proxy:java8"
+    elif mc_version < (1, 19):
+        image = "itzg/mc-proxy:java17"
+    elif mc_version < (1, 21):
+        image = "itzg/mc-proxy:java21"
+    else:
+        image = "itzg/mc-proxy:java25"
     return {
         "server": f"waterfall-{version.replace('.', '-')}-{label}",
         "version": version,
         "build_id": build_id,
         "server_url": server_url,
-        "image": "itzg/mc-proxy:java25",
+        "image": image,
         "directory": "plugins",
         "type": "WATERFALL",
     }
