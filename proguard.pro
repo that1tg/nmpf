@@ -49,3 +49,7 @@
 -optimizationpasses 30
 -mergeinterfacesaggressively
 -overloadaggressively
+-keep class io.github.that1tg.nmpf.platform.neoforge.NmpfNeoForgeConfigScreen {
+    public <init>();
+    public net.minecraft.client.gui.screens.Screen createScreen(net.neoforged.fml.ModContainer,net.minecraft.client.gui.screens.Screen);
+}

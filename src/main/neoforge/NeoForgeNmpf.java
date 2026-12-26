@@ -11,8 +11,6 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 
 @Mod("nmpf")
@@ -27,29 +25,26 @@ public final class NeoForgeNmpf {
         CHECK_SERVER_STATUS=builder.define("checkServerStatus",true);
         CLIENT_SPEC=builder.build();
     }
-
     private final Path directory=FMLPaths.CONFIGDIR.get().resolve("nmpf");
     private NmpfRuntime runtime;
 
     public NeoForgeNmpf(ModContainer container) {
         container.registerConfig(ModConfig.Type.CLIENT,CLIENT_SPEC);
         registerClientScreen(container);
-        NeoForge.EVENT_BUS.addListener((ServerStartedEvent event) -> startServer(event));
-        NeoForge.EVENT_BUS.addListener((ServerStoppingEvent event) -> stopServer());
+        NeoForge.EVENT_BUS.addListener((ServerStartedEvent event)->startServer(event));
+        NeoForge.EVENT_BUS.addListener((ServerStoppingEvent event)->stopServer());
     }
 
     @SuppressWarnings({"unchecked","rawtypes"})
     private static void registerClientScreen(ModContainer container) {
         try {
-            Class<?> environment=Class.forName("net.neoforged.fml.loading.FMLEnvironment");
-            if (!"CLIENT".equals(String.valueOf(environment.getField("dist").get(null)))) return;
-            Class<?> factoryType=Class.forName("net.neoforged.neoforge.client.gui.IConfigScreenFactory");
-            Class<?> screenType=Class.forName("net.neoforged.neoforge.client.gui.ConfigurationScreen");
-            Class<?> parentType=Class.forName("net.minecraft.client.gui.screens.Screen");
-            Constructor<?> constructor=screenType.getConstructor(ModContainer.class,parentType);
-            Object factory=Proxy.newProxyInstance(factoryType.getClassLoader(),new Class<?>[]{factoryType},
-                    (proxy,method,args) -> constructor.newInstance(container,args[1]));
-            container.registerExtensionPoint((Class)factoryType,(IExtensionPoint)factory);
+            if (!"CLIENT".equals(String.valueOf(Class.forName("net.neoforged.fml.loading.FMLEnvironment")
+                    .getField("dist").get(null)))) return;
+            Class factory=Class.forName("net.neoforged.neoforge.client.gui.IConfigScreenFactory");
+            IExtensionPoint screen=(IExtensionPoint)Class.forName(
+                    "io.github.that1tg.nmpf.platform.neoforge.NmpfNeoForgeConfigScreen")
+                    .getConstructor().newInstance();
+            container.registerExtensionPoint(factory,screen);
         } catch (Throwable ignored) {}
     }
 
@@ -58,11 +53,7 @@ public final class NeoForgeNmpf {
         if (runtime!=null) runtime.stop();
         runtime=NmpfRuntime.start(directory,serverFrom(event));
     }
-
-    private void stopServer() {
-        if (runtime!=null) { runtime.stop(); runtime=null; }
-    }
-
+    private void stopServer() { if (runtime!=null) { runtime.stop(); runtime=null; } }
     private static Object serverFrom(Object event) {
         try { return event.getClass().getMethod("getServer").invoke(event); }
         catch (Exception ignored) { return null; }
