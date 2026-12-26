@@ -127,6 +127,7 @@ def minimizeUniversalJar = tasks.register('minimizeUniversalJar', proguard.gradl
     injars(universalStagingJar.flatMap { it.archiveFile })
     outjars(layout.buildDirectory.file("libs/NMPF-${project.version}.jar"))
     configuration rootProject.file('proguard.pro')
+    verbose
     def platformLibraries = modules.collectMany { moduleName ->
         project(":${moduleName}").configurations.compileClasspath.files
     }.toSet()

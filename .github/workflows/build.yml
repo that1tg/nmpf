@@ -58,7 +58,7 @@ jobs:
           python tools/sync_embedded_lib.py "$RUNNER_TEMP/nmpf-lib"
 
       - name: Build universal JAR
-        run: gradle --no-daemon build
+        run: gradle --no-daemon --info build
 
       - name: Compress universal JAR
         run: |
