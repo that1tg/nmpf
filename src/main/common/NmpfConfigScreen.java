@@ -22,8 +22,6 @@ public final class NmpfConfigScreen {
             call(builder,"setSavingRunnable",(Runnable)NmpfClientOptions::save);
             Object category=call(builder,"getOrCreateCategory",literal(text,"General"));
             Object entries=call(builder,"entryBuilder");
-            toggle(category,entries,text,"Show host-only status report",
-                    NmpfClientOptions.showHostReport,true,v -> NmpfClientOptions.showHostReport=v);
             toggle(category,entries,text,"Hide WAN IP",
                     NmpfClientOptions.hideWanIp,false,v -> NmpfClientOptions.hideWanIp=v);
             return call(builder,"build");

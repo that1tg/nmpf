@@ -241,7 +241,7 @@ public final class NmpfRuntime {
 
     private void startStatusReport() {
         int expected=tcp.length+udp.length;
-        if (expected==0 || stopped || !NmpfClientOptions.showHostReport) return;
+        if (expected==0 || stopped) return;
         List<MappedPort> snapshot;
         synchronized (this) {
             if (stopped) return;

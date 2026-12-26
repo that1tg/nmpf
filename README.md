@@ -88,7 +88,6 @@ Existing `config.txt` settings in the previous `UPnP` data directory are copied 
 
 Fabric / Quilt exposes client preferences through Mod Menu when Mod Menu and Cloth Config are installed. Fabric API / QFAPI is not required for the integrated-server hook. Forge exposes its registered client config through Forge's native config UI, and NeoForge uses its built-in config screen.
 
-- `showHostReport`: show the report (default: `true`).
 - The LAN address and public reachability check are always included.
 - `hideWanIp`: hide the WAN address (default: `false`).
 

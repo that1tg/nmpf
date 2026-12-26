@@ -16,10 +16,9 @@ import java.io.File;
 @Mod("nmpf")
 public final class ForgeNmpf {
     private static final ForgeConfigSpec CLIENT_SPEC;
-    private static final ForgeConfigSpec.BooleanValue SHOW_HOST_REPORT,HIDE_WAN_IP;
+    private static final ForgeConfigSpec.BooleanValue HIDE_WAN_IP;
     static {
         ForgeConfigSpec.Builder builder=new ForgeConfigSpec.Builder();
-        SHOW_HOST_REPORT=builder.define("showHostReport",true);
         HIDE_WAN_IP=builder.define("hideWanIp",false);
         CLIENT_SPEC=builder.build();
     }
@@ -33,8 +32,8 @@ public final class ForgeNmpf {
 
     private void startServer(Object event) {
         if (FMLEnvironment.dist==Dist.CLIENT)
-            NmpfClientOptions.set(SHOW_HOST_REPORT.get(),HIDE_WAN_IP.get());
-        else NmpfClientOptions.set(true,false);
+            NmpfClientOptions.hideWanIp=HIDE_WAN_IP.get();
+        else NmpfClientOptions.hideWanIp=false;
         if (runtime!=null) runtime.stop();
         runtime=NmpfRuntime.start(new File("config","nmpf").toPath(),serverFrom(event));
     }

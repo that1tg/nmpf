@@ -15,10 +15,9 @@ import java.nio.file.Path;
 @Mod("nmpf")
 public final class NeoForgeNmpf {
     private static final ModConfigSpec CLIENT_SPEC;
-    private static final ModConfigSpec.BooleanValue SHOW_HOST_REPORT,HIDE_WAN_IP;
+    private static final ModConfigSpec.BooleanValue HIDE_WAN_IP;
     static {
         ModConfigSpec.Builder builder=new ModConfigSpec.Builder();
-        SHOW_HOST_REPORT=builder.define("showHostReport",true);
         HIDE_WAN_IP=builder.define("hideWanIp",false);
         CLIENT_SPEC=builder.build();
     }
@@ -53,8 +52,8 @@ public final class NeoForgeNmpf {
 
     private void startServer(Object event) {
         if (isClient())
-            NmpfClientOptions.set(SHOW_HOST_REPORT.get(),HIDE_WAN_IP.get());
-        else NmpfClientOptions.set(true,false);
+            NmpfClientOptions.hideWanIp=HIDE_WAN_IP.get();
+        else NmpfClientOptions.hideWanIp=false;
         if (runtime!=null) runtime.stop();
         runtime=NmpfRuntime.start(directory,serverFrom(event));
     }
