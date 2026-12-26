@@ -336,26 +336,6 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - server: velocity-3.4.0
-            type: VELOCITY
-            version: '3.4.0'
-            image: itzg/mc-proxy:java21
-          - server: velocity-4.4.1
-            type: VELOCITY
-            version: '4.4.1'
-            image: itzg/mc-proxy:java25
-          - server: bungeecord-current
-            type: BUNGEECORD
-            version: 'lastStableBuild'
-            image: itzg/mc-proxy:java21
-          - server: waterfall-current
-            type: WATERFALL
-            version: 'latest'
-            image: itzg/mc-proxy:java21
     steps:
       - uses: actions/checkout@v4
 
@@ -364,12 +344,7 @@ jobs:
           name: NMPF-${{ needs.build.outputs.version }}.zip
           path: universal
 
-      - name: Test proxy lifecycle
+      - name: Test all proxy lifecycles in parallel
         env:
           UNIVERSAL_DIR: universal
-          SERVER_NAME: ${{ matrix.server }}
-          SERVER_TYPE: ${{ matrix.type }}
-          SERVER_VERSION: ${{ matrix.version }}
-          SERVER_IMAGE: ${{ matrix.image }}
-          SERVER_DIRECTORY: plugins
-        run: bash tools/test_server_worker.sh
+        run: bash tools/test_proxy_matrix.sh

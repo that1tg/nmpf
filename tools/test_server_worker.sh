@@ -57,9 +57,11 @@ print_server_diagnostics() {
 mkdir -p "$workdir/data" "$workdir/server" "$workdir/plugins" "$workdir/mods"
 cp "${jars[0]}" "$workdir/$SERVER_DIRECTORY/$(basename "${jars[0]}")"
 
-if ! docker pull "$SERVER_IMAGE" >/dev/null 2>&1; then
-  echo "::error title=$SERVER_NAME::Could not pull the configured test image."
-  exit 1
+if ! docker image inspect "$SERVER_IMAGE" >/dev/null 2>&1; then
+  if ! docker pull "$SERVER_IMAGE" >/dev/null 2>&1; then
+    echo "::error title=$SERVER_NAME::Could not pull the configured test image."
+    exit 1
+  fi
 fi
 
 neoforge_args=()
