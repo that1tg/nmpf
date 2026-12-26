@@ -33,7 +33,7 @@
     public <init>(net.neoforged.fml.ModContainer);
 }
 
--keep,allowoptimization class io.github.that1tg.nmpf.platform.velocity.VelocityNmpf {
+-keep class io.github.that1tg.nmpf.platform.velocity.VelocityNmpf {
     *;
 }
 
