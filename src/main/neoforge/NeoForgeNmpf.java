@@ -54,11 +54,18 @@ public final class NeoForgeNmpf {
     }
 
     private void startServer(Object event) {
-        NmpfClientOptions.set(SHOW_HOST_REPORT.get(),SHOW_LAN_IP.get(),HIDE_WAN_IP.get(),CHECK_SERVER_STATUS.get());
+        if (isClient())
+            NmpfClientOptions.set(SHOW_HOST_REPORT.get(),SHOW_LAN_IP.get(),HIDE_WAN_IP.get(),CHECK_SERVER_STATUS.get());
+        else NmpfClientOptions.set(true,true,false,true);
         if (runtime!=null) runtime.stop();
         runtime=NmpfRuntime.start(directory,serverFrom(event));
     }
     private void stopServer() { if (runtime!=null) { runtime.stop(); runtime=null; } }
+    private static boolean isClient() {
+        try { return "CLIENT".equals(String.valueOf(Class.forName(
+                "net.neoforged.fml.loading.FMLEnvironment").getField("dist").get(null))); }
+        catch (Exception ignored) { return false; }
+    }
     private static Object serverFrom(Object event) {
         try { return event.getClass().getMethod("getServer").invoke(event); }
         catch (Exception ignored) { return null; }

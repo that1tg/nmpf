@@ -3,10 +3,12 @@ package io.github.that1tg.nmpf.platform.forge;
 import io.github.that1tg.nmpf.core.NmpfClientOptions;
 import io.github.that1tg.nmpf.core.NmpfRuntime;
 import net.minecraftforge.common.ForgeConfigSpec;
+import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.server.ServerStartedEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.fml.ModLoadingContext;
+import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.config.ModConfig;
 import java.io.File;
@@ -32,7 +34,9 @@ public final class ForgeNmpf {
     }
 
     private void startServer(Object event) {
-        NmpfClientOptions.set(SHOW_HOST_REPORT.get(),SHOW_LAN_IP.get(),HIDE_WAN_IP.get(),CHECK_SERVER_STATUS.get());
+        if (FMLEnvironment.dist==Dist.CLIENT)
+            NmpfClientOptions.set(SHOW_HOST_REPORT.get(),SHOW_LAN_IP.get(),HIDE_WAN_IP.get(),CHECK_SERVER_STATUS.get());
+        else NmpfClientOptions.set(true,true,false,true);
         if (runtime!=null) runtime.stop();
         runtime=NmpfRuntime.start(new File("config","nmpf").toPath(),serverFrom(event));
     }
