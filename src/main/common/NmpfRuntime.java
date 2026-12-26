@@ -286,14 +286,16 @@ public final class NmpfRuntime {
     private void scheduleRenewal(MappedPort mapped) {
         int lease = mapped.result.getLifetimeSeconds();
         long delay = lease <= 0 ? 1800L : Math.max(30L, (long)lease * 3L / 4L);
-        delay = Math.max(30L, (long)(delay * (0.90 + Math.random() * 0.10)));
+        schedule(mapped, Math.max(30L, (long)(delay * (0.90 + Math.random() * 0.10))));
+    }
+
+    private void schedule(MappedPort mapped, long delay) {
         ScheduledExecutorService service;
         synchronized (this) {
             if (stopped || !mappings.contains(mapped)) return;
             service = executor;
         }
-        if (service == null || service.isShutdown()) return;
-        try { service.schedule(() -> renewMapping(mapped), delay, TimeUnit.SECONDS); }
+        if (service != null) try { service.schedule(() -> renewMapping(mapped), delay, TimeUnit.SECONDS); }
         catch (RejectedExecutionException ignored) {}
     }
 
@@ -309,19 +311,8 @@ public final class NmpfRuntime {
             }
         } catch (Exception e) {
             writeLog(1, "Renew port " + mapped.request.getExternalPort() + ": " + message(e));
-            scheduleRetry(mapped, 30L);
+            schedule(mapped, 30L);
         }
-    }
-
-    private void scheduleRetry(MappedPort mapped, long seconds) {
-        ScheduledExecutorService service;
-        synchronized (this) {
-            if (stopped || !mappings.contains(mapped)) return;
-            service = executor;
-        }
-        if (service == null || service.isShutdown()) return;
-        try { service.schedule(() -> renewMapping(mapped), seconds, TimeUnit.SECONDS); }
-        catch (RejectedExecutionException ignored) {}
     }
 
     private void unmap(MappedPort mapped) {
@@ -332,9 +323,7 @@ public final class NmpfRuntime {
                 shutdownLog("Closed " + mapped.request.getProtocol() + " port "
                         + mapped.request.getExternalPort() + ".");
                 return;
-            } catch (NmpfException e) {
-                failure = e;
-            } catch (RuntimeException e) {
+            } catch (Exception e) {
                 failure = e;
             }
         }
