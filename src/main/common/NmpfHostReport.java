@@ -86,8 +86,9 @@ final class NmpfHostReport {
             if (connection.getResponseCode()!=200) return false;
             try (InputStream in=connection.getInputStream()) {
                 byte[] bytes=new byte[4096];
-                int count=in.read(bytes);
-                if (count<=0) return false;
+                int count=0,read;
+                while (count<bytes.length && (read=in.read(bytes,count,bytes.length-count))>0) count+=read;
+                if (count==0) return false;
                 String json=new String(bytes,0,count,StandardCharsets.UTF_8);
                 return json.contains("\"online\":true") || json.contains("\"online\": true");
             }

@@ -91,6 +91,8 @@ modules.each { moduleName ->
             case 'neoforge':
                 dependencies.add('compileOnly', 'net.neoforged:neoforge:21.1.207:universal')
                 dependencies.add('compileOnly', 'net.neoforged.fancymodloader:loader:4.0.41')
+                dependencies.add('compileOnly', files(forgeStubsJar.flatMap { it.archiveFile }))
+                tasks.named('compileJava') { dependsOn forgeStubsJar }
                 break
             case 'velocity':
                 dependencies.add('compileOnly', 'com.velocitypowered:velocity-api:3.4.0-SNAPSHOT')

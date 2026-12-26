@@ -1,0 +1,1 @@
+package net.neoforged.neoforge.client.gui; import net.neoforged.fml.ModContainer; import net.minecraft.client.gui.screens.Screen; public class ConfigurationScreen extends Screen { public ConfigurationScreen(ModContainer container,Screen parent) {} }
