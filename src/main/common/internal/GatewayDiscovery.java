@@ -82,7 +82,9 @@ public final class GatewayDiscovery {
 
     private static void add(List<GatewayInfo> found, Set<String> seen, GatewayInfo info) {
         if (info == null) return;
-        String key = info.getGatewayAddress().getHostAddress() + "|" + info.getProtocol().name();
+        MappingProtocol p=info.getProtocol();
+        String key = info.getGatewayAddress().getHostAddress() + "|"
+                + (p==MappingProtocol.UPNP_IGD ? "UPNP_IGD" : p==MappingProtocol.NAT_PMP ? "NAT_PMP" : "PCP");
         if (seen.add(key)) found.add(info);
     }
 }

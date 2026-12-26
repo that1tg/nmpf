@@ -51,7 +51,7 @@ public final class NmpfClient {
         for (GatewayInfo g:discoverGateways()) if (g.supports(protocol))
             try { return mapOn(request,protocol,g.getGatewayAddress()); }
             catch (NmpfException e) { failure=e; }
-        throw new NmpfException("Gateway lacks "+protocol,failure);
+        throw new NmpfException("Gateway lacks "+protocolName(protocol),failure);
     }
 
     /** Renews a mapping while retaining its original gateway and PCP nonce. */
@@ -68,7 +68,7 @@ public final class NmpfClient {
             return new PcpClient(target,timeout).map(renewal,mapping.getNonce());
         if (protocol==MappingProtocol.NAT_PMP)
             return new NatPmpClient(target,timeout).map(renewal);
-        throw new NmpfException("Unsupported protocol: "+protocol);
+        throw new NmpfException("Unsupported protocol: "+protocolName(protocol));
     }
 
     public void unmap(PortMappingRequest request,PortMappingResult mapping) throws NmpfException {
@@ -95,7 +95,11 @@ public final class NmpfClient {
     private void unmapOn(PortMappingRequest r,PortMappingResult m,InetAddress g) throws NmpfException {
         if (m.getProtocol()==MappingProtocol.PCP) new PcpClient(g,timeout).unmap(r,m);
         else if (m.getProtocol()==MappingProtocol.NAT_PMP) new NatPmpClient(g,timeout).unmap(r,m);
-        else throw new NmpfException("Unsupported protocol: "+m.getProtocol());
+        else throw new NmpfException("Unsupported protocol: "+protocolName(m.getProtocol()));
+    }
+    private static String protocolName(MappingProtocol p) {
+        return p==null ? "null" : p==MappingProtocol.UPNP_IGD ? "UPNP_IGD"
+                : p==MappingProtocol.NAT_PMP ? "NAT_PMP" : "PCP";
     }
     private static void check(PortMappingRequest r) {
         if (r==null) throw new IllegalArgumentException("request is required");
