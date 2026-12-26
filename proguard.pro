@@ -29,7 +29,7 @@
     public void onServerStarted(cpw.mods.fml.common.event.FMLServerStartedEvent);
     public void onServerStopping(cpw.mods.fml.common.event.FMLServerStoppingEvent);
 }
--keep,allowoptimization class io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf {
+-keep class io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf {
     public <init>(net.neoforged.fml.ModContainer);
 }
 
