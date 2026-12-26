@@ -12,7 +12,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlencode, urljoin, urlparse
 from urllib.request import Request, urlopen
 
-USER_AGENT = "NMPF-CI-Version-Selector/1.0 (+https://github.com/that1tg/nmpf)"
+USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 TIMEOUT = 30
 SPONGE_MINIMUM_MINECRAFT = (1, 12, 2)
 SPONGE_MINIMUM_API = (7, 4, 0)
@@ -56,13 +56,6 @@ def numeric_version(version: str) -> tuple[int, ...]:
 def bungee_versions() -> list[dict]:
     # The public job lives in Jenkins' All view; /jenkins/job/BungeeCord is a 404.
     base = "https://hub.spigotmc.org/jenkins/view/All/job/BungeeCord"
-    latest_info = fetch_json(
-        base + "/lastStableBuild/api/json?" + urlencode({"tree": "number"})
-    )
-    latest_build = str(latest_info.get("number", "")).strip()
-    if not latest_build.isdigit():
-        raise RuntimeError("BungeeCord Jenkins did not return a numeric lastStableBuild.")
-
     history = fetch_json(
         base + "/api/json?" + urlencode({"tree": "builds[number,result]{0,250}"})
     )
@@ -74,11 +67,15 @@ def bungee_versions() -> list[dict]:
         },
         key=int,
     )
-    candidates = [number for number in successful if number != latest_build]
-    if len(candidates) < 3:
+    if len(successful) < 4:
         raise RuntimeError(
-            f"BungeeCord Jenkins returned only {len(candidates)} historical successful builds; need 3."
+            f"BungeeCord Jenkins returned only {len(successful)} successful builds; need 4."
         )
+    # Jenkins' lastStableBuild alias returns 404 on this job. Build history is
+    # already ordered newest-first in the REST response; choose its highest
+    # successful build as the always-latest stable target.
+    latest_build = max(successful, key=int)
+    candidates = [number for number in successful if number != latest_build]
 
     def entry(build_id: str, label: str) -> dict:
         return {
