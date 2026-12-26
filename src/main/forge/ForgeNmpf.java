@@ -60,9 +60,11 @@ public final class ForgeNmpf {
         }
 
         Object bus=null;
+        boolean eventSpecificBus=false;
         try {
             Field eventBus=eventType.getField("BUS");
             bus=eventBus.get(null);
+            eventSpecificBus=bus!=null;
         } catch (NoSuchFieldException ignored) {
             // EventBus 6 exposes a shared global bus instead of per-event BUS fields.
         } catch (ReflectiveOperationException error) {
@@ -78,18 +80,62 @@ public final class ForgeNmpf {
             }
         }
 
+        if (eventSpecificBus) {
+            // EventBus 7's per-event bus already knows its concrete event type.
+            for (Method method:bus.getClass().getMethods()) {
+                Class<?>[] parameters=method.getParameterTypes();
+                if (!"addListener".equals(method.getName()) || parameters.length!=1
+                        || parameters[0]!=Consumer.class) continue;
+                invokeListener(method,bus,new Object[]{listener},eventType);
+                return;
+            }
+            throw new IllegalStateException("No compatible addListener(Consumer) method on Forge event bus for "+eventType.getName());
+        }
+
+        /*
+         * EventBus 6's shared bus cannot infer the event type from a
+         * Consumer<Object>. Supply the actual event Class explicitly. Without
+         * this overload, 1.13/1.21 try to register Object as an event and fail
+         * during listener-list construction.
+         */
         for (Method method:bus.getClass().getMethods()) {
             Class<?>[] parameters=method.getParameterTypes();
-            if (!"addListener".equals(method.getName()) || parameters.length!=1
-                    || parameters[0]!=Consumer.class) continue;
-            try {
-                method.invoke(bus,listener);
-                return;
-            } catch (ReflectiveOperationException error) {
-                throw new IllegalStateException("Could not register Forge listener for "+eventType.getName(),error);
+            if (!"addListener".equals(method.getName()) || parameters.length!=4
+                    || parameters[1]!=boolean.class || parameters[2]!=Class.class
+                    || parameters[3]!=Consumer.class) continue;
+            Object normalPriority=normalPriority(parameters[0]);
+            invokeListener(method,bus,new Object[]{normalPriority,Boolean.FALSE,eventType,listener},eventType);
+            return;
+        }
+
+        throw new IllegalStateException("No typed addListener(EventPriority, boolean, Class, Consumer) method on Forge EventBus 6 for "+eventType.getName());
+    }
+
+    private static Object normalPriority(Class<?> priorityType) {
+        if (priorityType.isEnum()) {
+            Object[] constants=priorityType.getEnumConstants();
+            if (constants!=null) {
+                for (Object constant:constants) {
+                    if ("NORMAL".equals(((Enum<?>)constant).name())) return constant;
+                }
             }
         }
-        throw new IllegalStateException("No compatible addListener(Consumer) method on Forge event bus for "+eventType.getName());
+        try {
+            return priorityType.getField("NORMAL").get(null);
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("Forge EventPriority.NORMAL is unavailable on "+priorityType.getName(),error);
+        }
+    }
+
+    private static void invokeListener(Method method,Object bus,Object[] arguments,Class<?> eventType) {
+        try {
+            method.invoke(bus,arguments);
+        } catch (java.lang.reflect.InvocationTargetException error) {
+            Throwable cause=error.getCause()==null?error:error.getCause();
+            throw new IllegalStateException("Could not register Forge listener for "+eventType.getName()+": "+cause,cause);
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("Could not register Forge listener for "+eventType.getName()+": "+error,error);
+        }
     }
 
     /*
