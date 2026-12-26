@@ -1,0 +1,24 @@
+package io.github.that1tg.nmpf.platform.forgelegacy;
+
+import cpw.mods.fml.client.IModGuiFactory;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiScreen;
+import java.util.Collections;
+import java.util.Set;
+
+/** Exposes the legacy client settings screen through Forge's Mods > NMPF > Config button. */
+public final class LegacyForgeGuiFactory implements IModGuiFactory {
+    public void initialize(Minecraft minecraftInstance) {}
+
+    public Class<? extends GuiScreen> mainConfigGuiClass() {
+        return LegacyForgeConfigScreen.class;
+    }
+
+    public Set<RuntimeOptionCategoryElement> runtimeGuiCategories() {
+        return Collections.emptySet();
+    }
+
+    public RuntimeOptionGuiHandler getHandlerFor(RuntimeOptionCategoryElement element) {
+        return null;
+    }
+}

@@ -7,12 +7,14 @@ import io.github.that1tg.nmpf.core.NmpfClientOptions;
 import io.github.that1tg.nmpf.core.NmpfRuntime;
 import java.io.File;
 
-@Mod(modid="nmpf",name="NMPF",version="1.0.0")
+@Mod(modid="nmpf",name="NMPF",version="1.0.0",guiFactory="io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory")
 public final class LegacyForgeNmpf {
     private NmpfRuntime runtime;
     private final File directory=new File("config","nmpf");
 
-    public LegacyForgeNmpf() {}
+    public LegacyForgeNmpf() {
+        NmpfClientOptions.load(directory.toPath());
+    }
 
     @Mod.EventHandler
     public void onServerStarted(FMLServerStartedEvent event) {
