@@ -5,7 +5,7 @@
 -target 1.8
 
 # Repackage the shared runtime and all loader adapters into a short package.
--repackageclasses a
+-repackageclasses
 
 # The descriptors are rewritten by -adaptresourcefilecontents. Keep loader-
 # required members by their original names while allowing adapter class names
