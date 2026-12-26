@@ -3,7 +3,13 @@
     "name": "java_plain",
     "version": "1.0"
   },
-  "license": "MIT",
+  "license": "All rights reserved",
+  "contributors": [
+    {
+      "name": "that1tg",
+      "description": "Project author"
+    }
+  ],
   "global": {
     "version": "${version}",
     "dependencies": [
