@@ -83,7 +83,7 @@ if [[ "$SERVER_TYPE" == "SPONGECUSTOM" ]]; then
   server_type=CUSTOM
   custom_server_args=(-e "CUSTOM_SERVER=$SPONGE_SERVER_URL")
   version_args=()
-  server_mount_args=(-v "$workdir/mods:/data/mods:ro")
+  server_mount_args=(-v "$workdir/mods:/mods:ro")
 fi
 
 rcon_args=()
@@ -112,7 +112,7 @@ if [[ "$SERVER_TYPE" == "VELOCITY" || "$SERVER_TYPE" == "BUNGEECORD" || "$SERVER
     WATERFALL)
       : "${WATERFALL_SERVER_URL:?WATERFALL_SERVER_URL is required}"
       proxy_type=CUSTOM
-      proxy_args=(-e "BUNGEE_JAR_URL=$WATERFALL_SERVER_URL" -e CUSTOM_FAMILY=bungeecord)
+      proxy_args=(-e "BUNGEE_JAR_URL=$WATERFALL_SERVER_URL" -e CUSTOM_FAMILY=waterfall)
       ;;
   esac
   docker run -d --pull=never --name "$container" \

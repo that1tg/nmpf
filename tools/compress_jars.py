@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
-"""Optimize the universal NMPF JAR for the JAR and Actions ZIP size limits."""
+"""Optimize the universal NMPF JAR for both JAR and Actions ZIP limits."""
 import binascii
 import io
-import itertools
 import os
-import re
 import struct
 import sys
 import tempfile
@@ -17,27 +15,6 @@ ITERATIONS = 10
 MAX_JAR_SIZE = 50000
 OUTER_COMPRESSION_LEVEL = 9
 
-# A small, deterministic starting set whose class bytes cooperate well with the
-# second DEFLATE pass used by the GitHub Actions artifact ZIP. Resolve through
-# ProGuard's mapping file so the optimizer is not tied to obfuscated class names.
-PREFERRED_STORED_CLASSES = {
-    "io.github.that1tg.nmpf.core.NmpfClientOptions",
-    "io.github.that1tg.nmpf.core.NmpfRuntime$Log",
-    "io.github.that1tg.nmpf.core.NmpfRuntime$MappedPort",
-    "io.github.that1tg.nmpf.platform.bukkit.NmpfPlugin",
-    "io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf",
-    "io.github.that1tg.nmpf.platform.fabric.FabricModMenu",
-    "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf",
-    "io.github.that1tg.nmpf.platform.sponge.SpongeNmpf",
-    "io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf",
-    "io.github.that1tg.nmpf.platform.velocity.VelocityNmpf",
-    "io.github.that1tg.nmpflib.MappingProtocol",
-    "io.github.that1tg.nmpflib.NmpfException",
-    "io.github.that1tg.nmpflib.TransportProtocol",
-    "io.github.that1tg.nmpflib.internal.DefaultGatewayResolver$GatewayRoute",
-    "io.github.that1tg.nmpflib.internal.UpnpIgdClient$Service",
-}
-
 
 def dos_timestamp(info):
     year, month, day, hour, minute, second = info.date_time
@@ -47,29 +24,9 @@ def dos_timestamp(info):
 
 
 def outer_deflate_size(data):
-    """Estimate the single-file Actions artifact ZIP payload."""
+    """Estimate the Actions artifact ZIP's compressed JAR payload size."""
     compressor = zlib.compressobj(OUTER_COMPRESSION_LEVEL, zlib.DEFLATED, -15)
     return len(compressor.compress(data) + compressor.flush())
-
-
-def mapped_preferred_entries(map_path, class_names):
-    if not os.path.isfile(map_path):
-        print("No ProGuard map found; using the all-DEFLATED starting point.")
-        return set()
-    mapped = {}
-    with open(map_path, "r", encoding="utf-8") as source:
-        for line in source:
-            match = re.match(r"^(\S+) -> ([^:]+):\s*$", line)
-            if match:
-                mapped[match.group(1)] = match.group(2)
-    preferred = set()
-    for original in PREFERRED_STORED_CLASSES:
-        obfuscated = mapped.get(original)
-        if obfuscated:
-            entry = obfuscated.replace(".", "/") + ".class"
-            if entry in class_names:
-                preferred.add(entry)
-    return preferred
 
 
 def build_jar(entries, stored_classes):
@@ -112,7 +69,6 @@ def build_jar(entries, stored_classes):
 
 def compress_jar(path):
     original_size = os.path.getsize(path)
-    map_path = os.path.join("build", "reports", "proguard", "universal.map")
     with zipfile.ZipFile(path, "r") as source:
         entries = []
         for info in source.infolist():
@@ -120,69 +76,46 @@ def compress_jar(path):
                 continue
             name = info.filename.encode("utf-8")
             data = source.read(info.filename)
-            wrapped = zopfli.zlib.compress(
-                data, numiterations=ITERATIONS, blocksplitting=True
-            )
+            wrapped = zopfli.zlib.compress(data, numiterations=ITERATIONS, blocksplitting=True)
             compressed = wrapped[2:-4]
             if zlib.decompress(compressed, -15) != data:
                 raise RuntimeError("Compression verification failed: " + info.filename)
             entries.append((info, name, data, compressed))
 
-    class_names = {
-        info.filename for info, _, _, _ in entries if info.filename.endswith(".class")
-    }
-    stored = mapped_preferred_entries(map_path, class_names)
-    missing = len(PREFERRED_STORED_CLASSES) - len(stored)
-    print("Packaging optimizer seeded {} mapped class entries ({} unavailable).".format(
-        len(stored), missing
-    ))
-
+    # Start with every entry DEFLATED; the outer-ZIP optimizer below may
+    # selectively store classes, but only when the final JAR remains under cap.
+    stored = set()
     current = build_jar(entries, stored)
-    # Keep the strict JAR limit even if a future source change increases class sizes.
-    while len(current) >= MAX_JAR_SIZE and stored:
-        largest = max(
-            stored,
-            key=lambda name: next(
-                len(data) - len(compressed)
-                for info, _, data, compressed in entries
-                if info.filename == name
-            ),
-        )
-        stored.remove(largest)
-        current = build_jar(entries, stored)
-        print("Removed {} from stored set to retain the JAR size limit.".format(largest))
     if len(current) >= MAX_JAR_SIZE:
         raise RuntimeError(
-            "Compressed baseline JAR is {:,} bytes; limit is {:,}".format(
+            "Fully compressed baseline JAR is {:,} bytes; limit is {:,}".format(
                 len(current), MAX_JAR_SIZE
             )
         )
-
     current_outer_size = outer_deflate_size(current)
-    class_list = sorted(class_names)
 
-    # Search one-, two-, and three-class toggles. Single-file greedy selection
-    # gets trapped in a local minimum because storing a class changes how the
-    # outer archive compresses repeated byte sequences across class boundaries.
-    for move_size in (1, 2, 3):
-        while True:
-            best = None
-            for changed in itertools.combinations(class_list, move_size):
-                candidate_stored = stored.symmetric_difference(changed)
-                candidate = build_jar(entries, candidate_stored)
-                if len(candidate) >= MAX_JAR_SIZE:
-                    continue
-                candidate_outer_size = outer_deflate_size(candidate)
-                if candidate_outer_size < current_outer_size and (
-                    best is None or candidate_outer_size < best[0]
-                ):
-                    best = (candidate_outer_size, candidate_stored, candidate)
-            if best is None:
-                break
-            current_outer_size, stored, current = best
-            print("Packaging optimizer selected {} class toggles ({} classes stored).".format(
-                move_size, len(stored)
-            ))
+    # The JAR is wrapped in an Actions ZIP. Storing some class files can make
+    # that final ZIP smaller; deflating others can free room under the JAR cap.
+    # Pick only changes that reduce the outer DEFLATE payload and retain the
+    # strict 50,000-byte JAR limit.
+    class_names = [info.filename for info, _, _, _ in entries if info.filename.endswith(".class")]
+    while True:
+        best = None
+        for class_name in class_names:
+            candidate_stored = stored.symmetric_difference({class_name})
+            candidate = build_jar(entries, candidate_stored)
+            if len(candidate) >= MAX_JAR_SIZE:
+                continue
+            candidate_outer_size = outer_deflate_size(candidate)
+            if candidate_outer_size < current_outer_size and (
+                best is None or candidate_outer_size < best[0]
+            ):
+                best = (candidate_outer_size, class_name, candidate_stored, candidate)
+        if best is None:
+            break
+        current_outer_size, selected_name, stored, current = best
+        print("Packaging optimizer toggled {} ({} classes stored)".format(
+            selected_name, len(stored)))
 
     fd, temporary = tempfile.mkstemp(prefix=".nmpf-", suffix=".jar", dir=os.path.dirname(path) or ".")
     try:
@@ -197,9 +130,8 @@ def compress_jar(path):
         os.replace(temporary, path)
         new_size = os.path.getsize(path)
         print("{}: {:,} -> {:,} bytes".format(path, original_size, new_size))
-        print("Estimated Actions ZIP size: {:,} bytes (payload {:,} + 147-byte ZIP framing).".format(
-            current_outer_size + 147, current_outer_size
-        ))
+        print("Estimated Actions ZIP payload: {:,} bytes (DEFLATE level {})".format(
+            current_outer_size, OUTER_COMPRESSION_LEVEL))
     except Exception:
         if os.path.exists(temporary):
             os.remove(temporary)

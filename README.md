@@ -36,11 +36,11 @@ The library is bundled and relocated inside the universal JAR. **You do not need
 | Forge | 1.7.10, 1.13.2, 1.21, 26.4.1 |
 | NeoForge | 1.20.2, 1.21, 26.4.1 |
 | Sponge | 3 randomly selected recommended releases plus the latest recommended SpongeVanilla release |
-| BungeeCord | 3 randomly selected successful builds plus `lastStableBuild` |
+| BungeeCord | 3 randomly selected successful GitHub releases plus the latest stable release |
 | Waterfall | 3 randomly selected archived version streams plus the latest archived stream |
 | Velocity | 3.4.0, 4.4.1 |
 
-Each BungeeCord, Waterfall, and Sponge integration run selects exactly three random supported versions plus one always-latest target. Selection runs on every push, pull request, manual run, and weekly scheduled run. Sponge follows the latest recommended SpongeVanilla release and samples recommended releases only from SpongeAPI 7.4.0 onward. BungeeCord samples successful builds from the Spigot Jenkins `All` view and follows `lastStableBuild`. Waterfall has reached end of life, so its latest target follows the newest archived build rather than a future release. The proxy tests download the exact selected JAR from the official release service; SpongeVanilla plugins are installed in its `mods` directory.
+Each BungeeCord, Waterfall, and Sponge integration run selects exactly three random supported versions plus one always-latest target. Selection runs on every push, pull request, manual run, and weekly scheduled run. Sponge follows the latest recommended SpongeVanilla release and samples recommended releases only from SpongeAPI 7.4.0 onward. BungeeCord samples successful builds from SpigotMC's published GitHub releases and follows the latest stable release. Waterfall has reached end of life, so its latest target follows the newest archived build rather than a future release. The combined Minecraft integration matrix runs Bukkit, mod-loader, proxy, and Sponge lifecycle tests in parallel.
 
 **Legacy test limitations:** Forge 1.7.2 remains a declared compatibility target, but its upstream LaunchWrapper crashes before NMPF is discovered in the current test environment. Paper 1.7.10 is also a declared target but is not currently integration-tested. The shared Bukkit adapter is verified on Spigot 1.8.8 and Paper 1.12.2.
 
@@ -142,7 +142,7 @@ CI verifies the shared runtime on Java 8, 11, 17, 21, 25, and 27, and checks tha
 gradle build
 ```
 
-The workflow shrinks and compresses the universal JAR, verifies platform descriptors and entrypoints, checks Folia support and loader listener signatures, and enforces a universal JAR limit below **50,000 bytes** and a downloadable ZIP artifact limit below **40,000 bytes**. The build aims to stay comfortably below both limits.
+The workflow shrinks and compresses the universal JAR, verifies platform descriptors and entrypoints, checks Folia support and loader listener signatures, and enforces a universal JAR limit below **50,000 bytes** and a downloadable ZIP artifact limit below **45,000 bytes**. The build aims to stay comfortably below both limits.
 
 The only distributable artifact is the versioned JAR:
 

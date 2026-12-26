@@ -54,40 +54,58 @@ def numeric_version(version: str) -> tuple[int, ...]:
 
 
 def bungee_versions() -> list[dict]:
-    # The public job lives in Jenkins' All view; /jenkins/job/BungeeCord is a 404.
-    base = "https://hub.spigotmc.org/jenkins/view/All/job/BungeeCord"
-    history = fetch_json(
-        base + "/api/json?" + urlencode({"tree": "builds[number,result]{0,250}"})
+    # SpigotMC publishes successful BungeeCord builds as GitHub releases with
+    # the runnable JAR attached. Jenkins' legacy job API is no longer available.
+    releases = fetch_json(
+        "https://api.github.com/repos/SpigotMC/BungeeCord/releases?per_page=100"
     )
-    successful = sorted(
-        {
-            str(build["number"])
-            for build in history.get("builds", [])
-            if build.get("number") is not None and build.get("result") == "SUCCESS"
-        },
-        key=int,
-    )
-    if len(successful) < 4:
-        raise RuntimeError(
-            f"BungeeCord Jenkins returned only {len(successful)} successful builds; need 4."
-        )
-    # Jenkins' lastStableBuild alias returns 404 on this job. Build history is
-    # already ordered newest-first in the REST response; choose its highest
-    # successful build as the always-latest stable target.
-    latest_build = max(successful, key=int)
-    candidates = [number for number in successful if number != latest_build]
+    if not isinstance(releases, list):
+        raise RuntimeError("SpigotMC GitHub releases did not return a release list.")
 
-    def entry(build_id: str, label: str) -> dict:
+    available = []
+    for release in releases:
+        if release.get("draft") or release.get("prerelease"):
+            continue
+        asset = next(
+            (item for item in release.get("assets", [])
+             if item.get("name") == "BungeeCord.jar"
+             and str(item.get("browser_download_url", "")).startswith("https://github.com/")),
+            None,
+        )
+        if asset is None:
+            continue
+        published = release.get("published_at") or release.get("created_at") or ""
+        tag = str(release.get("tag_name", ""))
+        build_match = re.search(r"(?:b|build/)(\\d+)$", tag)
+        build_id = build_match.group(1) if build_match else tag.rsplit("/", 1)[-1]
+        available.append({
+            "published": published,
+            "tag": tag,
+            "build_id": build_id,
+            "server_url": asset["browser_download_url"],
+        })
+
+    if len(available) < 4:
+        raise RuntimeError(
+            f"SpigotMC GitHub exposes only {len(available)} BungeeCord JAR releases; need 3 plus latest."
+        )
+    available.sort(key=lambda item: item["published"])
+    latest = available[-1]
+    historical = [item for item in available if item["tag"] != latest["tag"]]
+    chosen = random.SystemRandom().sample(historical, 3)
+
+    def entry(item: dict, latest_label: bool = False) -> dict:
+        label = "latest" if latest_label else item["build_id"]
         return {
-            "name": f"bungeecord-{label}-{build_id}",
-            "job_id": build_id,
-            "server_url": f"{base}/{build_id}/artifact/bootstrap/target/BungeeCord.jar",
+            "name": f"bungeecord-{label}",
+            "job_id": item["build_id"],
+            "server_url": item["server_url"],
+            "image": "itzg/mc-proxy:java25",
+            "directory": "plugins",
+            "type": "BUNGEECORD",
         }
 
-    chosen = random.SystemRandom().sample(candidates, 3)
-    result = [entry(build, build) for build in chosen]
-    result.append(entry("lastStableBuild", f"latest-{latest_build}"))
-    return result
+    return [entry(item) for item in chosen] + [entry(latest, latest_label=True)]
 
 
 def waterfall_release(version: str, latest_label: bool = False) -> dict:
@@ -117,6 +135,9 @@ def waterfall_release(version: str, latest_label: bool = False) -> dict:
         "version": version,
         "build_id": build_id,
         "server_url": server_url,
+        "image": "itzg/mc-proxy:java25",
+        "directory": "plugins",
+        "type": "WATERFALL",
     }
 
 
@@ -289,6 +310,33 @@ def sponge_versions() -> list[dict]:
     return chosen + [dict(latest, name=latest["name"] + "-latest")]
 
 
+def minecraft_matrix() -> list[dict]:
+    # Keep all platform integration cases in one GitHub Actions matrix.
+    rows = [
+        {"server":"spigot-1.8.8","type":"SPIGOT","version":"1.8.8","image":"itzg/minecraft-server:java8","directory":"plugins"},
+        {"server":"fabric-1.14.4","type":"FABRIC","version":"1.14.4","image":"itzg/minecraft-server:java8","directory":"mods"},
+        {"server":"quilt-1.14.4","type":"QUILT","version":"1.14.4","image":"itzg/minecraft-server:java17","directory":"mods"},
+        {"server":"neoforge-1.20.2","type":"NEOFORGE","version":"1.20.2","image":"itzg/minecraft-server:java17","directory":"mods"},
+        {"server":"paper-1.12.2","type":"PAPER","version":"1.12.2","image":"itzg/minecraft-server:java8","directory":"plugins"},
+        {"server":"paper-26.4.1","type":"PAPER","version":"26.4.1","image":"itzg/minecraft-server:java25","directory":"plugins"},
+        {"server":"fabric-1.21","type":"FABRIC","version":"1.21","image":"itzg/minecraft-server:java21","directory":"mods"},
+        {"server":"fabric-26.4.1","type":"FABRIC","version":"26.4.1","image":"itzg/minecraft-server:java25","directory":"mods"},
+        {"server":"quilt-1.21","type":"QUILT","version":"1.21","image":"itzg/minecraft-server:java21","directory":"mods"},
+        {"server":"quilt-26.3","type":"QUILT","version":"26.3","image":"itzg/minecraft-server:java25","directory":"mods"},
+        {"server":"forge-1.7.10","type":"FORGE","version":"1.7.10","image":"itzg/minecraft-server:java8","directory":"mods"},
+        {"server":"forge-1.13.2","type":"FORGE","version":"1.13.2","image":"itzg/minecraft-server:java8","directory":"mods"},
+        {"server":"forge-1.21","type":"FORGE","version":"1.21","image":"itzg/minecraft-server:java21","directory":"mods"},
+        {"server":"forge-26.4.1","type":"FORGE","version":"26.4.1","image":"itzg/minecraft-server:java25","directory":"mods"},
+        {"server":"neoforge-1.21","type":"NEOFORGE","version":"1.21","image":"itzg/minecraft-server:java21","directory":"mods"},
+        {"server":"neoforge-26.4.1","type":"NEOFORGE","version":"26.4.1","image":"itzg/minecraft-server:java25","directory":"mods"},
+        {"server":"folia-1.19.4","type":"FOLIA","version":"1.19.4","image":"itzg/minecraft-server:java17","directory":"plugins"},
+        {"server":"folia-26.3","type":"FOLIA","version":"26.3","image":"itzg/minecraft-server:java25","directory":"plugins"},
+        {"server":"velocity-3.4.0","type":"VELOCITY","version":"3.4.0","image":"itzg/mc-proxy:java21","directory":"plugins"},
+        {"server":"velocity-4.4.1","type":"VELOCITY","version":"4.4.1","image":"itzg/mc-proxy:java25","directory":"plugins"},
+    ]
+    return rows
+
+
 def main() -> int:
     try:
         selected = {
@@ -296,11 +344,26 @@ def main() -> int:
             "waterfall": waterfall_versions(),
             "sponge": sponge_versions(),
         }
+        matrix = minecraft_matrix()
+        matrix.extend(selected["bungee"])
+        matrix.extend(selected["waterfall"])
+        for release in selected["sponge"]:
+            matrix.append({
+                "server": release["name"],
+                "type": "SPONGECUSTOM",
+                "version": release["version"],
+                "image": release["image"],
+                "directory": release["directory"],
+                "server_url": release["server_url"],
+                "sponge_api": release["api_version"],
+            })
+        expected = 18 + 2 + 4 + 4 + 4
+        if len(matrix) != expected:
+            raise RuntimeError(f"Combined integration matrix has {len(matrix)} entries; expected {expected}.")
+        print(f"matrix={json.dumps(matrix, separators=(',', ':'))}")
         for platform, versions in selected.items():
             if len(versions) != 4:
                 raise RuntimeError(f"{platform} selected {len(versions)} entries instead of 4.")
-        for platform, versions in selected.items():
-            print(f"{platform}={json.dumps(versions, separators=(',', ':'))}")
     except RuntimeError as error:
         print(f"::error::{error}", file=sys.stderr)
         return 1
