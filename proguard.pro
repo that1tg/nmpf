@@ -79,6 +79,6 @@
 
 -allowaccessmodification
 -optimizeaggressively
--optimizationpasses 5
+-optimizationpasses 1
 -mergeinterfacesaggressively
 -overloadaggressively

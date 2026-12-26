@@ -58,7 +58,7 @@ jobs:
           python tools/sync_embedded_lib.py "$RUNNER_TEMP/nmpf-lib"
 
       - name: Build universal JAR
-        run: gradle --no-daemon --parallel --build-cache build
+        run: gradle --parallel --build-cache build
 
       - name: Compress universal JAR
         run: |
@@ -74,7 +74,7 @@ jobs:
           retention-days: 30
 
       - name: Upload size diagnostics
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: NMPF-size-diagnostics
