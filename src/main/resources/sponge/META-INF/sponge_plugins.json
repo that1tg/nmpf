@@ -1,0 +1,24 @@
+{
+  "loader": {
+    "name": "java_plain",
+    "version": "1.0"
+  },
+  "license": "MIT",
+  "global": {
+    "version": "${version}",
+    "dependencies": [
+      {
+        "id": "spongeapi",
+        "version": "17.0.0"
+      }
+    ]
+  },
+  "plugins": [
+    {
+      "id": "nmpf",
+      "name": "NMPF",
+      "entrypoint": "io.github.that1tg.nmpf.platform.sponge.SpongeNmpf",
+      "description": "Automatic UPnP IGD, NAT-PMP, and PCP port mapping for Sponge servers."
+    }
+  ]
+}
