@@ -39,6 +39,13 @@ def configureJava8Bytecode = { target ->
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
     }
+    target.configurations.matching {
+        it.name.equalsIgnoreCase('compileClasspath') || it.name.endsWith('CompileClasspath')
+    }.configureEach {
+        attributes.attribute(
+            org.gradle.api.attributes.java.TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 21
+        )
+    }
     target.tasks.withType(JavaCompile).configureEach {
         options.release = 8
         options.encoding = 'UTF-8'

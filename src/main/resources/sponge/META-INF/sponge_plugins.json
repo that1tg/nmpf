@@ -1,15 +1,1 @@
-{
-  "loader": {"name": "java_plain", "version": "1.0"},
-  "license": "All rights reserved",
-  "global": {
-    "version": "${version}",
-    "contributors": [{"name": "that1tg", "description": "Author"}]
-  },
-  "plugins": [
-    {
-      "id": "nmpf",
-      "name": "NMPF",
-      "entrypoint": "io.github.that1tg.nmpf.platform.sponge.SpongeNmpf"
-    }
-  ]
-}
+{"loader":{"name":"java_plain","version":"1.0"},"license":"All rights reserved","global":{"version":"${version}","contributors":[{"name":"that1tg","description":"Author"}]},"plugins":[{"id":"nmpf","name":"NMPF","entrypoint":"io.github.that1tg.nmpf.platform.sponge.SpongeNmpf"}]}
