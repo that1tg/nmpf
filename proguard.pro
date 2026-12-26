@@ -24,16 +24,16 @@
 -keep,allowoptimization class io.github.that1tg.nmpf.platform.forge.ForgeNmpf {
     public <init>();
 }
--keep class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf {
+-keep,allowoptimization class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf {
     public <init>();
     public void onServerStarted(cpw.mods.fml.common.event.FMLServerStartedEvent);
     public void onServerStopping(cpw.mods.fml.common.event.FMLServerStoppingEvent);
 }
--keep class io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf {
+-keep,allowoptimization class io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf {
     public <init>(net.neoforged.fml.ModContainer);
 }
 
--keep class io.github.that1tg.nmpf.platform.velocity.VelocityNmpf {
+-keep,allowoptimization class io.github.that1tg.nmpf.platform.velocity.VelocityNmpf {
     public <init>();
     @com.velocitypowered.api.event.Subscribe public void onProxyInitialize(com.velocitypowered.api.event.proxy.ProxyInitializeEvent);
     @com.velocitypowered.api.event.Subscribe public void onProxyShutdown(com.velocitypowered.api.event.proxy.ProxyShutdownEvent);
@@ -52,7 +52,7 @@
 
 # Retain the project's original size optimization settings.
 -optimizeaggressively
--optimizationpasses 30
+-optimizationpasses 100
 -mergeinterfacesaggressively
 -overloadaggressively
 -allowaccessmodification
