@@ -6,4 +6,4 @@ pluginManagement {
 }
 
 rootProject.name = 'NMPF'
-include 'bukkit', 'fabric', 'forge', 'forgelegacy', 'neoforge', 'velocity'
+include 'bukkit', 'fabric', 'forge', 'forgelegacy', 'neoforge', 'velocity', 'bungeecord', 'sponge'

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 version="${1:?Usage: verify_build.sh VERSION [MAX_SIZE_BYTES]}"
-max_size="${2:-30000}"
+max_size="${2:-50000}"
 [[ "$max_size" =~ ^[0-9]+$ ]] || { echo "MAX_SIZE_BYTES must be an integer"; exit 2; }
 jar="build/libs/NMPF-$version.jar"
 test -f "$jar"
@@ -23,6 +23,8 @@ adapters=(
   io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf
   io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf
   io.github.that1tg.nmpf.platform.velocity.VelocityNmpf
+  io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf
+  io.github.that1tg.nmpf.platform.sponge.SpongeNmpf
 )
 declare -A mapped
 for source in "${adapters[@]}"; do
@@ -57,14 +59,18 @@ forge="${mapped[io.github.that1tg.nmpf.platform.forge.ForgeNmpf]}"
 legacy="${mapped[io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf]}"
 neo="${mapped[io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf]}"
 velocity="${mapped[io.github.that1tg.nmpf.platform.velocity.VelocityNmpf]}"
+bungee="${mapped[io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf]}"
+sponge="${mapped[io.github.that1tg.nmpf.platform.sponge.SpongeNmpf]}"
 
 grep -Fq "main: $bukkit" <(unzip -p "$jar" plugin.yml)
 grep -Fq "version: $version" <(unzip -p "$jar" plugin.yml)
 grep -Fq "$fabric" <(unzip -p "$jar" fabric.mod.json)
 grep -Fq "$fabric_menu" <(unzip -p "$jar" fabric.mod.json)
 grep -Fq "$velocity" <(unzip -p "$jar" velocity-plugin.json)
+grep -Fq "main: $bungee" <(unzip -p "$jar" bungee.yml)
+grep -Fq "version: $version" <(unzip -p "$jar" bungee.yml)
 grep -Fxq 'folia-supported: true' <(unzip -p "$jar" plugin.yml)
-for descriptor in fabric.mod.json META-INF/mods.toml META-INF/neoforge.mods.toml velocity-plugin.json; do
+for descriptor in fabric.mod.json META-INF/mods.toml META-INF/neoforge.mods.toml velocity-plugin.json bungee.yml; do
   content="$(unzip -p "$jar" "$descriptor")"
   grep -Fq "$version" <<< "$content"
   if grep -Fq '${version}' <<< "$content"; then
@@ -122,6 +128,18 @@ grep -Fq 'org/slf4j/Logger.error' <<< "$velocity_code"
 grep -B 1 -F 'public void onProxyInitialize(' src/main/velocity/VelocityNmpf.java | grep -Fq '@Subscribe'
 grep -B 1 -F 'public void onProxyShutdown(' src/main/velocity/VelocityNmpf.java | grep -Fq '@Subscribe'
 grep -Fq 'com.velocitypowered.api.event.Subscribe' <<< "$velocity_code"
+
+bungee_code="$(javap -p -s -v -classpath "$jar" "$bungee")"
+grep -Fq 'net.md_5.bungee.api.plugin.Plugin' <<< "$bungee_code"
+grep -Fq 'onEnable' <<< "$bungee_code"
+grep -Fq 'onDisable' <<< "$bungee_code"
+sponge_code="$(javap -p -s -v -classpath "$jar" "$sponge")"
+grep -Fq 'org.spongepowered.plugin.builtin.jvm.Plugin' <<< "$sponge_code"
+grep -Fq 'org.spongepowered.api.event.Listener' <<< "$sponge_code"
+grep -Fq 'org.spongepowered.api.event.lifecycle.StartedEngineEvent' <<< "$sponge_code"
+grep -Fq 'org.spongepowered.api.event.lifecycle.StoppingEngineEvent' <<< "$sponge_code"
+grep -Fq 'org.spongepowered.api.config.ConfigDir' <<< "$sponge_code"
+grep -Fq 'org.spongepowered.api.Server' <<< "$sponge_code"
 
 size="$(stat -c %s "$jar")"
 echo "Universal JAR size: $size bytes"

@@ -86,7 +86,7 @@ jobs:
           retention-days: 7
 
       - name: Verify universal JAR structure
-        run: bash tools/verify_build.sh "${{ steps.version.outputs.value }}" 40000
+        run: bash tools/verify_build.sh "${{ steps.version.outputs.value }}" 50000
 
       - name: Confirm pinned library synchronization
         run: |
@@ -100,31 +100,27 @@ jobs:
         with:
           name: NMPF-${{ needs.build.outputs.version }}.zip
           path: universal
-      - name: Enforce JAR and ZIP size goals and hard limits
+      - name: Enforce universal JAR and ZIP size limits
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           jars=(universal/NMPF-*.jar)
           test "${#jars[@]}" -eq 1
           size="$(stat -c %s "${jars[0]}")"
-          echo "Universal JAR size: $size bytes (goal <30,000; hard limit <40,000)"
-          if (( size >= 40000 )); then
-            echo "::error::Universal JAR exceeds the 40,000-byte hard limit."
+          echo "Universal JAR size: $size bytes (limit <50,000)"
+          if (( size >= 50000 )); then
+            echo "::error::Universal JAR exceeds the 50,000-byte limit."
             exit 1
-          elif (( size >= 30000 )); then
-            echo "::warning::Universal JAR exceeds the 30,000-byte optimization goal."
           fi
           artifact_size="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[] | select(.name == "NMPF-${{ needs.build.outputs.version }}.zip") | .size_in_bytes' | head -n 1)"
           if [[ ! "$artifact_size" =~ ^[0-9]+$ ]]; then
             echo "::error::Could not determine the downloadable ZIP artifact size."
             exit 1
           fi
-          echo "Downloadable ZIP size: $artifact_size bytes (goal <25,000; hard limit <37,500)"
-          if (( artifact_size >= 37500 )); then
-            echo "::error::Downloadable ZIP exceeds the 37,500-byte hard limit."
+          echo "Downloadable ZIP size: $artifact_size bytes (limit <40,000)"
+          if (( artifact_size >= 40000 )); then
+            echo "::error::Downloadable ZIP exceeds the 40,000-byte limit."
             exit 1
-          elif (( artifact_size >= 25000 )); then
-            echo "::warning::Downloadable ZIP exceeds the 25,000-byte optimization goal."
           fi
 
   compatibility:
@@ -332,7 +328,7 @@ jobs:
           MODRINTH_PROJECTS: ${{ matrix.type == 'FABRIC' && 'fabric-api' || matrix.server == 'quilt-1.21' && 'qsl:beta' || '' }}
         run: bash tools/test_server_worker.sh
 
-  velocity-integration:
+  proxy-integration:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -341,11 +337,21 @@ jobs:
       matrix:
         include:
           - server: velocity-3.4.0
+            type: VELOCITY
             version: '3.4.0'
             image: itzg/mc-proxy:java21
           - server: velocity-4.4.1
+            type: VELOCITY
             version: '4.4.1'
             image: itzg/mc-proxy:java25
+          - server: bungeecord-current
+            type: BUNGEECORD
+            version: 'lastStableBuild'
+            image: itzg/mc-proxy:java21
+          - server: waterfall-current
+            type: WATERFALL
+            version: 'latest'
+            image: itzg/mc-proxy:java21
     steps:
       - uses: actions/checkout@v4
 
@@ -354,11 +360,11 @@ jobs:
           name: NMPF-${{ needs.build.outputs.version }}.zip
           path: universal
 
-      - name: Test Velocity proxy lifecycle
+      - name: Test proxy lifecycle
         env:
           UNIVERSAL_DIR: universal
           SERVER_NAME: ${{ matrix.server }}
-          SERVER_TYPE: VELOCITY
+          SERVER_TYPE: ${{ matrix.type }}
           SERVER_VERSION: ${{ matrix.version }}
           SERVER_IMAGE: ${{ matrix.image }}
           SERVER_DIRECTORY: plugins

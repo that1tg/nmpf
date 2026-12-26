@@ -15,7 +15,7 @@ if (( ${#jars[@]} != 1 )); then
   exit 1
 fi
 
-if [[ "$SERVER_TYPE" != "VELOCITY" && "${MINECRAFT_EULA_ACCEPTED:-}" != "true" ]]; then
+if [[ "$SERVER_TYPE" != "VELOCITY" && "$SERVER_TYPE" != "BUNGEECORD" && "$SERVER_TYPE" != "WATERFALL" && "${MINECRAFT_EULA_ACCEPTED:-}" != "true" ]]; then
   echo "::error::Minecraft server tests require the MINECRAFT_EULA_ACCEPTED repository variable."
   exit 1
 fi
@@ -78,11 +78,16 @@ elif [[ "$SERVER_TYPE" == "FOLIA" && "$SERVER_VERSION" == "1.19.4" ]]; then
   rcon_args=(-e ENABLE_RCON=false -e CREATE_CONSOLE_IN_PIPE=true)
 fi
 
-if [[ "$SERVER_TYPE" == "VELOCITY" ]]; then
+if [[ "$SERVER_TYPE" == "VELOCITY" || "$SERVER_TYPE" == "BUNGEECORD" || "$SERVER_TYPE" == "WATERFALL" ]]; then
+  proxy_args=()
+  case "$SERVER_TYPE" in
+    VELOCITY) proxy_args=(-e "VELOCITY_VERSION=$SERVER_VERSION") ;;
+    BUNGEECORD) proxy_args=(-e "BUNGEE_JOB_ID=$SERVER_VERSION") ;;
+    WATERFALL) proxy_args=(-e "WATERFALL_VERSION=$SERVER_VERSION") ;;
+  esac
   docker run -d --pull=never --name "$container" \
-    -e TYPE=VELOCITY \
-    -e VELOCITY_VERSION="$SERVER_VERSION" \
-    -e ENABLE_RCON=false \
+    -e "TYPE=$SERVER_TYPE" \
+    "${proxy_args[@]}" \
     -v "$workdir/server:/server" \
     -v "$workdir/plugins:/plugins:ro" \
     "$SERVER_IMAGE" >/dev/null

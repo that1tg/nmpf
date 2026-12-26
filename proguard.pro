@@ -1,6 +1,6 @@
 # Keep loader metadata annotations, but allow adapter classes to use compact names.
--keepattributes RuntimeVisibleAnnotations
--adaptresourcefilecontents fabric.mod.json,plugin.yml,velocity-plugin.json
+-keepattributes RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations,Signature
+-adaptresourcefilecontents fabric.mod.json,plugin.yml,bungee.yml,velocity-plugin.json
 
 -target 1.8
 
@@ -54,6 +54,22 @@
     @com.velocitypowered.api.event.Subscribe public void onProxyShutdown(com.velocitypowered.api.event.proxy.ProxyShutdownEvent);
     @com.google.inject.Inject <fields>;
     @com.velocitypowered.api.plugin.annotation.DataDirectory <fields>;
+}
+
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf
+-keepclassmembers class io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf {
+    public <init>();
+    public void onEnable();
+    public void onDisable();
+}
+
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.sponge.SpongeNmpf
+-keepclassmembers class io.github.that1tg.nmpf.platform.sponge.SpongeNmpf {
+    public <init>();
+    @org.spongepowered.api.event.Listener public void onServerStart(org.spongepowered.api.event.lifecycle.StartedEngineEvent);
+    @org.spongepowered.api.event.Listener public void onServerStop(org.spongepowered.api.event.lifecycle.StoppingEngineEvent);
+    @com.google.inject.Inject <fields>;
+    @org.spongepowered.api.config.ConfigDir <fields>;
 }
 
 # Preserve the runtime constructor used by the Java compatibility smoke test.

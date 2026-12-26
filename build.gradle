@@ -28,13 +28,16 @@ allprojects {
         maven { url = 'https://maven.minecraftforge.net/' }
         maven { url = 'https://maven.neoforged.net/releases/' }
         maven { url = 'https://repo.aikar.co/nexus/content/repositories/aikar/' }
+        maven { url = 'https://central.sonatype.com/repository/maven-snapshots/' }
+        maven { url = 'https://repo.spongepowered.org/repository/maven-public/' }
     }
 }
 
-def modules = ['bukkit', 'fabric', 'forge', 'forgelegacy', 'neoforge', 'velocity']
+def modules = ['bukkit', 'fabric', 'forge', 'forgelegacy', 'neoforge', 'velocity', 'bungeecord', 'sponge']
 def metadataFiles = [
     bukkit: 'plugin.yml', fabric: 'fabric.mod.json', forge: 'META-INF/mods.toml',
-neoforge: 'META-INF/neoforge.mods.toml', velocity: 'velocity-plugin.json'
+neoforge: 'META-INF/neoforge.mods.toml', velocity: 'velocity-plugin.json',
+    bungeecord: 'bungee.yml'
 ]
 
 modules.each { moduleName ->
@@ -95,6 +98,12 @@ modules.each { moduleName ->
             case 'velocity':
                 dependencies.add('compileOnly', 'com.velocitypowered:velocity-api:3.4.0-SNAPSHOT')
                 break
+            case 'bungeecord':
+                dependencies.add('compileOnly', 'net.md-5:bungeecord-api:26.1-R0.1-SNAPSHOT')
+                break
+            case 'sponge':
+                dependencies.add('compileOnly', 'org.spongepowered:spongeapi:17.0.0')
+                break
         }
         if (metadataFiles[moduleName] != null) {
             tasks.named('processResources') {
@@ -106,7 +115,7 @@ modules.each { moduleName ->
     }
 }
 
-// Compile the five adapters, but assemble and publish only one universal archive.
+// Compile all platform adapters, but assemble and publish only one universal archive.
 // Bukkit/common classes are first so the shared runtime uses Java 8 bytecode.
 def universalStagingJar = tasks.register('universalStagingJar', Jar) {
     archiveFileName.set("NMPF-${project.version}-universal-raw.jar")

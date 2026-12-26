@@ -19,6 +19,9 @@ The library is bundled and relocated inside the universal JAR. **You do not need
 - Quilt: Minecraft 1.14.4+
 - Forge: Minecraft 1.7.2+
 - NeoForge: Minecraft 1.20.2+
+- Sponge: SpongeAPI 17.0.0 (Minecraft 1.21.9-based implementations)
+- BungeeCord: current BungeeCord proxy builds
+- Waterfall: current Waterfall proxy builds (BungeeCord plugin-compatible)
 - Velocity: 3.4.0+
 
 ## Verified server versions
@@ -32,6 +35,9 @@ The library is bundled and relocated inside the universal JAR. **You do not need
 | Quilt | 1.14.4, 1.21, 26.3 |
 | Forge | 1.7.10, 1.12.2, 1.21, 26.4.1 |
 | NeoForge | 1.20.2, 1.21, 26.4.1 |
+| Sponge | SpongeAPI 17.0.0 compile and packaging verification |
+| BungeeCord | latest stable build (CI lifecycle test) |
+| Waterfall | latest build (CI lifecycle test) |
 | Velocity | 3.4.0, 4.4.1 |
 
 These are verified versions, not an exhaustive list of every compatible release. Loader descriptors use open-ended version ranges, so future Minecraft releases are not blocked by a hard-coded maximum.
@@ -94,7 +100,7 @@ Fabric / Quilt exposes a client settings screen through Mod Menu when **both Mod
 - The WAN address is included unless `hideWanIp` is enabled (default: `false`).
 - The current client UI only controls WAN-IP visibility. LAN-IP hiding and a switch to disable reachability checks are not implemented; endpoint checks run automatically.
 
-The report is sent only to the integrated-server owner in chat; it is never broadcast to other players. NAT-PMP, PCP, and UPnP each supply the WAN address from their gateway mapping response. Dedicated servers and Velocity write the report to the local console. Java TCP endpoints are checked through mcstatus.io's Java status API, and UDP endpoints through its Bedrock status API. `SERVER STATE: SUCCESS` requires every configured mapping to succeed and every mapped endpoint to report online. A successful router mapping alone does not prove public reachability.
+The report is sent only to the integrated-server owner in chat; it is never broadcast to other players. NAT-PMP, PCP, and UPnP each supply the WAN address from their gateway mapping response. Dedicated servers and proxy platforms (Velocity, BungeeCord, and Waterfall) write the report to the local console. Java TCP endpoints are checked through mcstatus.io's Java status API, and UDP endpoints through its Bedrock status API. `SERVER STATE: SUCCESS` requires every configured mapping to succeed and every mapped endpoint to report online. A successful router mapping alone does not prove public reachability.
 
 Fabric / Quilt and legacy Forge 1.7.x store the shared client preference in `config/nmpf/client.cfg`. Legacy Forge exposes the preference in its Mods-menu config screen. Forge and NeoForge use their native client config systems. Fabric detects integrated servers directly, so Fabric API / QFAPI is not required for NMPF's lifecycle hook.
 
@@ -114,6 +120,8 @@ src/
     forgelegacy/       # Forge 1.7.x adapter
     neoforge/          # NeoForge adapter
     velocity/          # Velocity adapter
+    bungeecord/        # BungeeCord and Waterfall proxy adapter
+    sponge/            # SpongeAPI adapter
     resources/         # Loader descriptors
   test/
     common/            # Shared unit tests
@@ -128,13 +136,13 @@ Building requires JDK 21 and Gradle 8.10.2.
 
 The bundled NMPF classes are emitted as Java 8-compatible class files (class-file version 52). The shared code uses Java 8+ runtime APIs. Modern Fabric, Forge, NeoForge, and Velocity server versions still require Java 21 or newer because of their own platform requirements.
 
-CI verifies the shared runtime on Java 8, 11, 17, 21, 25, and 27, and checks that all five platform entrypoints retain class-file version 52.
+CI verifies the shared runtime on Java 8, 11, 17, 21, 25, and 27, and checks that every packaged platform entrypoint retains class-file version 52. Sponge 17-based servers require Java 21 or newer.
 
 ```bash
 gradle build
 ```
 
-The workflow shrinks and compresses the universal JAR, verifies all five platform descriptors and entrypoints, checks Folia support and loader listener signatures, and enforces a universal JAR optimization goal below **30,000 bytes** (hard limit **40,000 bytes**) and a downloadable artifact goal below **25,000 bytes** (hard limit **37,500 bytes**).
+The workflow shrinks and compresses the universal JAR, verifies platform descriptors and entrypoints, checks Folia support and loader listener signatures, and enforces a universal JAR limit below **50,000 bytes** and a downloadable ZIP artifact limit below **40,000 bytes**. The build aims to stay comfortably below both limits.
 
 The only distributable artifact is the versioned JAR:
 
@@ -142,7 +150,7 @@ The only distributable artifact is the versioned JAR:
 NMPF-<version>.jar
 ```
 
-Install the same file on Bukkit/Spigot/Paper/Folia, Fabric/Quilt, Forge, NeoForge, or Velocity. Each loader selects its own descriptor and entrypoint.
+Install the same file on Bukkit/Spigot/Paper/Folia, Fabric/Quilt, Forge, NeoForge, Sponge, Velocity, BungeeCord, or Waterfall. Each platform selects its own descriptor and entrypoint. BungeeCord and Waterfall share the BungeeCord plugin adapter; Waterfall is an end-of-life proxy, so Velocity is the actively maintained proxy option.
 
 ## Embedded library
 
