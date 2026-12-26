@@ -1,1 +1,0 @@
-package net.neoforged.fml.loading; import java.nio.file.Path; public final class FMLPaths { public static final ConfigDir CONFIGDIR=null; public static final class ConfigDir { public Path get() { return null; } } }
