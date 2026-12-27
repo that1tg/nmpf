@@ -26,23 +26,11 @@ The library is bundled and relocated inside the universal JAR. **You do not need
 
 ## Verified server versions
 
-| Platform | CI version selection |
-|---|---|
-| Bukkit / Spigot | 1.8.8 |
-| Paper | 1.12.2, 26.4.1 |
-| Folia | 1.19.4, 26.3 |
-| Fabric | 1.14.4, 1.21, 26.4.1 |
-| Quilt | 1.14.4, 1.21, 26.3 |
-| Forge | 1.7.10, 1.13.2, 1.21, 26.4.1 |
-| NeoForge | 1.20.2, 1.21, 26.4.1 |
-| Sponge | 3 randomly selected recommended releases plus the latest recommended SpongeVanilla release |
-| BungeeCord | 3 randomly selected successful GitHub releases plus the latest stable release |
-| Waterfall | 3 randomly selected archived version streams plus the latest archived stream |
-| Velocity | 3.4.0, 4.4.1 |
+The integration matrix is selected dynamically from each platform's upstream release metadata on every push, pull request, manual run, and weekly scheduled run. Each platform receives **two randomly selected recommended/stable releases**, its **latest release**, and its **earliest NMPF-supported release**. A **newest snapshot** job is added when the upstream platform publishes one.
 
-Each BungeeCord, Waterfall, and Sponge integration run selects exactly three random supported versions plus one always-latest target. Selection runs on every push, pull request, manual run, and weekly scheduled run. Sponge follows the latest recommended SpongeVanilla release and samples recommended releases only from SpongeAPI 7.4.0 onward. BungeeCord samples successful builds from SpigotMC's published GitHub releases and follows the latest stable release. Waterfall has reached end of life, so its latest target follows the newest archived build rather than a future release. The combined Minecraft integration matrix runs Bukkit, mod-loader, proxy, and Sponge lifecycle tests in parallel.
+The selector respects NMPF's declared compatibility floors and metadata channels. Fabric and Quilt use stable game releases paired with published stable loader versions; Forge uses its recommended promotion channel plus the supported legacy Forge 1.7.x entrypoint; Paper, Folia, Velocity, and Waterfall use PaperMC's stable build channel; Sponge uses its latest recommended SpongeVanilla build; BungeeCord uses stable GitHub releases; and Spigot uses its official version index with source builds for versions no longer available from download mirrors.
 
-**Legacy test limitations:** Forge 1.7.2 remains a declared compatibility target, but its upstream LaunchWrapper crashes before NMPF is discovered in the current test environment. Paper 1.7.10 is also a declared target but is not currently integration-tested. The shared Bukkit adapter is verified on Spigot 1.8.8 and Paper 1.12.2.
+Snapshot jobs are optional and are emitted only when the relevant upstream metadata identifies a snapshot. The Minecraft and proxy lifecycle checks remain in one combined `minecraft-integration` matrix job.
 
 ## Features
 

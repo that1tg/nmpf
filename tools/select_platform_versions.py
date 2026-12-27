@@ -64,6 +64,13 @@ def numeric_version(version: str) -> tuple[int, ...]:
     return tuple(int(part) for part in re.findall(r"\d+", version))
 
 
+def version_at_least(version: str, minimum: str) -> bool:
+    actual = numeric_version(version)
+    floor = numeric_version(minimum)
+    width = max(len(actual), len(floor))
+    return actual + (0,) * (width - len(actual)) >= floor + (0,) * (width - len(floor))
+
+
 def is_snapshot(version: str) -> bool:
     return bool(SNAPSHOT_ID_PATTERN.search(version))
 
@@ -159,7 +166,6 @@ def select_platform(
             "neoforge_version",
             "fabric_loader_version",
             "quilt_loader_version",
-            "modrinth_projects",
             "api_version",
         ):
             if record.get(key) not in (None, ""):
@@ -224,12 +230,12 @@ def fabric_or_quilt_versions(platform: str) -> tuple[list[dict], dict | None]:
         base = "https://meta.fabricmc.net/v2"
         server_type = "FABRIC"
         loader_key = "fabric_loader_version"
-        modrinth = "fabric-api?"
+        minimum_game = "1.14"
     else:
         base = "https://meta.quiltmc.org/v3"
         server_type = "QUILT"
         loader_key = "quilt_loader_version"
-        modrinth = "qsl?:beta"
+        minimum_game = "1.14.4"
 
     games = fetch_json(f"{base}/versions/game")
     if not isinstance(games, list):
@@ -270,6 +276,7 @@ def fabric_or_quilt_versions(platform: str) -> tuple[list[dict], dict | None]:
         for item in games
         if isinstance(item, dict) and item.get("stable") is True
         and is_release_id(str(item.get("version", "")))
+        and version_at_least(str(item.get("version", "")), minimum_game)
     ]
     stable_games.sort(key=numeric_version)
     if len(stable_games) < 2:
@@ -292,7 +299,6 @@ def fabric_or_quilt_versions(platform: str) -> tuple[list[dict], dict | None]:
                 "identity": version,
                 "version": version,
                 loader_key: loader,
-                "modrinth_projects": modrinth,
                 "image": java_image(version),
                 "directory": "mods",
             })
@@ -318,11 +324,18 @@ def fabric_or_quilt_versions(platform: str) -> tuple[list[dict], dict | None]:
                 "identity": version,
                 "version": version,
                 loader_key: loader,
-                "modrinth_projects": modrinth,
                 "image": java_image(version),
                 "directory": "mods",
             }
             break
+    if platform == "quilt":
+        # The current Quilt installer is Java 17+ even for older game releases.
+        # Run Quilt tests on Java 17 while retaining the dynamically chosen game
+        # and loader versions.
+        for record in records:
+            record["image"] = "itzg/minecraft-server:java17"
+        if snapshot_record:
+            snapshot_record["image"] = "itzg/minecraft-server:java17"
     return records, snapshot_record
 
 
@@ -344,9 +357,16 @@ def forge_versions() -> tuple[list[dict], dict, dict | None]:
             "image": java_image(game_version),
             "directory": "mods",
         }
-        if channel.lower() == "recommended" and is_release_id(game_version):
+        # The modern Forge descriptor declares Minecraft 1.13+; a separate
+        # legacy entrypoint supports Forge 1.7.x. Versions in the gap are not
+        # compatible with this universal JAR.
+        supported_forge = (
+            (game_version.startswith("1.7.") and version_at_least(game_version, "1.7.2"))
+            or version_at_least(game_version, "1.13")
+        )
+        if channel.lower() == "recommended" and is_release_id(game_version) and supported_forge:
             recommended.append(record)
-        elif channel.lower() == "latest" and is_release_id(game_version):
+        elif channel.lower() == "latest" and is_release_id(game_version) and supported_forge:
             latest.append(record)
         elif channel.lower() == "snapshot" and is_snapshot(game_version):
             snapshots.append(record)
@@ -445,8 +465,17 @@ def paper_mc_project_versions(project: str) -> tuple[list[dict], dict | None]:
             if value not in versions:
                 versions.append(value)
 
+    minimum_by_project = {
+        "paper": "1.7.10",
+        "folia": "1.19.4",
+        "velocity": "3.4.0",
+    }
+    minimum = minimum_by_project.get(project)
     stable_versions = sorted(
-        {value for value in versions if is_release_id(value)},
+        {
+            value for value in versions
+            if is_release_id(value) and (minimum is None or version_at_least(value, minimum))
+        },
         key=numeric_version,
     )
     if len(stable_versions) < 2:

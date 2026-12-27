@@ -88,6 +88,20 @@ if [[ -n "${MODRINTH_PROJECTS:-}" ]]; then
   modrinth_args=(-e "MODRINTH_PROJECTS=$MODRINTH_PROJECTS")
 fi
 
+source_build_args=()
+if [[ "$SERVER_TYPE" == "SPIGOT" ]]; then
+  # Upstream automated Spigot download mirrors are no longer reliable.
+  # The itzg image can build the exact selected version with BuildTools.
+  source_build_args=(-e BUILD_FROM_SOURCE=true)
+fi
+
+paper_jvm_args=()
+if [[ "$SERVER_TYPE" == "FOLIA" || "$SERVER_TYPE" == "PAPER" ]]; then
+  # NMPF ships an already-obfuscated universal JAR and does not reference
+  # server internals; Paper's plugin remapper cannot process its short names.
+  paper_jvm_args=(-e JAVA_TOOL_OPTIONS=-Dpaper.disablePluginRemapping=true)
+fi
+
 server_type="$SERVER_TYPE"
 custom_server_args=()
 version_args=(-e "VERSION=$SERVER_VERSION")
@@ -162,6 +176,8 @@ else
     "${neoforge_args[@]}" \
     "${fabric_args[@]}" \
     "${quilt_args[@]}" \
+    "${source_build_args[@]}" \
+    "${paper_jvm_args[@]}" \
     "${rcon_args[@]}" \
     -v "$workdir/data:/data" \
     "${server_mount_args[@]}" \
