@@ -12,19 +12,21 @@ The library is bundled and relocated inside the universal JAR. **You do not need
 
 ## Supported platforms
 
-- Bukkit: Minecraft 1.7.10+
-- Spigot: Minecraft 1.7.10+
-- Paper: Minecraft 1.7.10+
-- Purpur: Minecraft 1.14.1+
-- Folia: Minecraft 1.19.4+
-- Fabric: Minecraft 1.14+
-- Quilt: Minecraft 1.14.4+
-- Forge: Minecraft 1.7.10 and 1.13+
-- NeoForge: Minecraft 1.20.2+
-- Sponge: SpongeAPI 7.4+
-- BungeeCord: Stable builds
-- Waterfall: Archived builds (EOL)
-- Velocity: 3.4.0+
+| Platform | Supported versions |
+|---|---|
+| Bukkit | Minecraft 1.7.2+ |
+| Spigot | Minecraft 1.7.2+ |
+| Paper | Minecraft 1.7.10+ |
+| Purpur | Minecraft 1.14.1+ |
+| Folia | Minecraft 1.19.4+ |
+| Fabric | Minecraft 1.14+ |
+| Quilt | Minecraft 1.14.4+ |
+| Forge | Minecraft 1.7.10 and 1.13+ |
+| NeoForge | Minecraft 1.20.2+ |
+| Sponge | SpongeAPI 7.4+ |
+| BungeeCord | Build #1136+ |
+| Waterfall | Minecraft 1.8+ (latest build #615; EOL) |
+| Velocity | 3.4.0+ |
 
 ## Verified server versions
 
