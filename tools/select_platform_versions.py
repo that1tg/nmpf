@@ -271,17 +271,25 @@ def sponge_release(minecraft_version: str | None = None) -> dict:
         raise RuntimeError(f"Could not parse the recommended SpongeVanilla release on {url}")
 
     full_version = match.group(0)
-    download_name = f"spongevanilla-{full_version}-universal.jar"
+    # SpongeVanilla's artifact classifier differs by generation:
+    # SpongeAPI 7 publishes an unclassified JAR, while newer releases publish
+    # the universal classifier. Use the exact binary JAR linked by Sponge's
+    # official download page instead of deriving its filename.
     download_url = ""
+    artifact_prefix = f"spongevanilla-{full_version}"
     for href in parser.hrefs:
-        if download_name in href:
-            download_url = urljoin(url, href)
+        absolute = urljoin(url, href)
+        filename = urlparse(absolute).path.rsplit("/", 1)[-1]
+        if (
+            filename.startswith(artifact_prefix)
+            and filename.endswith(".jar")
+            and not filename.endswith("-sources.jar")
+        ):
+            download_url = absolute
             break
     if not download_url:
-        # Sponge publishes this artifact at its standard Maven repository path.
-        download_url = (
-            "https://repo.spongepowered.org/repository/maven-releases/org/spongepowered/"
-            f"spongevanilla/{full_version}/{download_name}"
+        raise RuntimeError(
+            f"SpongeVanilla did not publish a runnable JAR link for {full_version} on {url}"
         )
 
     minecraft, api_version = full_version.split("-", 1)
