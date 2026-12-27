@@ -49,6 +49,7 @@ print_server_diagnostics() {
   # BuildTools writes its detailed failure to a file instead of the container
   # log stream. Preserve it before the EXIT trap removes the container.
   for diagnostic_file in \
+    /data/spigot_build.log \
     /data/BuildTools.log.txt \
     /data/BuildTools/BuildTools.log.txt \
     /data/logs/latest.log; do
