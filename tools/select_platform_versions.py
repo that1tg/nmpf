@@ -22,7 +22,8 @@ USER_AGENT = "NMPF-CI-version-selector/1.0 (+https://github.com/that1tg/nmpf)"
 TIMEOUT = 30
 SPONGE_MINIMUM_API = (7, 4, 0)
 SPONGE_VERSION_PATTERN = re.compile(
-    r"\b\d+\.\d+(?:\.\d+)?-\d+\.\d+\.\d+(?:-RC\d+)?\b", re.IGNORECASE
+    r"\b\d+\.\d+(?:\.\d+)?-\d+\.\d+\.\d+(?:-(?:RC\d+|SNAPSHOT))?\b",
+    re.IGNORECASE,
 )
 RELEASE_ID_PATTERN = re.compile(r"^\d+(?:\.\d+){0,3}$")
 SNAPSHOT_ID_PATTERN = re.compile(
@@ -173,12 +174,13 @@ class HrefParser(HTMLParser):
                 self.hrefs.append(href)
 
 
-def spigot_versions() -> list[dict]:
+def spigot_versions() -> tuple[list[dict], dict | None]:
     # Spigot's official version index is the source of its supported revisions.
     index_url = "https://hub.spigotmc.org/versions/"
     parser = HrefParser()
     parser.feed(fetch_text(index_url))
     versions = set()
+    snapshots = set()
     for href in parser.hrefs:
         filename = urlparse(urljoin(index_url, href)).path.rsplit("/", 1)[-1]
         if not filename.endswith(".json") or filename == "latest.json":
@@ -186,6 +188,8 @@ def spigot_versions() -> list[dict]:
         version = filename[:-5]
         if is_release_id(version):
             versions.add(version)
+        elif is_snapshot(version):
+            snapshots.add(version)
     if len(versions) < 2:
         raise RuntimeError("Spigot's official version index did not expose at least two supported releases.")
     ordered = sorted(versions, key=numeric_version)
@@ -198,8 +202,16 @@ def spigot_versions() -> list[dict]:
         }
         for version in ordered
     ]
-    return records
-
+    snapshot_version = max(snapshots, key=numeric_version) if snapshots else None
+    snapshot = None
+    if snapshot_version:
+        snapshot = {
+            "identity": snapshot_version,
+            "version": snapshot_version,
+            "image": java_image(snapshot_version),
+            "directory": "plugins",
+        }
+    return records, snapshot
 
 def fabric_or_quilt_versions(platform: str) -> tuple[list[dict], dict | None]:
     if platform == "fabric":
@@ -681,8 +693,8 @@ def main() -> int:
                 "snapshot": sum(row["selection"] == "newest-snapshot" for row in rows),
             }
 
-        spigot = spigot_versions()
-        add("spigot", "SPIGOT", spigot, directory="plugins")
+        spigot, spigot_snapshot = spigot_versions()
+        add("spigot", "SPIGOT", spigot, snapshot=spigot_snapshot, directory="plugins")
 
         fabric, fabric_snapshot = fabric_or_quilt_versions("fabric")
         add("fabric", "FABRIC", fabric, snapshot=fabric_snapshot, directory="mods")
