@@ -249,6 +249,13 @@ jobs:
           distribution: temurin
           java-version: ${{ matrix.build_java }}
 
+      - name: Set up JDK for historical BungeeCord build
+        if: matrix.type == 'BUNGEECORD' && matrix.version == '219'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '8'
+
       - uses: actions/download-artifact@v4
         with:
           name: NMPF-${{ needs.build.outputs.version }}.zip
@@ -263,6 +270,7 @@ jobs:
           SERVER_IMAGE: ${{ matrix.image }}
           SERVER_DIRECTORY: ${{ matrix.directory }}
           BUNGEE_SERVER_URL: ${{ matrix.server_url }}
+          BUNGEE_COMMIT: ${{ matrix.bungee_commit }}
           WATERFALL_SERVER_URL: ${{ matrix.server_url }}
           SPONGE_SERVER_URL: ${{ matrix.server_url }}
           PAPER_SERVER_URL: ${{ matrix.server_url }}

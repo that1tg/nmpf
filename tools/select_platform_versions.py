@@ -190,6 +190,7 @@ def select_platform(
             "quilt_loader_version",
             "api_version",
             "build_java",
+            "bungee_commit",
         ):
             if record.get(key) not in (None, ""):
                 row[key] = record[key]
@@ -767,10 +768,9 @@ def bungee_records() -> tuple[list[dict], dict | None]:
     stable.append({
         "identity": "build-219",
         "version": "219",
-        "server_url": (
-            "https://hub.spigotmc.org/jenkins/job/BungeeCord/219/"
-            "artifact/BungeeCord.jar"
-        ),
+        # Jenkins no longer serves the archived binary reliably. Pin the
+        # exact successful upstream source commit so CI can reproduce it.
+        "bungee_commit": "e7887fbbb49e81cd1700a24988ffc9e7f371652e",
         "image": "itzg/mc-proxy:java17",
         "directory": "plugins",
         "_published": "2013-03-03T02:40:12Z",
