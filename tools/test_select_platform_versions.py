@@ -290,7 +290,7 @@ class SelectPlatformTests(unittest.TestCase):
         self.assertEqual(records[0]["identity"], "build-219")
         self.assertEqual(
             records[0]["server_url"],
-            "https://hub.spigotmc.org/jenkins/job/BungeeCord/219/artifact/proxy/target/BungeeCord.jar",
+            "https://hub.spigotmc.org/jenkins/job/BungeeCord/219/artifact/BungeeCord.jar",
         )
         self.assertEqual(records[0]["image"], "itzg/mc-proxy:java17")
         self.assertEqual(records[-1]["version"], "2119")
