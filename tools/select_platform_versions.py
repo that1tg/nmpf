@@ -329,12 +329,13 @@ def fabric_or_quilt_versions(platform: str) -> tuple[list[dict], dict | None]:
             }
             break
     if platform == "quilt":
-        # The current Quilt installer is Java 17+ even for older game releases.
-        # Run Quilt tests on Java 17 while retaining the dynamically chosen game
-        # and loader versions.
+        # The Quilt installer itself needs Java 17+, while newer Minecraft
+        # releases need Java 21/25. Keep the selected game's runtime requirement
+        # and only raise older Java 8 targets to Java 17.
         for record in records:
-            record["image"] = "itzg/minecraft-server:java17"
-        if snapshot_record:
+            if record["image"].endswith(":java8"):
+                record["image"] = "itzg/minecraft-server:java17"
+        if snapshot_record and snapshot_record["image"].endswith(":java8"):
             snapshot_record["image"] = "itzg/minecraft-server:java17"
     return records, snapshot_record
 
