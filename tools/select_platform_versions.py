@@ -8,6 +8,7 @@ All version identifiers are discovered from upstream metadata at runtime.
 from __future__ import annotations
 
 import json
+import os
 import random
 import re
 import sys
@@ -32,10 +33,15 @@ SNAPSHOT_ID_PATTERN = re.compile(
 
 
 def fetch_bytes(url: str) -> bytes:
-    request = Request(
-        url,
-        headers={"User-Agent": USER_AGENT, "Accept": "application/json,text/html,application/xml,*/*"},
-    )
+    headers = {
+        "User-Agent": USER_AGENT,
+        "Accept": "application/json,text/html,application/xml,*/*",
+    }
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    if urlparse(url).hostname == "api.github.com" and token:
+        headers["Authorization"] = f"Bearer {token}"
+        headers["X-GitHub-Api-Version"] = "2022-11-28"
+    request = Request(url, headers=headers)
     try:
         with urlopen(request, timeout=TIMEOUT) as response:
             return response.read()

@@ -26,6 +26,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build the combined Minecraft and proxy integration matrix
         id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python3 tools/select_platform_versions.py >> "$GITHUB_OUTPUT"
 
   build:
