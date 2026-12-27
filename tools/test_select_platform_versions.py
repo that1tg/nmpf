@@ -59,8 +59,8 @@ class SelectPlatformTests(unittest.TestCase):
         self.assertEqual(rows[4]["version"], "26.4-snapshot-10")
         self.assertEqual(fake_random.sample_size, 2)
         self.assertEqual(
-            {selector.record_identity(row) for row in records},
-            {selector.record_identity(row) for row in fake_random.population},
+            [row["identity"] for row in fake_random.population],
+            ["release-2", "release-3", "release-4"],
         )
         identities = [row["server"] for row in rows]
         self.assertEqual(len(identities), len(set(identities)))
@@ -96,9 +96,12 @@ class SelectPlatformTests(unittest.TestCase):
                 directory="plugins",
             )
 
-        random_identities = {row["server"].split("-recommended-random-")[0] for row in rows[:2]}
-        endpoint_ids = {rows[2]["server"], rows[3]["server"]}
-        self.assertTrue(random_identities.isdisjoint(endpoint_ids))
+        identity_key = lambda row: row["server"].rsplit(
+            "-" + selector.slug(row["selection"]), 1
+        )[0]
+        random_identities = {identity_key(row) for row in rows[:2]}
+        endpoint_identities = {identity_key(row) for row in rows[2:4]}
+        self.assertTrue(random_identities.isdisjoint(endpoint_identities))
 
     def test_fails_instead_of_silently_duplicating_when_pool_is_too_small(self):
         records = release_records()[:3]
@@ -130,7 +133,7 @@ class SelectPlatformTests(unittest.TestCase):
                 directory="mods",
             )
 
-        self.assertEqual([row["version"] for row in rows[:2]], ["1.1", "1.2"])
+        self.assertEqual([row["version"] for row in rows[:2]], ["1.2", "1.3"])
         self.assertEqual(rows[2]["version"], "1.6")
         self.assertEqual(rows[3]["version"], "1.1")
 
