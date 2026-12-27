@@ -250,9 +250,11 @@ jobs:
           WATERFALL_SERVER_URL: ${{ matrix.server_url }}
           SPONGE_SERVER_URL: ${{ matrix.server_url }}
           MINECRAFT_EULA_ACCEPTED: ${{ vars.MINECRAFT_EULA_ACCEPTED }}
-          NEOFORGE_VERSION: ${{ matrix.server == 'neoforge-26.4.1' && 'beta' || '' }}
-          # Fabric lifecycle events are provided by Fabric API; QSL bundles QFAPI for Quilt 1.21.
-          MODRINTH_PROJECTS: ${{ matrix.type == 'FABRIC' && 'fabric-api' || matrix.server == 'quilt-1.21' && 'qsl:beta' || '' }}
+          FORGE_VERSION: ${{ matrix.forge_version }}
+          NEOFORGE_VERSION: ${{ matrix.neoforge_version }}
+          FABRIC_LOADER_VERSION: ${{ matrix.fabric_loader_version }}
+          QUILT_LOADER_VERSION: ${{ matrix.quilt_loader_version }}
+          MODRINTH_PROJECTS: ${{ matrix.modrinth_projects }}
         run: bash tools/test_server_worker.sh
 
 
