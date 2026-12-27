@@ -766,7 +766,8 @@ def main() -> int:
             + " jobs across "
             + str(len(selected_counts))
             + " platforms; "
-            + json.dumps(selected_counts, separators=(",", ":"))
+            + json.dumps(selected_counts, separators=(",", ":")),
+            file=sys.stderr,
         )
     except (RuntimeError, ET.ParseError, KeyError, TypeError, ValueError) as error:
         print(f"::error::{error}", file=sys.stderr)
