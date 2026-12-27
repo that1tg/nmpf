@@ -74,11 +74,15 @@ def java_image(version: str, proxy: bool = False) -> str:
     parts = numeric_version(version)
     if not parts:
         return "itzg/mc-proxy:java25" if proxy else "itzg/minecraft-server:java25"
-    if parts[0] == 1 and len(parts) > 1 and parts[1] < 17:
+    if proxy:
+        java = "java25" if parts[0] >= 4 else "java21"
+    elif parts[0] == 1 and len(parts) > 1 and parts[1] < 17:
         java = "java8"
-    elif parts[0] == 1 and len(parts) > 1 and parts[1] < 20:
+    elif parts[0] == 1 and len(parts) > 1 and (
+        parts[1] < 20 or (parts[1] == 20 and len(parts) > 2 and parts[2] < 5)
+    ):
         java = "java17"
-    elif parts[0] == 1 and len(parts) > 1 and (parts[1] < 20 or (parts[1] == 20 and len(parts) > 2 and parts[2] < 5)):
+    elif parts[0] == 1:
         java = "java21"
     else:
         java = "java25"
@@ -460,7 +464,7 @@ def paper_mc_project_versions(project: str) -> tuple[list[dict], dict | None]:
     snapshot_record = None
     snapshot_versions = [value for value in versions if is_snapshot(value)]
     # Snapshot identifiers are usually listed newest first in Fill metadata.
-    for version in reversed(snapshot_versions):
+    for version in snapshot_versions:
         record = build_for(version, False)
         if record:
             snapshot_record = record
