@@ -125,7 +125,7 @@ custom_server_args=()
 version_args=(-e "VERSION=$SERVER_VERSION")
 server_mount_args=(-v "$workdir/plugins:/plugins:ro" -v "$workdir/mods:/mods:ro")
 
-if [[ "$SERVER_TYPE" == "PAPER" ]]; then
+if [[ "$SERVER_TYPE" == "PAPER" || "$SERVER_TYPE" == "PURPUR" ]]; then
   : "${PAPER_SERVER_URL:?PAPER_SERVER_URL is required for Paper integration tests}"
   # Use the exact PaperMC Fill API artifact selected by the matrix. Going
   # through generic TYPE=PAPER version resolution makes old releases depend
@@ -254,14 +254,14 @@ if [[ "$SERVER_TYPE" == "FORGE" ]] &&
   # legacy Forge already exposes these packages and includes Nashorn; it
   # does not recognize --add-exports or --add-opens.
   jvm_args=(-e "JAVA_TOOL_OPTIONS=--add-exports=java.base/sun.security.util=ALL-UNNAMED --add-opens=java.base/java.util.jar=ALL-UNNAMED")
-elif [[ "$SERVER_TYPE" == "FOLIA" || "$SERVER_TYPE" == "PAPER" ]]; then
+elif [[ "$SERVER_TYPE" == "FOLIA" || "$SERVER_TYPE" == "PAPER" || "$SERVER_TYPE" == "PURPUR" ]]; then
   # NMPF ships an already-obfuscated universal JAR and does not reference
   # server internals; Paper's plugin remapper cannot process its short names.
   jvm_args=(-e JAVA_TOOL_OPTIONS=-Dpaper.disablePluginRemapping=true)
 fi
 
 rcon_args=()
-if [[ "$SERVER_TYPE" == "FOLIA" || "$SERVER_TYPE" == "SPONGECUSTOM" ]] ||
+if [[ "$SERVER_TYPE" == "FOLIA" || "$SERVER_TYPE" == "PURPUR" || "$SERVER_TYPE" == "SPONGECUSTOM" ]] ||
    { [[ "$SERVER_TYPE" == "FORGE" || "$SERVER_TYPE" == "SPIGOT" || "$SERVER_TYPE" == "PAPER" ]] && [[ "$SERVER_IMAGE" == *":java8" ]]; }; then
   # Older server runtimes, Folia, and legacy SpongeVanilla use the image's
   # named console pipe for a predictable graceful stop instead of RCON.
