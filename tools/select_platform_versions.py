@@ -279,11 +279,30 @@ def fabric_or_quilt_versions(platform: str) -> tuple[list[dict], dict | None]:
                 candidates.append((False, numeric_version(version), version))
         if not candidates:
             return None
+
+        # The game/loader list can include combinations before the matching
+        # server installer profile has been published. Validate the exact
+        # profile used by the server installer, and try older loader builds
+        # when the newest one has no server profile.
         if platform == "quilt":
-            stable_candidates = [item for item in candidates if item[0]]
-            choices = stable_candidates or candidates
-            return max(choices, key=lambda item: item[1])[2]
-        return max(candidates, key=lambda item: item[1])[2]
+            candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        else:
+            candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
+
+        for _, _, version in candidates:
+            try:
+                profile = fetch_json(
+                    f"{base}/versions/loader/{game_version}/{version}/server/json"
+                )
+            except RuntimeError:
+                continue
+            if (
+                isinstance(profile, dict)
+                and profile.get("inheritsFrom") == game_version
+                and (profile.get("mainClass") or profile.get("launcherMainClass"))
+            ):
+                return version
+        return None
 
     stable_games = [
         str(item.get("version", ""))

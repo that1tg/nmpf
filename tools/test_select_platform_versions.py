@@ -113,6 +113,50 @@ class SelectPlatformTests(unittest.TestCase):
                 directory="plugins",
             )
 
+    def test_quilt_uses_only_loader_game_pairs_with_server_profiles(self):
+        base = "https://meta.quiltmc.org/v3"
+        stable_games = [f"1.20.{minor}" for minor in range(1, 7)]
+        games = [
+            *({"version": version, "stable": True} for version in stable_games),
+            {"version": "26.4-snapshot-10", "stable": False},
+            {"version": "26.4-snapshot-9", "stable": False},
+        ]
+
+        def fake_fetch_json(url):
+            if url == f"{base}/versions/game":
+                return games
+            prefix = f"{base}/versions/loader/"
+            if not url.startswith(prefix):
+                raise AssertionError(f"Unexpected metadata URL: {url}")
+            parts = url[len(prefix):].split("/")
+            if len(parts) == 1:
+                if parts[0] == "1.20.5":
+                    return [
+                        {"loader": {"version": "0.30.2"}},
+                        {"loader": {"version": "0.30.1"}},
+                    ]
+                return [{"loader": {"version": "0.30.2"}}]
+            if len(parts) == 4 and parts[2:] == ["server", "json"]:
+                game_version, loader_version = parts[:2]
+                if game_version in {"1.20.6", "26.4-snapshot-10"}:
+                    raise RuntimeError(f"No server profile for {game_version}")
+                if game_version == "1.20.5" and loader_version == "0.30.2":
+                    raise RuntimeError("Newest loader has no server profile")
+                return {
+                    "inheritsFrom": game_version,
+                    "mainClass": "org.quiltmc.loader.impl.launch.knot.KnotServer",
+                }
+            raise AssertionError(f"Unexpected Quilt metadata path: {url}")
+
+        with patch.object(selector, "fetch_json", side_effect=fake_fetch_json):
+            records, snapshot = selector.fabric_or_quilt_versions("quilt")
+
+        versions = {record["version"]: record for record in records}
+        self.assertNotIn("1.20.6", versions)
+        self.assertEqual(versions["1.20.5"]["quilt_loader_version"], "0.30.1")
+        self.assertEqual(snapshot["version"], "26.4-snapshot-9")
+        self.assertEqual(snapshot["quilt_loader_version"], "0.30.2")
+
     def test_external_latest_release_does_not_reduce_random_recommended_pool(self):
         records = release_records()[:3]
         external_latest = {
