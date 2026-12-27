@@ -361,8 +361,11 @@ def forge_versions() -> tuple[list[dict], dict, dict | None]:
         # The modern Forge descriptor declares Minecraft 1.13+; a separate
         # legacy entrypoint supports Forge 1.7.x. Versions in the gap are not
         # compatible with this universal JAR.
+        # Forge 1.7.2's bundled LaunchWrapper 1.9 mutates its tweaker
+        # list while iterating and aborts before Minecraft reaches mod loading.
+        # The oldest runnable legacy server stream is therefore Forge 1.7.10.
         supported_forge = (
-            (game_version.startswith("1.7.") and version_at_least(game_version, "1.7.2"))
+            (game_version.startswith("1.7.") and version_at_least(game_version, "1.7.10"))
             or version_at_least(game_version, "1.13")
         )
         if channel.lower() == "recommended" and is_release_id(game_version) and supported_forge:
