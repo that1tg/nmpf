@@ -1,282 +1,553 @@
 #!/usr/bin/env python3
-"""Choose three random supported releases and one always-latest release per platform."""
+"""Select live platform releases for the combined Minecraft/proxy CI matrix.
+
+Each platform contributes two random recommended releases, its newest release,
+its oldest supported release, and its newest published snapshot when available.
+All version identifiers are discovered from upstream metadata at runtime.
+"""
 from __future__ import annotations
 
 import json
 import random
 import re
 import sys
+import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from html.parser import HTMLParser
 from urllib.error import HTTPError, URLError
-from urllib.parse import parse_qs, urlencode, urljoin, urlparse
+from urllib.parse import urlencode, urljoin, urlparse
 from urllib.request import Request, urlopen
 
-USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+USER_AGENT = "NMPF-CI-version-selector/1.0 (+https://github.com/that1tg/nmpf)"
 TIMEOUT = 30
-SPONGE_MINIMUM_MINECRAFT = (1, 12, 2)
 SPONGE_MINIMUM_API = (7, 4, 0)
-SPONGE_MINECRAFT_FALLBACK = (
-    "1.12.2", "1.16.5", "1.17.1", "1.18.2", "1.19.4", "1.20.6",
-    "1.21.1", "1.21.3", "1.21.4", "1.21.5", "1.21.6", "1.21.7",
-    "1.21.8", "1.21.9", "1.21.10",
-)
 SPONGE_VERSION_PATTERN = re.compile(
-    r"\b\d+\.\d+(?:\.\d+)?-\d+\.\d+\.\d+(?:-RC\d+)?\b"
+    r"\b\d+\.\d+(?:\.\d+)?-\d+\.\d+\.\d+(?:-RC\d+)?\b", re.IGNORECASE
+)
+RELEASE_ID_PATTERN = re.compile(r"^\d+(?:\.\d+){0,3}$")
+SNAPSHOT_ID_PATTERN = re.compile(
+    r"(?:snapshot|snap|(?:^|[-_])\d{2}w\d{2}[a-z](?:$|[-_]))", re.IGNORECASE
 )
 
 
 def fetch_bytes(url: str) -> bytes:
     request = Request(
         url,
-        headers={"User-Agent": USER_AGENT, "Accept": "application/json,text/html,*/*"},
+        headers={"User-Agent": USER_AGENT, "Accept": "application/json,text/html,application/xml,*/*"},
     )
-    with urlopen(request, timeout=TIMEOUT) as response:
-        return response.read()
+    try:
+        with urlopen(request, timeout=TIMEOUT) as response:
+            return response.read()
+    except (HTTPError, URLError, TimeoutError, OSError) as error:
+        raise RuntimeError(f"Could not retrieve upstream metadata from {url}: {error}") from error
 
 
 def fetch_json(url: str):
     try:
         return json.loads(fetch_bytes(url))
-    except (HTTPError, URLError, TimeoutError, ValueError) as error:
-        raise RuntimeError(f"Could not retrieve upstream version data from {url}: {error}") from error
+    except (UnicodeDecodeError, ValueError) as error:
+        raise RuntimeError(f"Upstream endpoint did not return valid JSON: {url}: {error}") from error
 
 
 def fetch_text(url: str) -> str:
-    try:
-        return fetch_bytes(url).decode("utf-8", errors="replace")
-    except (HTTPError, URLError, TimeoutError) as error:
-        raise RuntimeError(f"Could not retrieve upstream release page {url}: {error}") from error
+    return fetch_bytes(url).decode("utf-8", errors="replace")
 
 
 def numeric_version(version: str) -> tuple[int, ...]:
     return tuple(int(part) for part in re.findall(r"\d+", version))
 
 
-def bungee_versions() -> list[dict]:
-    # SpigotMC publishes successful BungeeCord builds as GitHub releases with
-    # the runnable JAR attached. Jenkins' legacy job API is no longer available.
-    releases = fetch_json(
-        "https://api.github.com/repos/SpigotMC/BungeeCord/releases?per_page=100"
-    )
-    if not isinstance(releases, list):
-        raise RuntimeError("SpigotMC GitHub releases did not return a release list.")
-
-    available = []
-    for release in releases:
-        if release.get("draft") or release.get("prerelease"):
-            continue
-        asset = next(
-            (item for item in release.get("assets", [])
-             if item.get("name") == "BungeeCord.jar"
-             and str(item.get("browser_download_url", "")).startswith("https://github.com/")),
-            None,
-        )
-        if asset is None:
-            continue
-        published = release.get("published_at") or release.get("created_at") or ""
-        tag = str(release.get("tag_name", ""))
-        build_match = re.search(r"(?:b|build/)(\d+)$", tag)
-        build_id = build_match.group(1) if build_match else tag.rsplit("/", 1)[-1]
-        available.append({
-            "published": published,
-            "tag": tag,
-            "build_id": build_id,
-            "server_url": asset["browser_download_url"],
-        })
-
-    if len(available) < 4:
-        raise RuntimeError(
-            f"SpigotMC GitHub exposes only {len(available)} BungeeCord JAR releases; need 3 plus latest."
-        )
-    available.sort(key=lambda item: item["published"])
-    latest = available[-1]
-    historical = [item for item in available if item["tag"] != latest["tag"]]
-    chosen = random.SystemRandom().sample(historical, 3)
-
-    def entry(item: dict, latest_label: bool = False) -> dict:
-        label = "latest" if latest_label else item["build_id"]
-        return {
-            "server": f"bungeecord-{label}",
-            "version": item["build_id"],
-            "server_url": item["server_url"],
-            "image": "itzg/mc-proxy:java25",
-            "directory": "plugins",
-            "type": "BUNGEECORD",
-        }
-
-    return [entry(item) for item in chosen] + [entry(latest, latest_label=True)]
+def is_snapshot(version: str) -> bool:
+    return bool(SNAPSHOT_ID_PATTERN.search(version))
 
 
-def waterfall_release(version: str, latest_label: bool = False) -> dict:
-    url = f"https://fill.papermc.io/v3/projects/waterfall/versions/{version}/builds/latest"
-    build = fetch_json(url)
-    if not isinstance(build, dict) or build.get("channel") != "STABLE":
-        # Prefer the newest stable build if a project's latest build is not stable.
-        stable = fetch_json(
-            f"https://fill.papermc.io/v3/projects/waterfall/versions/{version}/builds?channel=STABLE"
-        )
-        if not isinstance(stable, list) or not stable:
-            raise RuntimeError(f"Waterfall {version} has no stable archived build.")
-        build = stable[0]
+def is_release_id(version: str) -> bool:
+    return bool(RELEASE_ID_PATTERN.fullmatch(version))
 
-    build_id = str(build.get("id", "")).strip()
-    server_url = (
-        build.get("downloads", {})
-        .get("server:default", {})
-        .get("url", "")
-    )
-    if not build_id.isdigit() or not server_url.startswith("https://fill-data.papermc.io/"):
-        raise RuntimeError(f"PaperMC did not return a valid Waterfall server JAR for {version}.")
 
-    label = "latest" if latest_label else f"build-{build_id}"
-    mc_version = numeric_version(version)
-    if mc_version < (1, 17):
-        image = "itzg/mc-proxy:java8"
-    elif mc_version < (1, 19):
-        image = "itzg/mc-proxy:java17"
-    elif mc_version < (1, 21):
-        image = "itzg/mc-proxy:java21"
+def slug(value: str) -> str:
+    value = re.sub(r"[^A-Za-z0-9]+", "-", value).strip("-").lower()
+    return value or "unknown"
+
+
+def java_image(version: str, proxy: bool = False) -> str:
+    parts = numeric_version(version)
+    if not parts:
+        return "itzg/mc-proxy:java25" if proxy else "itzg/minecraft-server:java25"
+    if parts[0] == 1 and len(parts) > 1 and parts[1] < 17:
+        java = "java8"
+    elif parts[0] == 1 and len(parts) > 1 and parts[1] < 20:
+        java = "java17"
+    elif parts[0] == 1 and len(parts) > 1 and (parts[1] < 20 or (parts[1] == 20 and len(parts) > 2 and parts[2] < 5)):
+        java = "java21"
     else:
-        image = "itzg/mc-proxy:java25"
-    return {
-        "server": f"waterfall-{version.replace('.', '-')}-{label}",
-        "version": version,
-        "build_id": build_id,
-        "server_url": server_url,
-        "image": image,
-        "directory": "plugins",
-        "type": "WATERFALL",
-    }
+        java = "java25"
+    return f"itzg/{'mc-proxy' if proxy else 'minecraft-server'}:{java}"
 
 
-def download_url_is_available(url: str) -> bool:
-    request = Request(
-        url,
-        headers={
-            "User-Agent": USER_AGENT,
-            "Accept": "*/*",
-            "Range": "bytes=0-0",
-        },
-    )
-    try:
-        with urlopen(request, timeout=TIMEOUT) as response:
-            return response.status in (200, 206) and bool(response.read(1))
-    except (HTTPError, URLError, TimeoutError, OSError):
-        return False
+def record_identity(record: dict) -> str:
+    return str(record.get("identity") or record.get("version") or "")
 
 
-def waterfall_versions() -> list[dict]:
-    # PaperMC retired API v2; the active release metadata is served by Fill API v3.
-    data = fetch_json("https://fill.papermc.io/v3/projects/waterfall/versions")
-    records = data.get("versions") if isinstance(data, dict) else None
-    if not isinstance(records, list):
-        raise RuntimeError("PaperMC Fill API did not return Waterfall version records.")
-
-    available = sorted(
-        {
-            str(record.get("version", {}).get("id", ""))
-            for record in records
-            if isinstance(record, dict)
-            and re.fullmatch(
-                r"\d+(?:\.\d+){1,2}",
-                str(record.get("version", {}).get("id", "")),
-            )
-        },
-        key=numeric_version,
-    )
-    if len(available) < 4:
+def select_platform(
+    platform: str,
+    server_type: str,
+    recommended: list[dict],
+    *,
+    latest: dict | None = None,
+    earliest: dict | None = None,
+    snapshot: dict | None = None,
+    directory: str,
+    proxy: bool = False,
+) -> list[dict]:
+    """Build the requested release slots from an ordered supported-release list."""
+    unique: dict[str, dict] = {}
+    for record in recommended:
+        identity = record_identity(record)
+        if identity:
+            unique[identity] = record
+    releases = list(unique.values())
+    if len(releases) < 2:
         raise RuntimeError(
-            f"PaperMC Waterfall exposes {len(available)} version streams; need 3 random plus latest."
+            f"{platform} exposes only {len(releases)} recommended/supported releases; "
+            "at least two are required for random selection."
         )
 
-    latest = available[-1]
-    latest_release = waterfall_release(latest, latest_label=True)
-    if not download_url_is_available(latest_release["server_url"]):
-        raise RuntimeError(f"Waterfall latest artifact for {latest} is not currently downloadable.")
+    latest_record = latest or releases[-1]
+    earliest_record = earliest or releases[0]
+    endpoint_ids = {record_identity(latest_record), record_identity(earliest_record)}
+    random_pool = [record for record in releases if record_identity(record) not in endpoint_ids]
+    if len(random_pool) < 2:
+        random_pool = releases
+    random_picks = random.SystemRandom().sample(random_pool, 2)
 
-    candidates = [version for version in available if version != latest]
-    random.SystemRandom().shuffle(candidates)
-    historical = []
-    failures = []
-    for version in candidates:
-        try:
-            release = waterfall_release(version)
-        except RuntimeError as error:
-            failures.append(f"{version}: {error}")
-            continue
-        if not download_url_is_available(release["server_url"]):
-            failures.append(f"{version}: server JAR URL is not downloadable")
-            continue
-        historical.append(release)
-        if len(historical) == 3:
-            break
+    slots = [
+        ("recommended-random-1", random_picks[0]),
+        ("recommended-random-2", random_picks[1]),
+        ("latest", latest_record),
+        ("earliest", earliest_record),
+    ]
+    if snapshot is not None:
+        slots.append(("newest-snapshot", snapshot))
 
-    if len(historical) < 3:
-        raise RuntimeError(
-            "PaperMC Waterfall has fewer than three downloadable historical releases. "
-            + "; ".join(failures[-5:])
-        )
-    return historical + [latest_release]
+    rows = []
+    for role, record in slots:
+        version = str(record["version"])
+        row = {
+            "server": f"{platform}-{slug(record_identity(record))}-{slug(role)}",
+            "selection": role,
+            "type": server_type,
+            "version": version,
+            "image": record.get("image") or java_image(version, proxy=proxy),
+            "directory": record.get("directory") or directory,
+        }
+        for key in (
+            "server_url",
+            "build_id",
+            "forge_version",
+            "neoforge_version",
+            "fabric_loader_version",
+            "quilt_loader_version",
+            "modrinth_projects",
+            "api_version",
+        ):
+            if record.get(key) not in (None, ""):
+                row[key] = record[key]
+        rows.append(row)
+    return rows
 
 
-class SpongePageParser(HTMLParser):
+class HrefParser(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
-        self.text_parts: list[str] = []
-        self.anchors: list[dict[str, str]] = []
         self.hrefs: list[str] = []
-        self.current_anchor: dict[str, str] | None = None
 
     def handle_starttag(self, tag: str, attrs) -> None:
         if tag.lower() == "a":
             href = dict(attrs).get("href", "").strip()
             if href:
                 self.hrefs.append(href)
-            self.current_anchor = {"href": href, "text": ""}
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag.lower() == "a" and self.current_anchor is not None:
-            self.anchors.append(self.current_anchor)
-            self.current_anchor = None
-
-    def handle_data(self, data: str) -> None:
-        cleaned = data.strip()
-        if cleaned:
-            self.text_parts.append(cleaned)
-        if self.current_anchor is not None:
-            self.current_anchor["text"] += cleaned + " "
 
 
-def sponge_page(minecraft_version: str | None = None) -> tuple[str, SpongePageParser, str]:
+def spigot_versions() -> list[dict]:
+    # Spigot's official version index is the source of its supported revisions.
+    index_url = "https://hub.spigotmc.org/versions/"
+    parser = HrefParser()
+    parser.feed(fetch_text(index_url))
+    versions = set()
+    for href in parser.hrefs:
+        filename = urlparse(urljoin(index_url, href)).path.rsplit("/", 1)[-1]
+        if not filename.endswith(".json") or filename == "latest.json":
+            continue
+        version = filename[:-5]
+        if is_release_id(version):
+            versions.add(version)
+    if len(versions) < 2:
+        raise RuntimeError("Spigot's official version index did not expose at least two supported releases.")
+    ordered = sorted(versions, key=numeric_version)
+    records = [
+        {
+            "identity": version,
+            "version": version,
+            "image": java_image(version),
+            "directory": "plugins",
+        }
+        for version in ordered
+    ]
+    return records
+
+
+def fabric_or_quilt_versions(platform: str) -> tuple[list[dict], dict | None]:
+    if platform == "fabric":
+        base = "https://meta.fabricmc.net/v2"
+        server_type = "FABRIC"
+        loader_key = "fabric_loader_version"
+        modrinth = "fabric-api?"
+    else:
+        base = "https://meta.quiltmc.org/v3"
+        server_type = "QUILT"
+        loader_key = "quilt_loader_version"
+        modrinth = "qsl?:beta"
+
+    games = fetch_json(f"{base}/versions/game")
+    if not isinstance(games, list):
+        raise RuntimeError(f"{platform} metadata did not return a game-version list.")
+
+    def loader_for(game_version: str, require_stable: bool) -> str | None:
+        try:
+            loaders = fetch_json(f"{base}/versions/loader/{game_version}")
+        except RuntimeError:
+            return None
+        if not isinstance(loaders, list):
+            return None
+        for item in loaders:
+            loader = item.get("loader", {}) if isinstance(item, dict) else {}
+            version = str(loader.get("version", "")).strip()
+            if version and (loader.get("stable") is True or not require_stable):
+                return version
+        return None
+
+    stable_games = [
+        str(item.get("version", ""))
+        for item in games
+        if isinstance(item, dict) and item.get("stable") is True
+        and is_release_id(str(item.get("version", "")))
+    ]
+    stable_games.sort(key=numeric_version)
+    if len(stable_games) < 2:
+        raise RuntimeError(f"{platform} metadata exposes fewer than two stable game releases.")
+
+    records = []
+    failures = []
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        futures = {
+            pool.submit(loader_for, version, True): version
+            for version in stable_games
+        }
+        for future in as_completed(futures):
+            version = futures[future]
+            loader = future.result()
+            if not loader:
+                failures.append(version)
+                continue
+            records.append({
+                "identity": version,
+                "version": version,
+                loader_key: loader,
+                "modrinth_projects": modrinth,
+                "image": java_image(version),
+                "directory": "mods",
+            })
+    records.sort(key=lambda item: numeric_version(item["version"]))
+    if len(records) < 4:
+        raise RuntimeError(
+            f"{platform} has only {len(records)} stable game/loader combinations."
+            + (f" Loader metadata unavailable for: {', '.join(failures[:8])}" if failures else "")
+        )
+
+    snapshot_record = None
+    snapshot_games = [
+        str(item.get("version", ""))
+        for item in games
+        if isinstance(item, dict) and item.get("stable") is False
+        and is_snapshot(str(item.get("version", "")))
+    ]
+    # Meta endpoints list newest entries first. Try candidates in that order.
+    for version in snapshot_games:
+        loader = loader_for(version, False)
+        if loader:
+            snapshot_record = {
+                "identity": version,
+                "version": version,
+                loader_key: loader,
+                "modrinth_projects": modrinth,
+                "image": java_image(version),
+                "directory": "mods",
+            }
+            break
+    return records, snapshot_record
+
+
+def forge_versions() -> tuple[list[dict], dict, dict | None]:
+    data = fetch_json("https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json")
+    promotions = data.get("promos", {}) if isinstance(data, dict) else {}
+    recommended = []
+    latest = []
+    snapshots = []
+    for key, forge_version in promotions.items():
+        match = re.fullmatch(r"(.+)-(recommended|latest|snapshot)", str(key), re.IGNORECASE)
+        if not match:
+            continue
+        game_version, channel = match.groups()
+        record = {
+            "identity": f"{game_version}-{forge_version}",
+            "version": game_version,
+            "forge_version": str(forge_version),
+            "image": java_image(game_version),
+            "directory": "mods",
+        }
+        if channel.lower() == "recommended" and is_release_id(game_version):
+            recommended.append(record)
+        elif channel.lower() == "latest" and is_release_id(game_version):
+            latest.append(record)
+        elif channel.lower() == "snapshot" and is_snapshot(game_version):
+            snapshots.append(record)
+    recommended.sort(key=lambda item: numeric_version(item["version"]))
+    latest.sort(key=lambda item: numeric_version(item["version"]))
+    if len(recommended) < 2 or not latest:
+        raise RuntimeError("Forge promotions metadata lacks enough recommended releases or a latest release.")
+    snapshot = max(snapshots, key=lambda item: numeric_version(item["version"])) if snapshots else None
+    return recommended, latest[-1], snapshot
+
+
+def minecraft_manifest() -> tuple[list[str], list[str]]:
+    manifest = fetch_json("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")
+    versions = manifest.get("versions", []) if isinstance(manifest, dict) else []
+    releases = [
+        str(item.get("id", "")) for item in versions
+        if item.get("type") == "release" and is_release_id(str(item.get("id", "")))
+    ]
+    snapshots = [
+        str(item.get("id", "")) for item in versions
+        if item.get("type") == "snapshot" and is_snapshot(str(item.get("id", "")))
+    ]
+    return releases, snapshots
+
+
+def neoforge_versions() -> tuple[list[dict], dict | None]:
+    url = "https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml"
+    root = ET.fromstring(fetch_bytes(url))
+    all_versions = [
+        node.text.strip()
+        for node in root.findall(".//version")
+        if node.text and node.text.strip()
+    ]
+    stable_versions = [
+        version for version in all_versions
+        if not re.search(r"(?:beta|alpha|snapshot|pre|rc)", version, re.IGNORECASE)
+    ]
+    game_releases, game_snapshots = minecraft_manifest()
+
+    def metadata_prefix(game_version: str) -> str:
+        if game_version.startswith("1."):
+            parts = game_version.split(".")[1:]
+            if len(parts) == 1:
+                return f"{parts[0]}.0"
+            return ".".join(parts)
+        return game_version
+
+    records = []
+    for game_version in game_releases:
+        prefix = metadata_prefix(game_version)
+        candidates = [
+            version for version in stable_versions
+            if version == prefix or version.startswith(prefix + ".")
+        ]
+        if not candidates:
+            continue
+        chosen = max(candidates, key=numeric_version)
+        records.append({
+            "identity": f"{game_version}-{chosen}",
+            "version": game_version,
+            "neoforge_version": chosen,
+            "image": java_image(game_version),
+            "directory": "mods",
+        })
+    records.sort(key=lambda item: numeric_version(item["version"]))
+    if len(records) < 2:
+        raise RuntimeError("NeoForge Maven metadata did not map to at least two stable Minecraft releases.")
+
+    snapshot_record = None
+    for game_version in game_snapshots:
+        prefix = metadata_prefix(game_version)
+        candidates = [
+            version for version in all_versions
+            if version.startswith(prefix) and is_snapshot(version)
+        ]
+        if candidates:
+            chosen = max(candidates, key=numeric_version)
+            snapshot_record = {
+                "identity": f"{game_version}-{chosen}",
+                "version": game_version,
+                "neoforge_version": chosen,
+                "image": java_image(game_version),
+                "directory": "mods",
+            }
+            break
+    return records, snapshot_record
+
+
+def paper_mc_project_versions(project: str) -> tuple[list[dict], dict | None]:
+    data = fetch_json(f"https://fill.papermc.io/v3/projects/{project}")
+    version_groups = data.get("versions", {}) if isinstance(data, dict) else {}
+    versions = []
+    for group in version_groups.values():
+        for value in group:
+            value = str(value)
+            if value not in versions:
+                versions.append(value)
+
+    stable_versions = sorted(
+        {value for value in versions if is_release_id(value)},
+        key=numeric_version,
+    )
+    if len(stable_versions) < 2:
+        raise RuntimeError(f"PaperMC project {project} has fewer than two stable release versions.")
+
+    def build_for(version: str, stable_only: bool) -> dict | None:
+        builds = fetch_json(
+            f"https://fill.papermc.io/v3/projects/{project}/versions/{version}/builds"
+        )
+        if not isinstance(builds, list):
+            return None
+        for build in builds:
+            if stable_only and build.get("channel") != "STABLE":
+                continue
+            download = (
+                build.get("downloads", {})
+                .get("server:default", {})
+                .get("url", "")
+            )
+            if download.startswith("https://"):
+                return {
+                    "identity": f"{version}-build-{build.get('id', '')}",
+                    "version": version,
+                    "build_id": str(build.get("id", "")),
+                    "server_url": download,
+                    "image": java_image(version),
+                    "directory": "plugins",
+                }
+        return None
+
+    records = []
+    failures = []
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        futures = {pool.submit(build_for, version, True): version for version in stable_versions}
+        for future in as_completed(futures):
+            version = futures[future]
+            record = future.result()
+            if record:
+                records.append(record)
+            else:
+                failures.append(version)
+    records.sort(key=lambda item: numeric_version(item["version"]))
+    if len(records) < 2:
+        raise RuntimeError(
+            f"PaperMC project {project} has fewer than two versions with stable server builds. "
+            + (f"Unavailable: {', '.join(failures[:8])}" if failures else "")
+        )
+
+    snapshot_record = None
+    snapshot_versions = [value for value in versions if is_snapshot(value)]
+    # Snapshot identifiers are usually listed newest first in Fill metadata.
+    for version in reversed(snapshot_versions):
+        record = build_for(version, False)
+        if record:
+            snapshot_record = record
+            break
+    return records, snapshot_record
+
+
+def bungee_records() -> tuple[list[dict], dict | None]:
+    releases = fetch_json(
+        "https://api.github.com/repos/SpigotMC/BungeeCord/releases?per_page=100"
+    )
+    if not isinstance(releases, list):
+        raise RuntimeError("SpigotMC BungeeCord releases API did not return a release list.")
+
+    stable = []
+    snapshots = []
+    for release in releases:
+        if release.get("draft"):
+            continue
+        asset = next(
+            (
+                item for item in release.get("assets", [])
+                if item.get("name") == "BungeeCord.jar"
+                and str(item.get("browser_download_url", "")).startswith("https://github.com/")
+            ),
+            None,
+        )
+        if asset is None:
+            continue
+        tag = str(release.get("tag_name", ""))
+        build_match = re.search(r"(?:b|build/)(\d+)$", tag, re.IGNORECASE)
+        build_id = build_match.group(1) if build_match else tag.rsplit("/", 1)[-1]
+        published = str(release.get("published_at") or release.get("created_at") or "")
+        record = {
+            "identity": tag or build_id,
+            "version": build_id,
+            "server_url": asset["browser_download_url"],
+            "image": "itzg/mc-proxy:java25",
+            "directory": "plugins",
+            "_published": published,
+        }
+        if release.get("prerelease") or is_snapshot(tag):
+            snapshots.append(record)
+        else:
+            stable.append(record)
+
+    stable.sort(key=lambda item: item["_published"])
+    snapshots.sort(key=lambda item: item["_published"])
+    if len(stable) < 2:
+        raise RuntimeError("BungeeCord exposes fewer than two stable runnable releases.")
+    for record in stable + snapshots:
+        record.pop("_published", None)
+    return stable, snapshots[-1] if snapshots else None
+
+
+def sponge_page(minecraft_version: str | None = None) -> tuple[str, HrefParser, str]:
     base_url = "https://dl.spongepowered.org/spongevanilla"
     url = base_url if minecraft_version is None else (
         base_url + "?" + urlencode({"minecraft": minecraft_version})
     )
     source = fetch_text(url)
-    parser = SpongePageParser()
+    parser = HrefParser()
     parser.feed(source)
-    return url, parser, " ".join(parser.text_parts)
+    # HTML text is needed to identify the exact official "recommended" section.
+    text_content = re.sub(r"<[^>]+>", " ", source)
+    text_content = re.sub(r"\s+", " ", text_content)
+    return url, parser, text_content
 
 
-def sponge_release(minecraft_version: str | None = None) -> dict:
-    url, parser, text = sponge_page(minecraft_version)
-    start = text.find("Latest Recommended Build")
+def sponge_release(minecraft_version: str | None = None, heading: str = "Latest Recommended Build") -> dict:
+    url, parser, text_content = sponge_page(minecraft_version)
+    start = text_content.find(heading)
     if start < 0:
-        raise RuntimeError(f"No recommended SpongeVanilla build section on {url}")
-    end = text.find("All builds", start)
-    section = text[start:end if end >= 0 else None]
+        raise RuntimeError(f"No {heading!r} section on SpongeVanilla page {url}.")
+    end_candidates = [
+        position for marker in ("All builds", "Latest Snapshot Build")
+        if (position := text_content.find(marker, start + len(heading))) >= 0
+    ]
+    end = min(end_candidates) if end_candidates else len(text_content)
+    section = text_content[start:end]
     match = SPONGE_VERSION_PATTERN.search(section)
     if match is None:
-        raise RuntimeError(f"Could not parse the recommended SpongeVanilla release on {url}")
+        raise RuntimeError(f"Could not parse the {heading!r} SpongeVanilla release on {url}.")
 
     full_version = match.group(0)
-    # SpongeVanilla's artifact classifier differs by generation:
-    # SpongeAPI 7 publishes an unclassified JAR, while newer releases publish
-    # the universal classifier. Use the exact binary JAR linked by Sponge's
-    # official download page instead of deriving its filename.
-    download_url = ""
     artifact_prefix = f"spongevanilla-{full_version}"
+    download_url = ""
     for href in parser.hrefs:
         absolute = urljoin(url, href)
         filename = urlparse(absolute).path.rsplit("/", 1)[-1]
@@ -288,137 +559,184 @@ def sponge_release(minecraft_version: str | None = None) -> dict:
             download_url = absolute
             break
     if not download_url:
-        raise RuntimeError(
-            f"SpongeVanilla did not publish a runnable JAR link for {full_version} on {url}"
-        )
+        raise RuntimeError(f"SpongeVanilla did not publish a runnable JAR link for {full_version}.")
 
     minecraft, api_version = full_version.split("-", 1)
     if numeric_version(api_version) < SPONGE_MINIMUM_API:
         raise RuntimeError(
             f"SpongeVanilla {minecraft} uses SpongeAPI {api_version}, below the supported 7.4.0 minimum."
         )
-
-    mc_parts = numeric_version(minecraft)
-    if mc_parts < (1, 17):
-        image = "itzg/minecraft-server:java8"
-    elif mc_parts < (1, 20, 5):
-        image = "itzg/minecraft-server:java17"
-    elif mc_parts < (26, 1):
-        image = "itzg/minecraft-server:java21"
-    else:
-        image = "itzg/minecraft-server:java25"
-
     return {
-        "name": f"sponge-{minecraft.replace('.', '-')}-api-{api_version.lower().replace('.', '-')}",
+        "identity": full_version,
         "version": minecraft,
         "api_version": api_version,
         "server_url": download_url,
+        "image": java_image(minecraft),
         "directory": "mods",
-        "image": image,
     }
 
 
 def sponge_minecraft_versions() -> list[str]:
-    _, parser, _ = sponge_page()
-    versions = set(SPONGE_MINECRAFT_FALLBACK)
-    for href in parser.hrefs:
-        parsed = urlparse(urljoin("https://dl.spongepowered.org/spongevanilla", href))
-        candidate = parse_qs(parsed.query).get("minecraft", [""])[0]
-        if re.fullmatch(r"\d+(?:\.\d+){1,2}", candidate):
-            if numeric_version(candidate) >= SPONGE_MINIMUM_MINECRAFT:
-                versions.add(candidate)
+    # Maven metadata enumerates the published versions; no in-repository fallback list.
+    metadata_url = (
+        "https://repo.spongepowered.org/repository/maven-releases/"
+        "org/spongepowered/spongevanilla/maven-metadata.xml"
+    )
+    try:
+        root = ET.fromstring(fetch_bytes(metadata_url))
+        published = [
+            node.text.strip()
+            for node in root.findall(".//version")
+            if node.text and node.text.strip()
+        ]
+    except (RuntimeError, ET.ParseError):
+        published = []
+
+    versions = set()
+    for value in published:
+        match = re.match(r"^(\d+(?:\.\d+){1,2})-\d+\.\d+\.\d+", value)
+        if match:
+            versions.add(match.group(1))
+
+    # The live download page can also expose version links; use it as a fallback
+    # metadata source, not a hardcoded list of Minecraft versions.
+    if not versions:
+        _, parser, _ = sponge_page()
+        for href in parser.hrefs:
+            parsed = urlparse(urljoin("https://dl.spongepowered.org/spongevanilla", href))
+            candidate = parsed.query
+            candidate_match = re.search(r"(?:minecraft=)(\d+(?:\.\d+){1,2})", candidate)
+            if candidate_match:
+                versions.add(candidate_match.group(1))
     return sorted(versions, key=numeric_version)
 
 
-def sponge_versions() -> list[dict]:
-    latest = sponge_release()
-    minecraft_versions = [
-        version for version in sponge_minecraft_versions()
-        if version != latest["version"]
-    ]
-    releases: dict[str, dict] = {}
-    failures: list[str] = []
-    with ThreadPoolExecutor(max_workers=8) as pool:
+def sponge_records() -> tuple[list[dict], dict | None]:
+    minecraft_versions = sponge_minecraft_versions()
+    if len(minecraft_versions) < 2:
+        raise RuntimeError("SpongeVanilla metadata exposes fewer than two Minecraft versions.")
+
+    records = []
+    failures = []
+    with ThreadPoolExecutor(max_workers=10) as pool:
         futures = {
-            pool.submit(sponge_release, minecraft): minecraft
-            for minecraft in minecraft_versions
+            pool.submit(sponge_release, version): version
+            for version in minecraft_versions
         }
         for future in as_completed(futures):
-            minecraft = futures[future]
+            version = futures[future]
             try:
-                release = future.result()
+                records.append(future.result())
             except RuntimeError as error:
-                failures.append(f"{minecraft}: {error}")
-                continue
-            if release["version"] != latest["version"]:
-                releases[release["name"]] = release
-
-    candidates = list(releases.values())
-    if len(candidates) < 3:
+                failures.append(f"{version}: {error}")
+    records.sort(key=lambda item: numeric_version(item["version"]))
+    if len(records) < 2:
         raise RuntimeError(
-            f"SpongeVanilla returned only {len(candidates)} supported recommended releases; need 3 plus latest. "
-            + "; ".join(failures[-3:])
+            "SpongeVanilla returned fewer than two recommended releases. "
+            + "; ".join(failures[:6])
         )
 
-    chosen = random.SystemRandom().sample(candidates, 3)
-    return chosen + [dict(latest, name=latest["name"] + "-latest")]
-
-
-def minecraft_matrix() -> list[dict]:
-    # Keep all platform integration cases in one GitHub Actions matrix.
-    rows = [
-        {"server":"spigot-1.8.8","type":"SPIGOT","version":"1.8.8","image":"itzg/minecraft-server:java8","directory":"plugins"},
-        {"server":"fabric-1.14.4","type":"FABRIC","version":"1.14.4","image":"itzg/minecraft-server:java8","directory":"mods"},
-        {"server":"quilt-1.14.4","type":"QUILT","version":"1.14.4","image":"itzg/minecraft-server:java17","directory":"mods"},
-        {"server":"neoforge-1.20.2","type":"NEOFORGE","version":"1.20.2","image":"itzg/minecraft-server:java17","directory":"mods"},
-        {"server":"paper-1.12.2","type":"PAPER","version":"1.12.2","image":"itzg/minecraft-server:java8","directory":"plugins"},
-        {"server":"paper-26.4.1","type":"PAPER","version":"26.4.1","image":"itzg/minecraft-server:java25","directory":"plugins"},
-        {"server":"fabric-1.21","type":"FABRIC","version":"1.21","image":"itzg/minecraft-server:java21","directory":"mods"},
-        {"server":"fabric-26.4.1","type":"FABRIC","version":"26.4.1","image":"itzg/minecraft-server:java25","directory":"mods"},
-        {"server":"quilt-1.21","type":"QUILT","version":"1.21","image":"itzg/minecraft-server:java21","directory":"mods"},
-        {"server":"quilt-26.3","type":"QUILT","version":"26.3","image":"itzg/minecraft-server:java25","directory":"mods"},
-        {"server":"forge-1.7.10","type":"FORGE","version":"1.7.10","image":"itzg/minecraft-server:java8","directory":"mods"},
-        {"server":"forge-1.13.2","type":"FORGE","version":"1.13.2","image":"itzg/minecraft-server:java8","directory":"mods"},
-        {"server":"forge-1.21","type":"FORGE","version":"1.21","image":"itzg/minecraft-server:java21","directory":"mods"},
-        {"server":"forge-26.4.1","type":"FORGE","version":"26.4.1","image":"itzg/minecraft-server:java25","directory":"mods"},
-        {"server":"neoforge-1.21","type":"NEOFORGE","version":"1.21","image":"itzg/minecraft-server:java21","directory":"mods"},
-        {"server":"neoforge-26.4.1","type":"NEOFORGE","version":"26.4.1","image":"itzg/minecraft-server:java25","directory":"mods"},
-        {"server":"folia-1.19.4","type":"FOLIA","version":"1.19.4","image":"itzg/minecraft-server:java17","directory":"plugins"},
-        {"server":"folia-26.3","type":"FOLIA","version":"26.3","image":"itzg/minecraft-server:java25","directory":"plugins"},
-        {"server":"velocity-3.4.0","type":"VELOCITY","version":"3.4.0","image":"itzg/mc-proxy:java21","directory":"plugins"},
-        {"server":"velocity-4.4.1","type":"VELOCITY","version":"4.4.1","image":"itzg/mc-proxy:java25","directory":"plugins"},
-    ]
-    return rows
+    snapshot = None
+    try:
+        snapshot = sponge_release(None, "Latest Snapshot Build")
+    except RuntimeError:
+        pass
+    return records, snapshot
 
 
 def main() -> int:
     try:
-        selected = {
-            "bungee": bungee_versions(),
-            "waterfall": waterfall_versions(),
-            "sponge": sponge_versions(),
-        }
-        matrix = minecraft_matrix()
-        matrix.extend(selected["bungee"])
-        matrix.extend(selected["waterfall"])
-        for release in selected["sponge"]:
-            matrix.append({
-                "server": release["name"],
-                "type": "SPONGECUSTOM",
-                "version": release["version"],
-                "image": release["image"],
-                "directory": release["directory"],
-                "server_url": release["server_url"],
-                "sponge_api": release["api_version"],
-            })
-        expected = 18 + 2 + 4 + 4 + 4
-        if len(matrix) != expected:
-            raise RuntimeError(f"Combined integration matrix has {len(matrix)} entries; expected {expected}.")
+        matrix: list[dict] = []
+        selected_counts: dict[str, dict[str, int]] = {}
+
+        def add(platform: str, server_type: str, records: list[dict], **kwargs) -> None:
+            rows = select_platform(platform, server_type, records, **kwargs)
+            matrix.extend(rows)
+            selected_counts[platform] = {
+                "recommended_random": sum(
+                    row["selection"].startswith("recommended-random") for row in rows
+                ),
+                "latest": sum(row["selection"] == "latest" for row in rows),
+                "earliest": sum(row["selection"] == "earliest" for row in rows),
+                "snapshot": sum(row["selection"] == "newest-snapshot" for row in rows),
+            }
+
+        spigot = spigot_versions()
+        add("spigot", "SPIGOT", spigot, directory="plugins")
+
+        fabric, fabric_snapshot = fabric_or_quilt_versions("fabric")
+        add("fabric", "FABRIC", fabric, snapshot=fabric_snapshot, directory="mods")
+
+        quilt, quilt_snapshot = fabric_or_quilt_versions("quilt")
+        add("quilt", "QUILT", quilt, snapshot=quilt_snapshot, directory="mods")
+
+        forge, forge_latest, forge_snapshot = forge_versions()
+        add(
+            "forge", "FORGE", forge, latest=forge_latest,
+            snapshot=forge_snapshot, directory="mods",
+        )
+
+        neoforge, neoforge_snapshot = neoforge_versions()
+        add("neoforge", "NEOFORGE", neoforge, snapshot=neoforge_snapshot, directory="mods")
+
+        paper, paper_snapshot = paper_mc_project_versions("paper")
+        add("paper", "PAPER", paper, snapshot=paper_snapshot, directory="plugins")
+
+        folia, folia_snapshot = paper_mc_project_versions("folia")
+        add("folia", "FOLIA", folia, snapshot=folia_snapshot, directory="plugins")
+
+        velocity, velocity_snapshot = paper_mc_project_versions("velocity")
+        for record in velocity:
+            record["image"] = java_image(record["version"], proxy=True)
+        if velocity_snapshot:
+            velocity_snapshot["image"] = java_image(velocity_snapshot["version"], proxy=True)
+        add(
+            "velocity", "VELOCITY", velocity, snapshot=velocity_snapshot,
+            directory="plugins", proxy=True,
+        )
+
+        waterfall, waterfall_snapshot = paper_mc_project_versions("waterfall")
+        for record in waterfall:
+            record["image"] = java_image(record["version"], proxy=True)
+        if waterfall_snapshot:
+            waterfall_snapshot["image"] = java_image(waterfall_snapshot["version"], proxy=True)
+        add(
+            "waterfall", "WATERFALL", waterfall, snapshot=waterfall_snapshot,
+            directory="plugins", proxy=True,
+        )
+
+        bungee, bungee_snapshot = bungee_records()
+        add(
+            "bungeecord", "BUNGEECORD", bungee, snapshot=bungee_snapshot,
+            directory="plugins", proxy=True,
+        )
+
+        sponge, sponge_snapshot = sponge_records()
+        add(
+            "sponge", "SPONGECUSTOM", sponge, snapshot=sponge_snapshot,
+            directory="mods",
+        )
+
+        if not matrix:
+            raise RuntimeError("The dynamically selected integration matrix is empty.")
+        if len({row["server"] for row in matrix}) != len(matrix):
+            raise RuntimeError("The dynamically selected integration matrix contains duplicate job names.")
+        for platform, counts in selected_counts.items():
+            if counts["recommended_random"] != 2 or counts["latest"] != 1 or counts["earliest"] != 1:
+                raise RuntimeError(f"{platform} did not produce two random, one latest, and one earliest selection.")
+            if counts["snapshot"] not in (0, 1):
+                raise RuntimeError(f"{platform} produced an invalid snapshot selection count.")
+
         print(f"matrix={json.dumps(matrix, separators=(',', ':'))}")
-        for platform, versions in selected.items():
-            if len(versions) != 4:
-                raise RuntimeError(f"{platform} selected {len(versions)} entries instead of 4.")
-    except RuntimeError as error:
+        print(
+            "::notice::Dynamic matrix contains "
+            + str(len(matrix))
+            + " jobs across "
+            + str(len(selected_counts))
+            + " platforms; "
+            + json.dumps(selected_counts, separators=(",", ":"))
+        )
+    except (RuntimeError, ET.ParseError, KeyError, TypeError, ValueError) as error:
         print(f"::error::{error}", file=sys.stderr)
         return 1
     return 0
