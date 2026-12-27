@@ -434,6 +434,69 @@ def forge_versions() -> tuple[list[dict], dict, dict | None]:
     return recommended, latest[-1], snapshot
 
 
+def apply_minecraft_java_metadata(matrix: list[dict]) -> None:
+    """Prefer Mojang's published javaVersion metadata for selected game versions.
+
+    The itzg image tags are deliberately mapped to supported runtime families:
+    Java 8, 17, 21, and 25. For example, a platform requiring Java 16 runs on
+    the Java 17 image. Missing metadata falls back to java_image's conservative
+    version-family rules so one unavailable metadata document cannot empty CI.
+    """
+    proxy_types = {"VELOCITY", "BUNGEECORD", "WATERFALL"}
+    game_versions = {
+        str(row["version"])
+        for row in matrix
+        if row.get("type") not in proxy_types
+    }
+    if not game_versions:
+        return
+
+    manifest = fetch_json("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")
+    entries = manifest.get("versions", []) if isinstance(manifest, dict) else []
+    urls = {
+        str(item.get("id")): str(item.get("url"))
+        for item in entries
+        if isinstance(item, dict) and item.get("id") and item.get("url")
+    }
+    selected = {version: urls[version] for version in game_versions if version in urls}
+
+    def major_for(url: str) -> int | None:
+        try:
+            metadata = fetch_json(url)
+        except RuntimeError:
+            return None
+        java = metadata.get("javaVersion", {}) if isinstance(metadata, dict) else {}
+        major = java.get("majorVersion") if isinstance(java, dict) else None
+        return int(major) if isinstance(major, int) or str(major).isdigit() else None
+
+    majors = {}
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        futures = {pool.submit(major_for, url): version for version, url in selected.items()}
+        for future in as_completed(futures):
+            version = futures[future]
+            major = future.result()
+            if major is not None:
+                majors[version] = major
+
+    def image_for_major(major: int) -> str:
+        if major <= 8:
+            image_java = 8
+        elif major <= 17:
+            image_java = 17
+        elif major <= 21:
+            image_java = 21
+        else:
+            image_java = 25
+        return f"itzg/minecraft-server:java{image_java}"
+
+    for row in matrix:
+        if row.get("type") in proxy_types:
+            continue
+        major = majors.get(str(row.get("version")))
+        if major is not None:
+            row["image"] = image_for_major(major)
+
+
 def minecraft_manifest() -> tuple[list[str], list[str]]:
     manifest = fetch_json("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")
     versions = manifest.get("versions", []) if isinstance(manifest, dict) else []
@@ -898,6 +961,7 @@ def main() -> int:
 
         if not matrix:
             raise RuntimeError("The dynamically selected integration matrix is empty.")
+        apply_minecraft_java_metadata(matrix)
         if len({row["server"] for row in matrix}) != len(matrix):
             raise RuntimeError("The dynamically selected integration matrix contains duplicate job names.")
         for platform, counts in selected_counts.items():
