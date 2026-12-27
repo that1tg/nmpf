@@ -63,9 +63,24 @@ if ! docker image inspect "$SERVER_IMAGE" >/dev/null 2>&1; then
   fi
 fi
 
+forge_args=()
+if [[ -n "${FORGE_VERSION:-}" ]]; then
+  forge_args=(-e "FORGE_VERSION=$FORGE_VERSION")
+fi
+
 neoforge_args=()
 if [[ -n "${NEOFORGE_VERSION:-}" ]]; then
   neoforge_args=(-e "NEOFORGE_VERSION=$NEOFORGE_VERSION")
+fi
+
+fabric_args=()
+if [[ -n "${FABRIC_LOADER_VERSION:-}" ]]; then
+  fabric_args=(-e "FABRIC_LOADER_VERSION=$FABRIC_LOADER_VERSION")
+fi
+
+quilt_args=()
+if [[ -n "${QUILT_LOADER_VERSION:-}" ]]; then
+  quilt_args=(-e "QUILT_LOADER_VERSION=$QUILT_LOADER_VERSION")
 fi
 
 modrinth_args=()
@@ -86,13 +101,10 @@ if [[ "$SERVER_TYPE" == "SPONGECUSTOM" ]]; then
 fi
 
 rcon_args=()
-if [[ "$SERVER_TYPE" == "FORGE" && "$SERVER_VERSION" == "1.7.10" ]] ||
-   [[ "$SERVER_TYPE" == "SPIGOT" && "$SERVER_VERSION" == "1.8.8" ]]; then
-  # These legacy server images have an unreliable RCON stop path. Use the
-  # image's named console pipe so "stop" reaches the server thread directly.
-  rcon_args=(-e ENABLE_RCON=false -e CREATE_CONSOLE_IN_PIPE=true)
-elif [[ "$SERVER_TYPE" == "FOLIA" && "$SERVER_VERSION" == "1.19.4" ]]; then
-  # This legacy Folia build does not shut down cleanly through its RCON stop path.
+if [[ "$SERVER_TYPE" == "FOLIA" ]] ||
+   { [[ "$SERVER_TYPE" == "FORGE" || "$SERVER_TYPE" == "SPIGOT" ]] && [[ "$SERVER_IMAGE" == *":java8" ]]; }; then
+  # Older server runtimes and Folia use the image's console pipe for a
+  # predictable graceful stop instead of relying on RCON.
   rcon_args=(-e ENABLE_RCON=false -e CREATE_CONSOLE_IN_PIPE=true)
 fi
 
@@ -146,7 +158,10 @@ else
     -e VIEW_DISTANCE=2 \
     -e SIMULATION_DISTANCE=2 \
     "${modrinth_args[@]}" \
+    "${forge_args[@]}" \
     "${neoforge_args[@]}" \
+    "${fabric_args[@]}" \
+    "${quilt_args[@]}" \
     "${rcon_args[@]}" \
     -v "$workdir/data:/data" \
     "${server_mount_args[@]}" \
