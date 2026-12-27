@@ -37,26 +37,32 @@ public final class ForgeNmpf {
      */
     private void registerServerLifecycle() {
         registerServerEvent(
+                event -> startServer(event),
                 "net.minecraftforge.event.server.ServerStartedEvent",
-                "net.minecraftforge.fml.event.server.FMLServerStartedEvent",
-                event -> startServer(event));
+                "net.minecraftforge.fmlserverevents.FMLServerStartedEvent",
+                "net.minecraftforge.fml.event.server.FMLServerStartedEvent");
         registerServerEvent(
+                event -> stopServer(),
                 "net.minecraftforge.event.server.ServerStoppingEvent",
-                "net.minecraftforge.fml.event.server.FMLServerStoppingEvent",
-                event -> stopServer());
+                "net.minecraftforge.fmlserverevents.FMLServerStoppingEvent",
+                "net.minecraftforge.fml.event.server.FMLServerStoppingEvent");
     }
 
-    private static void registerServerEvent(String modernName,String legacyName,Consumer<Object> listener) {
-        Class<?> eventType;
-        try {
-            eventType=Class.forName(modernName);
-        } catch (ClassNotFoundException modernMissing) {
+    private static void registerServerEvent(Consumer<Object> listener,String... eventNames) {
+        Class<?> eventType=null;
+        ClassNotFoundException missing=null;
+        for (String eventName:eventNames) {
             try {
-                eventType=Class.forName(legacyName);
-            } catch (ClassNotFoundException legacyMissing) {
-                legacyMissing.addSuppressed(modernMissing);
-                throw new IllegalStateException("Forge server lifecycle event is unavailable: "+modernName,legacyMissing);
+                eventType=Class.forName(eventName);
+                break;
+            } catch (ClassNotFoundException error) {
+                if (missing==null) missing=error;
+                else missing.addSuppressed(error);
             }
+        }
+        if (eventType==null) {
+            throw new IllegalStateException(
+                    "Forge server lifecycle event is unavailable: "+String.join(", ",eventNames),missing);
         }
 
         Object bus=null;

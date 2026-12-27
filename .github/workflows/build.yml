@@ -13,8 +13,10 @@ permissions:
   contents: read
   actions: read
 
+# Give each workflow attempt its own group. Shared ref-based groups serialize
+# pushes and retain only one pending run, which can replace earlier pending runs.
 concurrency:
-  group: nmpf-universal-${{ github.workflow }}-${{ github.ref }}
+  group: nmpf-universal-${{ github.workflow }}-${{ github.run_id }}-${{ github.run_attempt }}
   cancel-in-progress: false
 
 jobs:
@@ -222,6 +224,9 @@ jobs:
     timeout-minutes: 20
     strategy:
       fail-fast: false
+      # Allow all matrix workers to run concurrently; GitHub may still apply
+      # the repository/account hosted-runner concurrency allowance.
+      max-parallel: 256
       matrix:
         include: ${{ fromJson(needs.select-platform-versions.outputs.matrix) }}
     steps:
