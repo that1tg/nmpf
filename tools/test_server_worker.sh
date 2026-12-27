@@ -77,22 +77,6 @@ print_server_diagnostics() {
 mkdir -p "$workdir/data" "$workdir/server" "$workdir/plugins" "$workdir/mods"
 cp "${jars[0]}" "$workdir/$SERVER_DIRECTORY/$(basename "${jars[0]}")"
 
-if [[ "$SERVER_TYPE" == "FORGE" && "$SERVER_VERSION" == "1.7.2" ]]; then
-  # Forge 1.7.2's LaunchWrapper 1.9 has a known Java 8 tweaker-sort bug.
-  # LegacyJavaFixer is the upstream compatibility coremod for that launcher.
-  legacy_fixer="$workdir/mods/legacyjavafixer-1.0.jar"
-  if ! curl --fail --location --retry 3 --retry-all-errors --silent --show-error \
-    --output "$legacy_fixer" \
-    "https://files.minecraftforge.net/maven/net/minecraftforge/lex/legacyjavafixer/1.0/legacyjavafixer-1.0.jar"; then
-    echo "::error title=$SERVER_NAME::Could not download the Forge 1.7.2 LegacyJavaFixer compatibility coremod."
-    exit 1
-  fi
-  if [[ ! -s "$legacy_fixer" ]] || ! unzip -tq "$legacy_fixer" >/dev/null; then
-    echo "::error title=$SERVER_NAME::The LegacyJavaFixer artifact is empty or invalid."
-    exit 1
-  fi
-fi
-
 if ! docker image inspect "$SERVER_IMAGE" >/dev/null 2>&1; then
   image_pulled=false
   for attempt in 1 2 3 4; do
@@ -320,6 +304,15 @@ if [[ "$SERVER_TYPE" == "VELOCITY" || "$SERVER_TYPE" == "BUNGEECORD" || "$SERVER
           echo "::error title=$SERVER_NAME::Maven is required to reproduce BungeeCord build #219."
           exit 1
         fi
+        # Lombok 0.11.6 predates the JDK 8 compiler and its annotation
+        # processor no longer generates the accessors/constructors required
+        # by this historical source. A current Java 8-compatible Lombok
+        # processor preserves the old annotations while making the build reproducible.
+        if ! grep -Fq '<version>0.11.6</version>' "$bungee_source/pom.xml"; then
+          echo "::error title=$SERVER_NAME::The historical BungeeCord POM no longer has the expected Lombok version."
+          exit 1
+        fi
+        sed -i 's#<version>0.11.6</version>#<version>1.18.36</version>#' "$bungee_source/pom.xml"
         if ! (cd "$bungee_source" && mvn --batch-mode --no-transfer-progress \
           -DskipTests -Dmaven.javadoc.skip=true -Dbuild.number=219 \
           -pl proxy -am package); then
@@ -376,7 +369,7 @@ else
     -e MAX_PLAYERS=1 \
     -e ONLINE_MODE=FALSE \
     -e LEVEL_TYPE=flat \
-    -e VIEW_DISTANCE=2 \
+    -e VIEW_DISTANCE=3 \
     -e SIMULATION_DISTANCE=2 \
     "${modrinth_args[@]}" \
     "${forge_args[@]}" \
