@@ -2,7 +2,7 @@ package io.github.that1tg.nmpf.platform.bungeecord;
 
 import io.github.that1tg.nmpf.core.NmpfRuntime;
 import java.io.File;
-import net.md_5.bungee.api.ProxyServer;
+import java.util.logging.Logger;
 import net.md_5.bungee.api.plugin.Plugin;
 
 public final class BungeeNmpf extends Plugin {
@@ -11,7 +11,7 @@ public final class BungeeNmpf extends Plugin {
     @Override public void onEnable() {
         runtime = new NmpfRuntime(
                 new File("plugins", "NMPF").toPath(),
-                NmpfRuntime.jul(ProxyServer.getInstance().getLogger()));
+                NmpfRuntime.jul(Logger.getLogger("NMPF")));
         runtime.start();
     }
 
