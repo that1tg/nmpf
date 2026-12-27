@@ -57,11 +57,9 @@ public final class ForgeNmpf {
             throw new IllegalStateException("Forge server lifecycle event is unavailable: "+eventName);
 
         Object bus=null;
-        boolean eventSpecificBus=false;
         try {
             Field eventBus=eventType.getField("BUS");
             bus=eventBus.get(null);
-            eventSpecificBus=bus!=null;
         } catch (NoSuchFieldException ignored) {
             // EventBus 6 exposes a shared global bus instead of per-event BUS fields.
         } catch (ReflectiveOperationException error) {
@@ -77,7 +75,7 @@ public final class ForgeNmpf {
             }
         }
 
-        if (eventSpecificBus) {
+        if (bus!=null) {
             // EventBus 7's per-event bus already knows its concrete event type.
             for (Method method:bus.getClass().getMethods()) {
                 Class<?>[] parameters=method.getParameterTypes();
