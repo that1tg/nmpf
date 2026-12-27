@@ -361,9 +361,12 @@ if [[ "$SERVER_TYPE" == "VELOCITY" || "$SERVER_TYPE" == "BUNGEECORD" || "$SERVER
           echo "::error title=$SERVER_NAME::Could not rebuild BungeeCord #219 from its pinned source commit."
           exit 1
         fi
-        bungee_jar="$bungee_source/proxy/target/BungeeCord.jar"
+        bungee_jar="$bungee_source/proxy/target/BungeeCord-shaded.jar"
         if [[ ! -s "$bungee_jar" ]] || ! unzip -tq "$bungee_jar" >/dev/null; then
-          echo "::error title=$SERVER_NAME::The rebuilt BungeeCord #219 JAR is missing or invalid."
+          echo "::error title=$SERVER_NAME::The rebuilt shaded BungeeCord #219 JAR is missing or invalid."
+          echo "::group::BungeeCord #219 build output"
+          find "$bungee_source/proxy/target" -maxdepth 1 -type f -name '*.jar' -printf '%f %s bytes\\n' 2>/dev/null || true
+          echo "::endgroup::"
           exit 1
         fi
         cp "$bungee_jar" "$workdir/server/BungeeCord-219.jar"
