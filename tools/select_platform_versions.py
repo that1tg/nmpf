@@ -224,12 +224,28 @@ def fabric_or_quilt_versions(platform: str) -> tuple[list[dict], dict | None]:
             return None
         if not isinstance(loaders, list):
             return None
+        candidates = []
         for item in loaders:
             loader = item.get("loader", {}) if isinstance(item, dict) else {}
             version = str(loader.get("version", "")).strip()
-            if version and (loader.get("stable") is True or not require_stable):
-                return version
-        return None
+            if not version:
+                continue
+            if platform == "quilt":
+                # Quilt v3 has no Fabric-style stable boolean. Prefer a
+                # release loader, falling back to the newest published beta.
+                stable = not re.search(r"(?:beta|alpha|snapshot|pre|rc)", version, re.IGNORECASE)
+                candidates.append((stable, numeric_version(version), version))
+            elif loader.get("stable") is True:
+                candidates.append((True, numeric_version(version), version))
+            elif not require_stable:
+                candidates.append((False, numeric_version(version), version))
+        if not candidates:
+            return None
+        if platform == "quilt":
+            stable_candidates = [item for item in candidates if item[0]]
+            choices = stable_candidates or candidates
+            return max(choices, key=lambda item: item[1])[2]
+        return max(candidates, key=lambda item: item[1])[2]
 
     stable_games = [
         str(item.get("version", ""))
