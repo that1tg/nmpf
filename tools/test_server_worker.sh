@@ -248,9 +248,11 @@ fi
 
 jvm_args=()
 if [[ "$SERVER_TYPE" == "FORGE" ]] &&
-   [[ "$SERVER_VERSION" =~ ^1\.(13|14|15|16)(\.|$) ]]; then
-  # ModLauncher 8 needs both a package export and reflective access to the
-  # legacy JAR manifest internals on newer Java module systems.
+   [[ "$SERVER_VERSION" =~ ^1\.(13|14|15|16)(\.|$) ]] &&
+   [[ "$SERVER_IMAGE" != *":java8" ]]; then
+  # Apply module access only on modular JDKs. The Java 8 runtime used by
+  # legacy Forge already exposes these packages and includes Nashorn; it
+  # does not recognize --add-exports or --add-opens.
   jvm_args=(-e "JAVA_TOOL_OPTIONS=--add-exports=java.base/sun.security.util=ALL-UNNAMED --add-opens=java.base/java.util.jar=ALL-UNNAMED")
 elif [[ "$SERVER_TYPE" == "FOLIA" || "$SERVER_TYPE" == "PAPER" ]]; then
   # NMPF ships an already-obfuscated universal JAR and does not reference

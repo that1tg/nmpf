@@ -373,6 +373,11 @@ def fabric_or_quilt_versions(platform: str) -> tuple[list[dict], dict | None]:
     return records, snapshot_record
 
 
+def forge_runtime_image(game_version: str) -> str:
+    """Choose a runtime that retains the Java APIs needed by legacy Forge."""
+    return java_image(game_version)
+
+
 def forge_versions() -> tuple[list[dict], dict, dict | None]:
     data = fetch_json("https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json")
     promotions = data.get("promos", {}) if isinstance(data, dict) else {}
@@ -384,15 +389,11 @@ def forge_versions() -> tuple[list[dict], dict, dict | None]:
         if not match:
             continue
         game_version, channel = match.groups()
-        # Forge/ModLauncher 8's SecureJarHandler needs Java 16: the
-        # ManifestEntryVerifier constructor changed in later Java 8/11/17
-        # updates, while the itzg Java 16 image keeps the compatible runtime.
-        parts = numeric_version(game_version)
-        forge_image = (
-            "itzg/minecraft-server:java16"
-            if len(parts) >= 2 and parts[0] == 1 and 13 <= parts[1] <= 16
-            else java_image(game_version)
-        )
+        # Forge's legacy coremod bootstrap relies on the Nashorn scripting
+        # engine bundled with Java 8. Keep the same runtime selected for the
+        # matching Minecraft version instead of forcing Java 16, which removed
+        # the jdk.nashorn API and prevents older Forge releases from starting.
+        forge_image = forge_runtime_image(game_version)
         record = {
             "identity": f"{game_version}-{forge_version}",
             "version": game_version,

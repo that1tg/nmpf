@@ -29,6 +29,20 @@ def release_records():
 
 
 class SelectPlatformTests(unittest.TestCase):
+    def test_legacy_forge_uses_java8_with_nashorn(self):
+        for version in ("1.13.2", "1.14.4", "1.15.2", "1.16.5"):
+            with self.subTest(version=version):
+                self.assertEqual(
+                    selector.forge_runtime_image(version),
+                    "itzg/minecraft-server:java8",
+                )
+
+    def test_forge_runtime_tracks_minecraft_java_baseline(self):
+        self.assertEqual(
+            selector.forge_runtime_image("1.17.1"),
+            "itzg/minecraft-server:java17",
+        )
+
     def test_two_random_recommended_plus_latest_earliest_and_snapshot(self):
         records = release_records()
         snapshot = {"identity": "snapshot-newest", "version": "26.4-snapshot-10"}
