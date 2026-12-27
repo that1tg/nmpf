@@ -146,16 +146,66 @@ if [[ "$SERVER_TYPE" == "SPIGOT" ]]; then
 
   if [[ "$spigot_built" != "true" ]]; then
     # Older BuildTools revisions can reference snapshot dependencies that
-    # upstream has since removed. Use the official itzg legacy CDN path as a
-    # fallback for those already-published Spigot server artifacts.
-    spigot_url="https://cdn.getbukkit.org/spigot/spigot-${SERVER_VERSION}.jar"
-    echo "::warning title=$SERVER_NAME::BuildTools could not produce this revision; trying the published legacy Spigot artifact."
+    # upstream has since removed. Resolve the exact prebuilt artifact through
+    # GetBukkit's version API instead of guessing a filename or build suffix.
+    spigot_metadata="$workdir/spigot-metadata.json"
+    echo "::warning title=$SERVER_NAME::BuildTools could not produce this revision; resolving its published Spigot artifact and checksum."
     if ! curl --fail --location --retry 3 --retry-all-errors --silent --show-error \
-      --output "$spigot_jar" "$spigot_url"; then
-      echo "::error title=$SERVER_NAME::Neither BuildTools nor the legacy Spigot artifact source provided a usable server JAR."
+      --output "$spigot_metadata" \
+      "https://getbukkit.org/api/jars/spigot/$SERVER_VERSION"; then
+      echo "::error title=$SERVER_NAME::GetBukkit has no published Spigot artifact for this exact version."
       if [[ -s "$workdir/spigot-build.log" ]]; then
         tail -n 100 "$workdir/spigot-build.log"
       fi
+      exit 1
+    fi
+
+    if ! spigot_metadata_values="$(python3 - "$spigot_metadata" "$SERVER_VERSION" <<'PY'
+import json
+import re
+import sys
+from urllib.parse import urljoin, urlparse
+
+with open(sys.argv[1], encoding="utf-8") as source:
+    metadata = json.load(source)
+
+expected_version = sys.argv[2]
+if not isinstance(metadata, dict) or str(metadata.get("version", "")) != expected_version:
+    raise SystemExit("GetBukkit returned metadata for a different Spigot version.")
+
+download_path = str(metadata.get("downloadUrl", "")).strip()
+checksum = str(metadata.get("sha256", "")).strip().lower()
+download_url = urljoin("https://getbukkit.org", download_path)
+parsed = urlparse(download_url)
+if parsed.scheme != "https" or not parsed.hostname or not (
+    parsed.hostname == "getbukkit.org" or parsed.hostname.endswith(".getbukkit.org")
+):
+    raise SystemExit("GetBukkit returned an unexpected download URL.")
+if not re.fullmatch(r"[0-9a-f]{64}", checksum):
+    raise SystemExit("GetBukkit did not provide a valid SHA-256 checksum.")
+
+print(download_url)
+print(checksum)
+PY
+    )"; then
+      echo "::error title=$SERVER_NAME::GetBukkit returned invalid exact-version metadata."
+      exit 1
+    fi
+    mapfile -t spigot_metadata_values <<<"$spigot_metadata_values"
+    spigot_url="${spigot_metadata_values[0]:-}"
+    expected_sha256="${spigot_metadata_values[1]:-}"
+    if [[ -z "$spigot_url" || -z "$expected_sha256" ]]; then
+      echo "::error title=$SERVER_NAME::GetBukkit metadata did not include a download URL and SHA-256 checksum."
+      exit 1
+    fi
+
+    if ! curl --fail --location --retry 3 --retry-all-errors --silent --show-error \
+      --output "$spigot_jar" "$spigot_url"; then
+      echo "::error title=$SERVER_NAME::Could not download the published Spigot artifact."
+      exit 1
+    fi
+    if ! printf '%s  %s\n' "$expected_sha256" "$spigot_jar" | sha256sum --check --status; then
+      echo "::error title=$SERVER_NAME::The published Spigot artifact failed its GetBukkit SHA-256 check."
       exit 1
     fi
   fi
