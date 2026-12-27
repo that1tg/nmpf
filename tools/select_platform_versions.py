@@ -351,11 +351,20 @@ def forge_versions() -> tuple[list[dict], dict, dict | None]:
         if not match:
             continue
         game_version, channel = match.groups()
+        # Forge/ModLauncher 8's SecureJarHandler needs Java 16: the
+        # ManifestEntryVerifier constructor changed in later Java 8/11/17
+        # updates, while the itzg Java 16 image keeps the compatible runtime.
+        parts = numeric_version(game_version)
+        forge_image = (
+            "itzg/minecraft-server:java16"
+            if len(parts) >= 2 and parts[0] == 1 and 13 <= parts[1] <= 16
+            else java_image(game_version)
+        )
         record = {
             "identity": f"{game_version}-{forge_version}",
             "version": game_version,
             "forge_version": str(forge_version),
-            "image": java_image(game_version),
+            "image": forge_image,
             "directory": "mods",
         }
         # The modern Forge descriptor declares Minecraft 1.13+; a separate
