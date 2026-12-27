@@ -193,6 +193,37 @@ class SelectPlatformTests(unittest.TestCase):
         self.assertEqual(snapshot["version"], "26.4-snapshot-9")
         self.assertEqual(snapshot["quilt_loader_version"], "0.30.2")
 
+    def test_selected_server_java_images_follow_mojang_metadata(self):
+        manifest_url = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
+        metadata_urls = {
+            "1.20.4": "https://example.test/1.20.4.json",
+            "1.20.6": "https://example.test/1.20.6.json",
+        }
+
+        def fake_fetch_json(url):
+            if url == manifest_url:
+                return {"versions": [
+                    {"id": version, "url": metadata_url}
+                    for version, metadata_url in metadata_urls.items()
+                ]}
+            if url == metadata_urls["1.20.4"]:
+                return {"javaVersion": {"majorVersion": 17}}
+            if url == metadata_urls["1.20.6"]:
+                return {"javaVersion": {"majorVersion": 21}}
+            raise AssertionError(f"Unexpected metadata URL: {url}")
+
+        matrix = [
+            {"type": "PAPER", "version": "1.20.4", "image": "old"},
+            {"type": "FORGE", "version": "1.20.6", "image": "old"},
+            {"type": "VELOCITY", "version": "3.4.0", "image": "itzg/mc-proxy:java21"},
+        ]
+        with patch.object(selector, "fetch_json", side_effect=fake_fetch_json):
+            selector.apply_minecraft_java_metadata(matrix)
+
+        self.assertEqual(matrix[0]["image"], "itzg/minecraft-server:java17")
+        self.assertEqual(matrix[1]["image"], "itzg/minecraft-server:java21")
+        self.assertEqual(matrix[2]["image"], "itzg/mc-proxy:java21")
+
     def test_purpur_uses_official_build_metadata_and_download_url(self):
         base = "https://api.purpurmc.org/v2/purpur"
 
