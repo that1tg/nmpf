@@ -100,28 +100,12 @@ public final class ForgeNmpf {
             if (!"addListener".equals(method.getName()) || parameters.length!=4
                     || parameters[1]!=boolean.class || parameters[2]!=Class.class
                     || parameters[3]!=Consumer.class) continue;
-            Object normalPriority=normalPriority(parameters[0]);
+            Object normalPriority=Enum.valueOf((Class)parameters[0],"NORMAL");
             invokeListener(method,bus,new Object[]{normalPriority,Boolean.FALSE,eventType,listener},eventType);
             return;
         }
 
         throw new IllegalStateException("No typed addListener(EventPriority, boolean, Class, Consumer) method on Forge EventBus 6 for "+eventType.getName());
-    }
-
-    private static Object normalPriority(Class<?> priorityType) {
-        if (priorityType.isEnum()) {
-            Object[] constants=priorityType.getEnumConstants();
-            if (constants!=null) {
-                for (Object constant:constants) {
-                    if ("NORMAL".equals(((Enum<?>)constant).name())) return constant;
-                }
-            }
-        }
-        try {
-            return priorityType.getField("NORMAL").get(null);
-        } catch (ReflectiveOperationException error) {
-            throw new IllegalStateException("Forge EventPriority.NORMAL is unavailable on "+priorityType.getName(),error);
-        }
     }
 
     private static void invokeListener(Method method,Object bus,Object[] arguments,Class<?> eventType) {
