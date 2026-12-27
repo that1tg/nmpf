@@ -36,7 +36,7 @@ cleanup() {
 trap cleanup EXIT
 
 print_server_diagnostics() {
-  local output trace_output
+  local output trace_output diagnostic_file diagnostic_output
   # Preserve the complete tail: filtering only for common keywords hid useful
   # startup errors such as "no main manifest attribute" and downloader details.
   output="$(docker logs --tail 100 "$container" 2>&1 || true)"
@@ -45,6 +45,19 @@ print_server_diagnostics() {
     trace_output="$(cat "$workdir/nmpf-shutdown.log" 2>/dev/null || true)"
   fi
   output="$(printf '%s\n%s' "$output" "$trace_output")"
+
+  # BuildTools writes its detailed failure to a file instead of the container
+  # log stream. Preserve it before the EXIT trap removes the container.
+  for diagnostic_file in \
+    /data/BuildTools.log.txt \
+    /data/BuildTools/BuildTools.log.txt \
+    /data/logs/latest.log; do
+    if docker cp "$container:$diagnostic_file" "$workdir/$(basename "$diagnostic_file")" >/dev/null 2>&1; then
+      diagnostic_output="$(tail -n 100 "$workdir/$(basename "$diagnostic_file")" 2>/dev/null || true)"
+      output="$(printf '%s\n%s' "$output" "$diagnostic_output")"
+    fi
+  done
+
   if [[ -n "$output" ]]; then
     while IFS= read -r line; do
       printf '::notice title=%s diagnostic::%s\n' "$SERVER_NAME" "$line"
@@ -95,11 +108,16 @@ if [[ "$SERVER_TYPE" == "SPIGOT" ]]; then
   source_build_args=(-e BUILD_FROM_SOURCE=true)
 fi
 
-paper_jvm_args=()
-if [[ "$SERVER_TYPE" == "FOLIA" || "$SERVER_TYPE" == "PAPER" ]]; then
+jvm_args=()
+if [[ "$SERVER_TYPE" == "FORGE" ]] &&
+   [[ "$SERVER_VERSION" =~ ^1\.(13|14|15|16)(\.|$) ]]; then
+  # Older ModLauncher versions reflectively access this JDK class. Newer
+  # Java module boundaries require an explicit export even on Java 16.
+  jvm_args=(-e JAVA_TOOL_OPTIONS=--add-exports=java.base/sun.security.util=ALL-UNNAMED)
+elif [[ "$SERVER_TYPE" == "FOLIA" || "$SERVER_TYPE" == "PAPER" ]]; then
   # NMPF ships an already-obfuscated universal JAR and does not reference
   # server internals; Paper's plugin remapper cannot process its short names.
-  paper_jvm_args=(-e JAVA_TOOL_OPTIONS=-Dpaper.disablePluginRemapping=true)
+  jvm_args=(-e JAVA_TOOL_OPTIONS=-Dpaper.disablePluginRemapping=true)
 fi
 
 server_type="$SERVER_TYPE"
@@ -177,7 +195,7 @@ else
     "${fabric_args[@]}" \
     "${quilt_args[@]}" \
     "${source_build_args[@]}" \
-    "${paper_jvm_args[@]}" \
+    "${jvm_args[@]}" \
     "${rcon_args[@]}" \
     -v "$workdir/data:/data" \
     "${server_mount_args[@]}" \
