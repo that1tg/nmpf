@@ -24,6 +24,8 @@ jobs:
       matrix: ${{ steps.select.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
+      - name: Test dynamic release-selection rules
+        run: python3 tools/test_select_platform_versions.py
       - name: Build the combined Minecraft and proxy integration matrix
         id: select
         env:

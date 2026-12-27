@@ -136,7 +136,11 @@ def select_platform(
     endpoint_ids = {record_identity(latest_record), record_identity(earliest_record)}
     random_pool = [record for record in releases if record_identity(record) not in endpoint_ids]
     if len(random_pool) < 2:
-        random_pool = releases
+        raise RuntimeError(
+            f"{platform} has only {len(random_pool)} distinct recommended releases "
+            "after reserving its latest and earliest releases; two separate random "
+            "recommended selections cannot be made."
+        )
     random_picks = random.SystemRandom().sample(random_pool, 2)
 
     slots = [
