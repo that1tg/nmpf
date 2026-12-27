@@ -78,8 +78,19 @@ mkdir -p "$workdir/data" "$workdir/server" "$workdir/plugins" "$workdir/mods"
 cp "${jars[0]}" "$workdir/$SERVER_DIRECTORY/$(basename "${jars[0]}")"
 
 if ! docker image inspect "$SERVER_IMAGE" >/dev/null 2>&1; then
-  if ! docker pull "$SERVER_IMAGE" >/dev/null 2>&1; then
-    echo "::error title=$SERVER_NAME::Could not pull the configured test image."
+  image_pulled=false
+  for attempt in 1 2 3 4; do
+    echo "::notice title=$SERVER_NAME::Pulling $SERVER_IMAGE (attempt $attempt/4)."
+    if docker pull "$SERVER_IMAGE"; then
+      image_pulled=true
+      break
+    fi
+    if (( attempt < 4 )); then
+      sleep $((attempt * 5))
+    fi
+  done
+  if [[ "$image_pulled" != "true" ]]; then
+    echo "::error title=$SERVER_NAME::Could not pull $SERVER_IMAGE after four attempts; see Docker's error output above."
     exit 1
   fi
 fi
@@ -114,7 +125,16 @@ custom_server_args=()
 version_args=(-e "VERSION=$SERVER_VERSION")
 server_mount_args=(-v "$workdir/plugins:/plugins:ro" -v "$workdir/mods:/mods:ro")
 
-if [[ "$SERVER_TYPE" == "SPIGOT" ]]; then
+if [[ "$SERVER_TYPE" == "PAPER" ]]; then
+  : "${PAPER_SERVER_URL:?PAPER_SERVER_URL is required for Paper integration tests}"
+  # Use the exact PaperMC Fill API artifact selected by the matrix. Going
+  # through generic TYPE=PAPER version resolution makes old releases depend
+  # on retired Mojang server download URLs (for example Minecraft 1.12).
+  server_type=CUSTOM
+  custom_server_args=(-e "CUSTOM_SERVER=$PAPER_SERVER_URL" -e FAMILY=SPIGOT)
+  version_args=()
+  server_mount_args=(-v "$workdir/plugins:/plugins:ro")
+elif [[ "$SERVER_TYPE" == "SPIGOT" ]]; then
   # BuildTools needs a full JDK. The itzg runtime image is intentionally a JRE,
   # so build the selected Spigot revision on the GitHub runner and mount the
   # resulting server JAR into a custom-family container.

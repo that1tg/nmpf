@@ -260,6 +260,7 @@ jobs:
           BUNGEE_SERVER_URL: ${{ matrix.server_url }}
           WATERFALL_SERVER_URL: ${{ matrix.server_url }}
           SPONGE_SERVER_URL: ${{ matrix.server_url }}
+          PAPER_SERVER_URL: ${{ matrix.server_url }}
           MINECRAFT_EULA_ACCEPTED: ${{ vars.MINECRAFT_EULA_ACCEPTED }}
           FORGE_VERSION: ${{ matrix.forge_version }}
           NEOFORGE_VERSION: ${{ matrix.neoforge_version }}
