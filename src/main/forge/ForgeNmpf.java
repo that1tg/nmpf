@@ -22,10 +22,10 @@ public final class ForgeNmpf {
         CLIENT_SPEC=builder.build();
     }
     private NmpfRuntime runtime;
-    private static final String[] SERVER_EVENT_PACKAGES={
+    private static final String[] SERVER_EVENT_CLASS_PREFIXES={
             "net.minecraftforge.event.server.",
-            "net.minecraftforge.fmlserverevents.",
-            "net.minecraftforge.fml.event.server."
+            "net.minecraftforge.fmlserverevents.FML",
+            "net.minecraftforge.fml.event.server.FML"
     };
 
     public ForgeNmpf() {
@@ -34,8 +34,8 @@ public final class ForgeNmpf {
     }
 
     /*
-     * Forge 1.17 used FMLServer* events from fmlserverevents; older releases
-     * used fml.event.server, while newer releases use event.server.
+     * Forge 1.17 used FMLServer* events from fmlserverevents; 1.13-1.16
+     * used fml.event.server, while newer releases use Server* events.
      * Forge 26.4 moved to EventBus 7, where each event owns a BUS field.
      * Resolve both the event class and its bus reflectively so the universal
      * JAR never links against a loader-specific field or event descriptor.
@@ -47,9 +47,9 @@ public final class ForgeNmpf {
 
     private static void registerServerEvent(String eventName,Consumer<Object> listener) {
         Class<?> eventType=null;
-        for (String eventPackage:SERVER_EVENT_PACKAGES) {
+        for (String eventPrefix:SERVER_EVENT_CLASS_PREFIXES) {
             try {
-                eventType=Class.forName(eventPackage+eventName);
+                eventType=Class.forName(eventPrefix+eventName);
                 break;
             } catch (ClassNotFoundException ignored) {}
         }
