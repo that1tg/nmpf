@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Optimize the universal NMPF JAR for both JAR and Actions ZIP limits."""
+"""Build a small, deterministic universal JAR for the Actions ZIP limit."""
 import binascii
 import io
 import os
@@ -11,127 +11,148 @@ import zlib
 
 import zopfli.zlib
 
-ITERATIONS = 10
-MAX_JAR_SIZE = 50000
+ITERATIONS = 50
+MAX_JAR_SIZE = 49500
+MAX_OUTER_DEFLATE_SIZE = 39750
 OUTER_COMPRESSION_LEVEL = 9
 
-
-def dos_timestamp(info):
-    year, month, day, hour, minute, second = info.date_time
-    year = min(max(year, 1980), 2107)
-    return ((hour << 11) | (minute << 5) | (second // 2),
-            ((year - 1980) << 9) | (month << 5) | day)
+# These entries benefit most from being stored in the inner JAR: the Actions
+# artifact ZIP can then compress the bytecode and descriptors as one stream.
+# ProGuard's mapping is deterministic for this build; fail closed if it changes.
+STORED_ENTRIES = {
+    "a/e.class", "a/g.class", "a/h.class", "a/i.class",
+    "a/n.class", "a/o.class", "a/p.class", "a/q.class",
+    "a/r.class", "a/s.class", "a/u.class", "a/z.class",
+    "META-INF/neoforge.mods.toml", "META-INF/mods.toml",
+    "fabric.mod.json", "META-INF/sponge_plugins.json",
+    "velocity-plugin.json", "plugin.yml", "bungee.yml",
+}
 
 
 def outer_deflate_size(data):
-    """Estimate the Actions artifact ZIP's compressed JAR payload size."""
-    compressor = zlib.compressobj(OUTER_COMPRESSION_LEVEL, zlib.DEFLATED, -15)
+    """Estimate the outer Actions ZIP's DEFLATE payload."""
+    compressor = zlib.compressobj(
+        OUTER_COMPRESSION_LEVEL, zlib.DEFLATED, -15
+    )
     return len(compressor.compress(data) + compressor.flush())
 
 
-def build_jar(entries, stored_classes):
+def build_jar(entries):
     output = io.BytesIO()
     central_entries = []
 
-    for info, name, data, compressed in entries:
-        stored = info.filename.endswith(".class") and info.filename in stored_classes
+    # Fixed DOS timestamp (1980-01-01), no extra fields/comments/attributes.
+    dos_time, dos_date = 0, 1
+    for info, name, data, compressed, stored in entries:
         method = 0 if stored else 8
         payload = data if stored else compressed
         crc = binascii.crc32(data) & 0xFFFFFFFF
-        dos_time, dos_date = dos_timestamp(info)
         flags = 0x800 if any(byte >= 128 for byte in name) else 0
         offset = output.tell()
 
-        output.write(struct.pack("<IHHHHHIIIHH", 0x04034B50, 20, flags, method,
-            dos_time, dos_date, crc, len(payload), len(data), len(name), 0))
+        output.write(struct.pack(
+            "<IHHHHHIIIHH", 0x04034B50, 20, flags, method,
+            dos_time, dos_date, crc, len(payload), len(data), len(name), 0
+        ))
         output.write(name)
         output.write(payload)
-        central_entries.append((name, info, crc, len(payload), len(data),
-                                dos_time, dos_date, flags, offset, method))
+        central_entries.append((
+            name, crc, len(payload), len(data), flags, offset, method
+        ))
 
     central_offset = output.tell()
-    for name, info, crc, compressed_size, size, dos_time, dos_date, flags, offset, method in central_entries:
-        version = (info.create_system << 8) | 20
-        output.write(struct.pack("<IHHHHHHIIIHHHHHII", 0x02014B50, version, 20,
-            flags, method, dos_time, dos_date, crc, compressed_size, size, len(name),
-            0, len(info.comment), 0, info.internal_attr, info.external_attr, offset))
+    for name, crc, compressed_size, size, flags, offset, method in central_entries:
+        output.write(struct.pack(
+            "<IHHHHHHIIIHHHHHII", 0x02014B50, 20, 20, flags, method,
+            dos_time, dos_date, crc, compressed_size, size, len(name),
+            0, 0, 0, 0, 0, offset
+        ))
         output.write(name)
-        output.write(info.comment)
 
     central_size = output.tell() - central_offset
     count = len(central_entries)
     if count > 0xFFFF or central_offset > 0xFFFFFFFF or central_size > 0xFFFFFFFF:
         raise RuntimeError("JAR exceeds classic ZIP limits")
-    output.write(struct.pack("<IHHHHIIH", 0x06054B50, 0, 0, count,
-        count, central_size, central_offset, 0))
+    output.write(struct.pack(
+        "<IHHHHIIH", 0x06054B50, 0, 0, count, count,
+        central_size, central_offset, 0
+    ))
     return output.getvalue()
 
 
 def compress_jar(path):
     original_size = os.path.getsize(path)
     with zipfile.ZipFile(path, "r") as source:
-        entries = []
-        for info in source.infolist():
-            if info.is_dir() or info.filename == "META-INF/MANIFEST.MF":
-                continue
-            name = info.filename.encode("utf-8")
-            data = source.read(info.filename)
-            wrapped = zopfli.zlib.compress(data, numiterations=ITERATIONS, blocksplitting=True)
+        raw_entries = [
+            (info, info.filename.encode("utf-8"), source.read(info.filename))
+            for info in source.infolist()
+            if not info.is_dir() and info.filename != "META-INF/MANIFEST.MF"
+        ]
+
+    present = {info.filename for info, _, _ in raw_entries}
+    missing = STORED_ENTRIES - present
+    if missing:
+        raise RuntimeError(
+            "Expected deterministic ProGuard entries are missing: "
+            + ", ".join(sorted(missing))
+        )
+
+    # Larger classes first produce a better single-stream outer ZIP compression.
+    raw_entries.sort(key=lambda entry: len(entry[2]), reverse=True)
+
+    entries = []
+    for info, name, data in raw_entries:
+        stored = info.filename in STORED_ENTRIES
+        compressed = None
+        if not stored:
+            wrapped = zopfli.zlib.compress(
+                data, numiterations=ITERATIONS, blocksplitting=True
+            )
             compressed = wrapped[2:-4]
             if zlib.decompress(compressed, -15) != data:
-                raise RuntimeError("Compression verification failed: " + info.filename)
-            entries.append((info, name, data, compressed))
+                raise RuntimeError(
+                    "Compression verification failed: " + info.filename
+                )
+        entries.append((info, name, data, compressed, stored))
 
-    # Start with every entry DEFLATED; the outer-ZIP optimizer below may
-    # selectively store classes, but only when the final JAR remains under cap.
-    stored = set()
-    current = build_jar(entries, stored)
-    if len(current) >= MAX_JAR_SIZE:
+    jar_data = build_jar(entries)
+    if len(jar_data) >= MAX_JAR_SIZE:
         raise RuntimeError(
-            "Fully compressed baseline JAR is {:,} bytes; limit is {:,}".format(
-                len(current), MAX_JAR_SIZE
+            "Optimized JAR is {:,} bytes; safe limit is {:,}".format(
+                len(jar_data), MAX_JAR_SIZE
             )
         )
-    current_outer_size = outer_deflate_size(current)
 
-    # The JAR is wrapped in an Actions ZIP. Storing some class files can make
-    # that final ZIP smaller; deflating others can free room under the JAR cap.
-    # Pick only changes that reduce the outer DEFLATE payload and retain the
-    # strict 50,000-byte JAR limit.
-    class_names = [info.filename for info, _, _, _ in entries if info.filename.endswith(".class")]
-    while True:
-        best = None
-        for class_name in class_names:
-            candidate_stored = stored.symmetric_difference({class_name})
-            candidate = build_jar(entries, candidate_stored)
-            if len(candidate) >= MAX_JAR_SIZE:
-                continue
-            candidate_outer_size = outer_deflate_size(candidate)
-            if candidate_outer_size < current_outer_size and (
-                best is None or candidate_outer_size < best[0]
-            ):
-                best = (candidate_outer_size, class_name, candidate_stored, candidate)
-        if best is None:
-            break
-        current_outer_size, selected_name, stored, current = best
-        print("Packaging optimizer toggled {} ({} classes stored)".format(
-            selected_name, len(stored)))
+    outer_size = outer_deflate_size(jar_data)
+    if outer_size >= MAX_OUTER_DEFLATE_SIZE:
+        raise RuntimeError(
+            "Estimated outer ZIP payload is {:,} bytes; safe target is below {:,}".format(
+                outer_size, MAX_OUTER_DEFLATE_SIZE
+            )
+        )
 
-    fd, temporary = tempfile.mkstemp(prefix=".nmpf-", suffix=".jar", dir=os.path.dirname(path) or ".")
+    directory = os.path.dirname(path) or "."
+    fd, temporary = tempfile.mkstemp(
+        prefix=".nmpf-", suffix=".jar", dir=directory
+    )
     try:
         with os.fdopen(fd, "wb") as output:
-            output.write(current)
+            output.write(jar_data)
         with zipfile.ZipFile(temporary, "r") as check:
             bad = check.testzip()
             if bad:
                 raise RuntimeError("Corrupt JAR entry: " + bad)
+            # Read every entry to verify all CRCs and decompression streams.
             for name in check.namelist():
                 check.read(name)
         os.replace(temporary, path)
         new_size = os.path.getsize(path)
         print("{}: {:,} -> {:,} bytes".format(path, original_size, new_size))
+        print("Inner JAR entries: {}".format(len(entries)))
+        print("Stored entries: {}".format(len(STORED_ENTRIES)))
         print("Estimated Actions ZIP payload: {:,} bytes (DEFLATE level {})".format(
-            current_outer_size, OUTER_COMPRESSION_LEVEL))
+            outer_size, OUTER_COMPRESSION_LEVEL
+        ))
     except Exception:
         if os.path.exists(temporary):
             os.remove(temporary)
