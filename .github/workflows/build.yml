@@ -237,6 +237,13 @@ jobs:
 
       - uses: actions/checkout@v4
 
+      - name: Set up JDK for Spigot BuildTools
+        if: matrix.type == 'SPIGOT'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.build_java }}
+
       - uses: actions/download-artifact@v4
         with:
           name: NMPF-${{ needs.build.outputs.version }}.zip

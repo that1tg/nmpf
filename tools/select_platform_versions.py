@@ -102,6 +102,13 @@ def java_image(version: str, proxy: bool = False) -> str:
         java = "java25"
     return f"itzg/{'mc-proxy' if proxy else 'minecraft-server'}:{java}"
 
+def java_version_for_image(image: str) -> str:
+    """Return the JDK major version matching an itzg Java image tag."""
+    match = re.search(r":java(\d+)$", image)
+    if match is None:
+        raise RuntimeError(f"Cannot determine Java version from server image {image!r}.")
+    return match.group(1)
+
 
 def record_identity(record: dict) -> str:
     return str(record.get("identity") or record.get("version") or "")
@@ -171,6 +178,7 @@ def select_platform(
             "fabric_loader_version",
             "quilt_loader_version",
             "api_version",
+            "build_java",
         ):
             if record.get(key) not in (None, ""):
                 row[key] = record[key]
@@ -214,6 +222,7 @@ def spigot_versions() -> tuple[list[dict], dict | None]:
             "identity": version,
             "version": version,
             "image": java_image(version),
+            "build_java": java_version_for_image(java_image(version)),
             "directory": "plugins",
         }
         for version in ordered
@@ -225,6 +234,7 @@ def spigot_versions() -> tuple[list[dict], dict | None]:
             "identity": snapshot_version,
             "version": snapshot_version,
             "image": java_image(snapshot_version),
+            "build_java": java_version_for_image(java_image(snapshot_version)),
             "directory": "plugins",
         }
     return records, snapshot

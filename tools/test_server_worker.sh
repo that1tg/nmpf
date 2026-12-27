@@ -39,12 +39,19 @@ print_server_diagnostics() {
   local output trace_output diagnostic_file diagnostic_output
   # Preserve the complete tail: filtering only for common keywords hid useful
   # startup errors such as "no main manifest attribute" and downloader details.
-  output="$(docker logs --tail 100 "$container" 2>&1 || true)"
+  output="$(docker logs --tail 500 "$container" 2>&1 || true)"
   trace_output=""
   if docker cp "$container:/tmp/nmpf-shutdown.log" "$workdir/nmpf-shutdown.log" >/dev/null 2>&1; then
     trace_output="$(cat "$workdir/nmpf-shutdown.log" 2>/dev/null || true)"
   fi
   output="$(printf '%s\n%s' "$output" "$trace_output")"
+
+  # Host-side Spigot BuildTools runs before the server container is launched.
+  if [[ -s "$workdir/spigot-build.log" ]]; then
+    echo "::group::Spigot BuildTools log ($SERVER_NAME)"
+    tail -n 120 "$workdir/spigot-build.log"
+    echo "::endgroup::"
+  fi
 
   # BuildTools writes its detailed failure to a file instead of the container
   # log stream. Preserve it before the EXIT trap removes the container.
@@ -102,30 +109,66 @@ if [[ -n "${MODRINTH_PROJECTS:-}" ]]; then
   modrinth_args=(-e "MODRINTH_PROJECTS=$MODRINTH_PROJECTS")
 fi
 
-source_build_args=()
-if [[ "$SERVER_TYPE" == "SPIGOT" ]]; then
-  # Upstream automated Spigot download mirrors are no longer reliable.
-  # The itzg image can build the exact selected version with BuildTools.
-  source_build_args=(-e BUILD_FROM_SOURCE=true)
-fi
-
-jvm_args=()
-if [[ "$SERVER_TYPE" == "FORGE" ]] &&
-   [[ "$SERVER_VERSION" =~ ^1\.(13|14|15|16)(\.|$) ]]; then
-  # Older ModLauncher versions reflectively access this JDK class. Newer
-  # Java module boundaries require an explicit export even on Java 16.
-  jvm_args=(-e JAVA_TOOL_OPTIONS=--add-exports=java.base/sun.security.util=ALL-UNNAMED)
-elif [[ "$SERVER_TYPE" == "FOLIA" || "$SERVER_TYPE" == "PAPER" ]]; then
-  # NMPF ships an already-obfuscated universal JAR and does not reference
-  # server internals; Paper's plugin remapper cannot process its short names.
-  jvm_args=(-e JAVA_TOOL_OPTIONS=-Dpaper.disablePluginRemapping=true)
-fi
-
 server_type="$SERVER_TYPE"
 custom_server_args=()
 version_args=(-e "VERSION=$SERVER_VERSION")
 server_mount_args=(-v "$workdir/plugins:/plugins:ro" -v "$workdir/mods:/mods:ro")
-if [[ "$SERVER_TYPE" == "SPONGECUSTOM" ]]; then
+
+if [[ "$SERVER_TYPE" == "SPIGOT" ]]; then
+  # BuildTools needs a full JDK. The itzg runtime image is intentionally a JRE,
+  # so build the selected Spigot revision on the GitHub runner and mount the
+  # resulting server JAR into a custom-family container.
+  spigot_build_dir="$workdir/spigot-build"
+  spigot_jar="$workdir/server/spigot-${SERVER_VERSION}.jar"
+  mkdir -p "$spigot_build_dir"
+  if ! java -version >/dev/null 2>&1 || ! javac -version >/dev/null 2>&1; then
+    echo "::error title=$SERVER_NAME::Spigot BuildTools requires the matrix-selected JDK, but java/javac are unavailable."
+    exit 1
+  fi
+  if ! curl --fail --location --retry 3 --retry-all-errors --silent --show-error \
+    --output "$spigot_build_dir/BuildTools.jar" \
+    "https://hub.spigotmc.org/jenkins/job/BuildTools/lastSuccessfulBuild/artifact/target/BuildTools.jar"; then
+    echo "::error title=$SERVER_NAME::Could not download the official Spigot BuildTools JAR."
+    exit 1
+  fi
+
+  spigot_built=false
+  if (
+    cd "$spigot_build_dir"
+    java -jar BuildTools.jar --rev "$SERVER_VERSION" >"$workdir/spigot-build.log" 2>&1
+  ); then
+    built_jar="$(find "$spigot_build_dir" -maxdepth 1 -type f -name 'spigot-*.jar' -print -quit)"
+    if [[ -n "$built_jar" && -s "$built_jar" ]]; then
+      cp "$built_jar" "$spigot_jar"
+      spigot_built=true
+    fi
+  fi
+
+  if [[ "$spigot_built" != "true" ]]; then
+    # Older BuildTools revisions can reference snapshot dependencies that
+    # upstream has since removed. Use the official itzg legacy CDN path as a
+    # fallback for those already-published Spigot server artifacts.
+    spigot_url="https://cdn.getbukkit.org/spigot/spigot-${SERVER_VERSION}.jar"
+    echo "::warning title=$SERVER_NAME::BuildTools could not produce this revision; trying the published legacy Spigot artifact."
+    if ! curl --fail --location --retry 3 --retry-all-errors --silent --show-error \
+      --output "$spigot_jar" "$spigot_url"; then
+      echo "::error title=$SERVER_NAME::Neither BuildTools nor the legacy Spigot artifact source provided a usable server JAR."
+      if [[ -s "$workdir/spigot-build.log" ]]; then
+        tail -n 100 "$workdir/spigot-build.log"
+      fi
+      exit 1
+    fi
+  fi
+
+  if [[ ! -s "$spigot_jar" ]] || ! unzip -tq "$spigot_jar" >/dev/null; then
+    echo "::error title=$SERVER_NAME::The selected Spigot server artifact is empty or invalid."
+    exit 1
+  fi
+  server_type=CUSTOM
+  custom_server_args=(-e "CUSTOM_SERVER=/server/$(basename "$spigot_jar")" -e FAMILY=SPIGOT)
+  version_args=()
+  server_mount_args=(-v "$workdir/server:/server" -v "$workdir/plugins:/plugins:ro")
+elif [[ "$SERVER_TYPE" == "SPONGECUSTOM" ]]; then
   : "${SPONGE_SERVER_URL:?SPONGE_SERVER_URL is required for SpongeVanilla custom-server tests}"
   server_type=CUSTOM
   custom_server_args=(-e "CUSTOM_SERVER=$SPONGE_SERVER_URL")
@@ -133,11 +176,23 @@ if [[ "$SERVER_TYPE" == "SPONGECUSTOM" ]]; then
   server_mount_args=(-v "$workdir/mods:/mods:ro")
 fi
 
+jvm_args=()
+if [[ "$SERVER_TYPE" == "FORGE" ]] &&
+   [[ "$SERVER_VERSION" =~ ^1\.(13|14|15|16)(\.|$) ]]; then
+  # ModLauncher 8 needs both a package export and reflective access to the
+  # legacy JAR manifest internals on newer Java module systems.
+  jvm_args=(-e "JAVA_TOOL_OPTIONS=--add-exports=java.base/sun.security.util=ALL-UNNAMED --add-opens=java.base/java.util.jar=ALL-UNNAMED")
+elif [[ "$SERVER_TYPE" == "FOLIA" || "$SERVER_TYPE" == "PAPER" ]]; then
+  # NMPF ships an already-obfuscated universal JAR and does not reference
+  # server internals; Paper's plugin remapper cannot process its short names.
+  jvm_args=(-e JAVA_TOOL_OPTIONS=-Dpaper.disablePluginRemapping=true)
+fi
+
 rcon_args=()
-if [[ "$SERVER_TYPE" == "FOLIA" ]] ||
-   { [[ "$SERVER_TYPE" == "FORGE" || "$SERVER_TYPE" == "SPIGOT" ]] && [[ "$SERVER_IMAGE" == *":java8" ]]; }; then
-  # Older server runtimes and Folia use the image's console pipe for a
-  # predictable graceful stop instead of relying on RCON.
+if [[ "$SERVER_TYPE" == "FOLIA" || "$SERVER_TYPE" == "SPONGECUSTOM" ]] ||
+   { [[ "$SERVER_TYPE" == "FORGE" || "$SERVER_TYPE" == "SPIGOT" || "$SERVER_TYPE" == "PAPER" ]] && [[ "$SERVER_IMAGE" == *":java8" ]]; }; then
+  # Older server runtimes, Folia, and legacy SpongeVanilla use the image's
+  # named console pipe for a predictable graceful stop instead of RCON.
   rcon_args=(-e ENABLE_RCON=false -e CREATE_CONSOLE_IN_PIPE=true)
 fi
 
@@ -195,7 +250,6 @@ else
     "${neoforge_args[@]}" \
     "${fabric_args[@]}" \
     "${quilt_args[@]}" \
-    "${source_build_args[@]}" \
     "${jvm_args[@]}" \
     "${rcon_args[@]}" \
     -v "$workdir/data:/data" \
@@ -231,9 +285,11 @@ while (( SECONDS < deadline )); do
     nmpf_started=true
   fi
 
-  if [[ "$health" == "healthy" ]]; then
+  if grep -Eq 'Done \(|Listening on ' <<<"$output"; then
+    # Some legacy server-list health probes are incompatible with old protocol
+    # revisions. The server's own "Done" banner is authoritative readiness.
     server_ready=true
-  elif [[ "$health" == "none" ]] && grep -Eq 'Done \(|Listening on ' <<<"$output"; then
+  elif [[ "$health" == "healthy" ]]; then
     server_ready=true
   fi
 
