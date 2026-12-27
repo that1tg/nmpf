@@ -250,7 +250,7 @@ jobs:
           java-version: ${{ matrix.build_java }}
 
       - name: Set up JDK for historical BungeeCord build
-        if: matrix.type == 'BUNGEECORD' && matrix.version == '219'
+        if: matrix.type == 'BUNGEECORD' && matrix.version == '821'
         uses: actions/setup-java@v6
         with:
           distribution: temurin

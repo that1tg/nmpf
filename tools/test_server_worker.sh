@@ -323,18 +323,17 @@ if [[ "$SERVER_TYPE" == "VELOCITY" || "$SERVER_TYPE" == "BUNGEECORD" || "$SERVER
       proxy_args=(-e "VELOCITY_VERSION=$SERVER_VERSION")
       ;;
     BUNGEECORD)
-      if [[ "$SERVER_VERSION" == "219" ]]; then
+      if [[ "$SERVER_VERSION" == "821" ]]; then
         : "${BUNGEE_COMMIT:?BUNGEE_COMMIT is required for the historical BungeeCord build}"
-        # Jenkins' build #219 binary is no longer reliably downloadable.
-        # Rebuild the exact successful upstream commit with its original JDK
-        # baseline so this is a reproducible test of the actual earliest build.
-        bungee_source="$workdir/bungeecord-219-source"
+        # Jenkins' build #821 binary is no longer reliably downloadable.
+        # Rebuild the exact source commit that introduced bungee.yml detection.
+        bungee_source="$workdir/bungeecord-821-source"
         if ! git clone --quiet https://github.com/SpigotMC/BungeeCord.git "$bungee_source"; then
           echo "::error title=$SERVER_NAME::Could not clone the BungeeCord source repository."
           exit 1
         fi
         if ! git -C "$bungee_source" checkout --quiet --detach "$BUNGEE_COMMIT"; then
-          echo "::error title=$SERVER_NAME::Could not check out the pinned BungeeCord #219 source commit."
+          echo "::error title=$SERVER_NAME::Could not check out the pinned BungeeCord #821 source commit."
           exit 1
         fi
         actual_commit="$(git -C "$bungee_source" rev-parse HEAD)"
@@ -343,35 +342,36 @@ if [[ "$SERVER_TYPE" == "VELOCITY" || "$SERVER_TYPE" == "BUNGEECORD" || "$SERVER
           exit 1
         fi
         if ! command -v mvn >/dev/null 2>&1; then
-          echo "::error title=$SERVER_NAME::Maven is required to reproduce BungeeCord build #219."
+          echo "::error title=$SERVER_NAME::Maven is required to reproduce BungeeCord build #821."
           exit 1
         fi
-        # Lombok 0.11.6 predates the JDK 8 compiler and its annotation
-        # processor no longer generates the accessors/constructors required
-        # by this historical source. A current Java 8-compatible Lombok
-        # processor preserves the old annotations while making the build reproducible.
-        if ! grep -Fq '<version>0.11.6</version>' "$bungee_source/pom.xml"; then
-          echo "::error title=$SERVER_NAME::The historical BungeeCord POM no longer has the expected Lombok version."
+        # This BungeeCord revision is a multi-module Maven build. The
+        # bootstrap module shades the proxy/API dependencies into the runnable
+        # BungeeCord.jar and keeps its historical Main-Class manifest.
+        if ! grep -Fq '<version>1.12.2</version>' "$bungee_source/pom.xml" ||
+           ! grep -Fq '<version>1.12.2.0</version>' "$bungee_source/pom.xml"; then
+          echo "::error title=$SERVER_NAME::The pinned BungeeCord #821 POM no longer has the expected Lombok baseline."
           exit 1
         fi
-        sed -i 's#<version>0.11.6</version>#<version>1.18.36</version>#' "$bungee_source/pom.xml"
+        sed -i 's#<version>1.12.2</version>#<version>1.18.36</version>#g' "$bungee_source/pom.xml"
+        sed -i 's#<version>1.12.2.0</version>#<version>1.18.20.0</version>#g' "$bungee_source/pom.xml"
         if ! (cd "$bungee_source" && mvn --batch-mode --no-transfer-progress \
-          -DskipTests -Dmaven.javadoc.skip=true -Dbuild.number=219 \
-          -pl proxy -am package); then
-          echo "::error title=$SERVER_NAME::Could not rebuild BungeeCord #219 from its pinned source commit."
+          -DskipTests -Dmaven.javadoc.skip=true -Dbuild.number=821 \
+          -pl bootstrap -am package); then
+          echo "::error title=$SERVER_NAME::Could not rebuild BungeeCord #821 from its pinned source commit."
           exit 1
         fi
-        bungee_jar="$bungee_source/proxy/target/BungeeCord-shaded.jar"
+        bungee_jar="$bungee_source/bootstrap/target/BungeeCord.jar"
         if [[ ! -s "$bungee_jar" ]] || ! unzip -tq "$bungee_jar" >/dev/null; then
-          echo "::error title=$SERVER_NAME::The rebuilt shaded BungeeCord #219 JAR is missing or invalid."
-          echo "::group::BungeeCord #219 build output"
-          find "$bungee_source/proxy/target" -maxdepth 1 -type f -name '*.jar' -printf '%f %s bytes\\n' 2>/dev/null || true
+          echo "::error title=$SERVER_NAME::The rebuilt BungeeCord #821 bootstrap JAR is missing or invalid."
+          echo "::group::BungeeCord #821 build output"
+          find "$bungee_source/bootstrap/target" -maxdepth 1 -type f -name '*.jar' -printf '%f %s bytes\\n' 2>/dev/null || true
           echo "::endgroup::"
           exit 1
         fi
-        cp "$bungee_jar" "$workdir/server/BungeeCord-219.jar"
+        cp "$bungee_jar" "$workdir/server/BungeeCord-821.jar"
         proxy_type=CUSTOM
-        proxy_args=(-e "BUNGEE_JAR_FILE=/server/BungeeCord-219.jar" -e CUSTOM_FAMILY=bungeecord)
+        proxy_args=(-e "BUNGEE_JAR_FILE=/server/BungeeCord-821.jar" -e CUSTOM_FAMILY=bungeecord)
       else
         : "${BUNGEE_SERVER_URL:?BUNGEE_SERVER_URL is required}"
         proxy_type=CUSTOM
