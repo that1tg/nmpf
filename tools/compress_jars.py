@@ -37,6 +37,22 @@ def outer_deflate_size(data):
     return len(compressor.compress(data) + compressor.flush())
 
 
+def order_entries(entries):
+    """Place DEFLATE-compressed entries first and stored entries last.
+
+    The outer Actions ZIP sees the complete JAR as one DEFLATE stream.
+    Grouping stored class/descriptor entries at the end lets that stream
+    compress their repeated structures together, reducing the outer payload.
+    """
+    return sorted(
+        entries,
+        key=lambda entry: (
+            entry[0].filename in STORED_ENTRIES,
+            -len(entry[2]),
+        ),
+    )
+
+
 def build_jar(entries):
     output = io.BytesIO()
     central_entries = []
@@ -97,8 +113,9 @@ def compress_jar(path):
             + ", ".join(sorted(missing))
         )
 
-    # Larger classes first produce a better single-stream outer ZIP compression.
-    raw_entries.sort(key=lambda entry: len(entry[2]), reverse=True)
+    # Group the stored entries at the end of the JAR for better outer ZIP
+    # compression. Keep descending sizes within each group for determinism.
+    raw_entries = order_entries(raw_entries)
 
     entries = []
     for info, name, data in raw_entries:
