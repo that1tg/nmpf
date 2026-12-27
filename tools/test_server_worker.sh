@@ -162,6 +162,12 @@ if [[ -n "${MODRINTH_PROJECTS:-}" ]]; then
   modrinth_args=(-e "MODRINTH_PROJECTS=$MODRINTH_PROJECTS")
 fi
 
+view_distance=3
+if [[ "$SERVER_TYPE" == "FORGE" && "$SERVER_VERSION" == "1.7.2" ]]; then
+  # Forge 1.7.2 rejects the smaller view distance used by newer test servers.
+  view_distance=6
+fi
+
 server_type="$SERVER_TYPE"
 custom_server_args=()
 version_args=(-e "VERSION=$SERVER_VERSION")
@@ -414,7 +420,7 @@ else
     -e MAX_PLAYERS=1 \
     -e ONLINE_MODE=FALSE \
     -e LEVEL_TYPE=flat \
-    -e VIEW_DISTANCE=3 \
+    -e "VIEW_DISTANCE=$view_distance" \
     -e SIMULATION_DISTANCE=2 \
     "${modrinth_args[@]}" \
     "${forge_args[@]}" \
