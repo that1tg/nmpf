@@ -48,6 +48,38 @@ class SelectPlatformTests(unittest.TestCase):
                     "itzg/minecraft-server:java8",
                 )
 
+    def test_forge_versions_include_legacy_172_and_skip_unsupported_gap(self):
+        promotions = {
+            "1.7.2-recommended": "10.12.2.1161",
+            "1.7.2-latest": "10.12.2.1161",
+            "1.7.10-recommended": "10.13.4.1558",
+            "1.7.10-latest": "10.13.4.1614",
+            "1.8.9-recommended": "11.15.1.2318",
+            "1.12.2-recommended": "14.23.5.2860",
+            "1.13.2-recommended": "25.0.223",
+            "1.13.2-latest": "25.0.223",
+        }
+        with patch.object(
+            selector,
+            "fetch_json",
+            return_value={"promos": promotions},
+        ):
+            recommended, latest, snapshot = selector.forge_versions()
+
+        versions = [record["version"] for record in recommended]
+        self.assertIn("1.7.2", versions)
+        self.assertIn("1.7.10", versions)
+        self.assertIn("1.13.2", versions)
+        self.assertNotIn("1.8.9", versions)
+        self.assertNotIn("1.12.2", versions)
+        self.assertEqual(versions[0], "1.7.2")
+        self.assertEqual(latest["version"], "1.13.2")
+        self.assertEqual(snapshot, None)
+        self.assertEqual(
+            next(record for record in recommended if record["version"] == "1.7.2")["image"],
+            "itzg/minecraft-server:java8",
+        )
+
     def test_forge_runtime_tracks_minecraft_java_baseline(self):
         self.assertEqual(
             selector.forge_runtime_image("1.17.1"),
@@ -223,6 +255,30 @@ class SelectPlatformTests(unittest.TestCase):
         self.assertEqual(matrix[0]["image"], "itzg/minecraft-server:java17")
         self.assertEqual(matrix[1]["image"], "itzg/minecraft-server:java21")
         self.assertEqual(matrix[2]["image"], "itzg/mc-proxy:java21")
+
+    def test_bungeecord_includes_historical_build_219_as_earliest_release(self):
+        release = {
+            "tag_name": "build/b2119",
+            "draft": False,
+            "prerelease": False,
+            "published_at": "2026-12-17T16:38:00Z",
+            "assets": [{
+                "name": "BungeeCord.jar",
+                "browser_download_url": "https://github.com/SpigotMC/BungeeCord/releases/download/build/b2119/BungeeCord.jar",
+            }],
+        }
+        with patch.object(selector, "fetch_json", return_value=[release]):
+            records, snapshot = selector.bungee_records()
+
+        self.assertEqual(records[0]["version"], "219")
+        self.assertEqual(records[0]["identity"], "build-219")
+        self.assertEqual(
+            records[0]["server_url"],
+            "https://hub.spigotmc.org/jenkins/job/BungeeCord/219/artifact/proxy/target/BungeeCord.jar",
+        )
+        self.assertEqual(records[0]["image"], "itzg/mc-proxy:java8")
+        self.assertEqual(records[-1]["version"], "2119")
+        self.assertIsNone(snapshot)
 
     def test_purpur_uses_official_build_metadata_and_download_url(self):
         base = "https://api.purpurmc.org/v2/purpur"
