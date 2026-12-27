@@ -22,6 +22,11 @@ public final class ForgeNmpf {
         CLIENT_SPEC=builder.build();
     }
     private NmpfRuntime runtime;
+    private static final String[] SERVER_EVENT_PACKAGES={
+            "net.minecraftforge.event.server.",
+            "net.minecraftforge.fmlserverevents.",
+            "net.minecraftforge.fml.event.server."
+    };
 
     public ForgeNmpf() {
         registerClientConfig();
@@ -29,41 +34,27 @@ public final class ForgeNmpf {
     }
 
     /*
-     * Forge 1.13 used FMLServer* events on MinecraftForge.EVENT_BUS.
-     * Forge 1.14-26.3 used Server* events on that bus.
+     * Forge 1.17 used FMLServer* events from fmlserverevents; older releases
+     * used fml.event.server, while newer releases use event.server.
      * Forge 26.4 moved to EventBus 7, where each event owns a BUS field.
      * Resolve both the event class and its bus reflectively so the universal
      * JAR never links against a loader-specific field or event descriptor.
      */
     private void registerServerLifecycle() {
-        registerServerEvent(
-                event -> startServer(event),
-                "net.minecraftforge.event.server.ServerStartedEvent",
-                "net.minecraftforge.fmlserverevents.FMLServerStartedEvent",
-                "net.minecraftforge.fml.event.server.FMLServerStartedEvent");
-        registerServerEvent(
-                event -> stopServer(),
-                "net.minecraftforge.event.server.ServerStoppingEvent",
-                "net.minecraftforge.fmlserverevents.FMLServerStoppingEvent",
-                "net.minecraftforge.fml.event.server.FMLServerStoppingEvent");
+        registerServerEvent("ServerStartedEvent",event -> startServer(event));
+        registerServerEvent("ServerStoppingEvent",event -> stopServer());
     }
 
-    private static void registerServerEvent(Consumer<Object> listener,String... eventNames) {
+    private static void registerServerEvent(String eventName,Consumer<Object> listener) {
         Class<?> eventType=null;
-        ClassNotFoundException missing=null;
-        for (String eventName:eventNames) {
+        for (String eventPackage:SERVER_EVENT_PACKAGES) {
             try {
-                eventType=Class.forName(eventName);
+                eventType=Class.forName(eventPackage+eventName);
                 break;
-            } catch (ClassNotFoundException error) {
-                if (missing==null) missing=error;
-                else missing.addSuppressed(error);
-            }
+            } catch (ClassNotFoundException ignored) {}
         }
-        if (eventType==null) {
-            throw new IllegalStateException(
-                    "Forge server lifecycle event is unavailable: "+String.join(", ",eventNames),missing);
-        }
+        if (eventType==null)
+            throw new IllegalStateException("Forge server lifecycle event is unavailable: "+eventName);
 
         Object bus=null;
         boolean eventSpecificBus=false;
