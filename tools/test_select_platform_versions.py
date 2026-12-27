@@ -256,6 +256,7 @@ class SelectPlatformTests(unittest.TestCase):
 
         matrix = [
             {"type": "QUILT", "version": "1.14.4", "image": "itzg/minecraft-server:java8"},
+            {"type": "QUILT", "version": "1.17.1", "image": "itzg/minecraft-server:java16"},
             {"type": "FORGE", "version": "1.16.4", "image": "itzg/minecraft-server:java8"},
             {"type": "PURPUR", "version": "1.17.1", "image": "old"},
             {"type": "PAPER", "version": "1.20.4", "image": "old"},
@@ -266,11 +267,12 @@ class SelectPlatformTests(unittest.TestCase):
             selector.apply_minecraft_java_metadata(matrix)
 
         self.assertEqual(matrix[0]["image"], "itzg/minecraft-server:java17")
-        self.assertEqual(matrix[1]["image"], "itzg/minecraft-server:java11")
-        self.assertEqual(matrix[2]["image"], "itzg/minecraft-server:java16")
-        self.assertEqual(matrix[3]["image"], "itzg/minecraft-server:java17")
-        self.assertEqual(matrix[4]["image"], "itzg/minecraft-server:java21")
-        self.assertEqual(matrix[5]["image"], "itzg/mc-proxy:java21")
+        self.assertEqual(matrix[1]["image"], "itzg/minecraft-server:java17")
+        self.assertEqual(matrix[2]["image"], "itzg/minecraft-server:java11")
+        self.assertEqual(matrix[3]["image"], "itzg/minecraft-server:java16")
+        self.assertEqual(matrix[4]["image"], "itzg/minecraft-server:java17")
+        self.assertEqual(matrix[5]["image"], "itzg/minecraft-server:java21")
+        self.assertEqual(matrix[6]["image"], "itzg/mc-proxy:java21")
 
     def test_bungeecord_includes_historical_build_219_as_earliest_release(self):
         release = {
