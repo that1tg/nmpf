@@ -43,6 +43,17 @@ class SelectPlatformTests(unittest.TestCase):
             "itzg/minecraft-server:java17",
         )
 
+    def test_spigot_117_builds_with_java16_but_runs_with_java17(self):
+        self.assertEqual(selector.spigot_build_java("1.17"), "16")
+        self.assertEqual(selector.spigot_build_java("1.17.1"), "16")
+        self.assertEqual(selector.java_image("1.17"), "itzg/minecraft-server:java17")
+
+    def test_spigot_build_java_matches_runtime_baseline_for_other_versions(self):
+        self.assertEqual(selector.spigot_build_java("1.16.5"), "8")
+        self.assertEqual(selector.spigot_build_java("1.18.2"), "17")
+        self.assertEqual(selector.spigot_build_java("1.20.6"), "17")
+        self.assertEqual(selector.spigot_build_java("1.21.1"), "21")
+
     def test_two_random_recommended_plus_latest_earliest_and_snapshot(self):
         records = release_records()
         snapshot = {"identity": "snapshot-newest", "version": "26.4-snapshot-10"}
