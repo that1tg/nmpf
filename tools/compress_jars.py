@@ -22,7 +22,6 @@ OUTER_COMPRESSION_LEVEL = 9
 STORED_ENTRIES = {
     "a/g.class",
     "a/h.class",
-    "a/l.class",
     "a/o.class",
     "a/p.class",
     "a/a.class",
@@ -37,7 +36,6 @@ STORED_ENTRIES = {
     "META-INF/neoforge.mods.toml",
     "a/i.class",
     "META-INF/mods.toml",
-    "a/u.class",
     "a/f.class",
     "a/z.class",
     "a/r.class",
