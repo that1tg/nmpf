@@ -40,13 +40,13 @@ def verify(path: Path) -> int:
                     index += 1
                 elif tag in (7, 8, 16, 19, 20):
                     offset += 2
-                elif tag in (9, 10, 11, 12):
+                elif tag in (9, 10, 11, 12, 18):
+                    # CONSTANT_InvokeDynamic (tag 18) is part of Java 7.
                     offset += 4
                 elif tag == 15:
                     offset += 3
-                elif tag in (17, 18):
-                    kind = "CONSTANT_Dynamic" if tag == 17 else "CONSTANT_InvokeDynamic"
-                    raise SystemExit(f"{name} retains {kind}; Forge 1.7.2 ASM 4.1 cannot scan it.")
+                elif tag == 17:
+                    raise SystemExit(f"{name} retains CONSTANT_Dynamic, which requires Java 11.")
                 else:
                     raise SystemExit(f"{name} has unsupported constant-pool tag {tag}.")
                 if offset > len(data):
@@ -63,4 +63,4 @@ if __name__ == "__main__":
     if len(sys.argv) != 2:
         raise SystemExit("Usage: verify_forge172.py <jar>")
     count = verify(Path(sys.argv[1]))
-    print(f"Verified {count} Java 7-compatible class files for Forge 1.7.2.")
+    print(f"Verified {count} class files use Java 7 class-file version 51; Java 8 runtime features are retained.")

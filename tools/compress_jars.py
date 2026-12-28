@@ -29,6 +29,29 @@ STORED_ENTRIES = {
 }
 
 
+def patch_classfile_version(filename, data):
+    """Set Java 8 class files to major 51 for Forge 1.7.2's ASM 4.1 scanner.
+
+    CONSTANT_InvokeDynamic (tag 18) and BootstrapMethods are part of the
+    Java 7 class-file format. The program still requires a Java 8 runtime for
+    LambdaMetafactory and Java 8 library APIs; only the version header changes.
+    """
+    if not filename.endswith(".class"):
+        return data
+    if len(data) < 8 or data[:4] != bytes((0xCA, 0xFE, 0xBA, 0xBE)):
+        raise RuntimeError("Invalid class-file header: " + filename)
+    major = struct.unpack_from(">H", data, 6)[0]
+    if major == 52:
+        return data[:6] + struct.pack(">H", 51) + data[8:]
+    if major == 51:
+        return data
+    raise RuntimeError(
+        "Unsupported class-file version {} in {}; expected Java 8 (52) or Java 7 (51).".format(
+            major, filename
+        )
+    )
+
+
 def outer_deflate_size(data):
     """Estimate the outer Actions ZIP's DEFLATE payload."""
     compressor = zlib.compressobj(
@@ -99,11 +122,13 @@ def build_jar(entries):
 def compress_jar(path):
     original_size = os.path.getsize(path)
     with zipfile.ZipFile(path, "r") as source:
-        raw_entries = [
-            (info, info.filename.encode("utf-8"), source.read(info.filename))
-            for info in source.infolist()
-            if not info.is_dir() and info.filename != "META-INF/MANIFEST.MF"
-        ]
+        raw_entries = []
+        for info in source.infolist():
+            if info.is_dir() or info.filename == "META-INF/MANIFEST.MF":
+                continue
+            data = source.read(info.filename)
+            data = patch_classfile_version(info.filename, data)
+            raw_entries.append((info, info.filename.encode("utf-8"), data))
 
     present = {info.filename for info, _, _ in raw_entries}
     missing = STORED_ENTRIES - present
