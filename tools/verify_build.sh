@@ -161,6 +161,10 @@ test -f "$packed_dir/$(class_path "$forge_gui_handler")"
 forge_legacy_config_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$forge_legacy_config")"
 forge_gui_screen_code="$(javap -p -classpath "$packed_dir:$jar" "$forge_gui_screen")"
 grep -Fq "net.minecraftforge.fml.client.config.GuiConfig" <<< "$forge_gui_screen_code"
+grep -Fq "public $forge_gui_screen(net.minecraft.client.gui.GuiScreen)" <<< "$forge_gui_screen_code" || {
+  echo "Forge config screen constructor is not public for reflective instantiation."
+  exit 1
+}
 for required in 'load(boolean)' 'configuration(boolean)' 'saveAndRead()' 'net.minecraftforge.common.config.Configuration'; do
   grep -Fq "$required" <<< "$forge_legacy_config_code" || {
     echo "Missing legacy Forge configuration reflection method or type: $required"

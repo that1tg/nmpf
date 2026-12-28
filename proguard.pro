@@ -135,7 +135,7 @@
     public void drawScreen(int,int,float);
 }
 
--keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen {
+-keep,allowobfuscation class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen {
     public <init>(net.minecraft.client.gui.GuiScreen);
 }
 
