@@ -41,7 +41,6 @@ RUNTIME_MANIFEST_ORIGINALS = (
 # Keep selected outer adapter classes uncompressed in the inner JAR so the
 # GitHub Actions ZIP compressor can share a dictionary across those classes.
 STORED_CLASS_ORIGINALS = (
-    "io.github.that1tg.nmpf.bootstrap.NmpfBootstrap",
     "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf",
     "io.github.that1tg.nmpf.platform.fabric.FabricModMenu",
     "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory",
@@ -52,6 +51,7 @@ STORED_CLASS_ORIGINALS = (
     "io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf",
     "io.github.that1tg.nmpf.platform.forge.ForgeNmpf",
     "io.github.that1tg.nmpf.platform.bukkit.NmpfPlugin",
+    "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory",
 )
 RESOURCE_ORDER = (
     "mcmod.info",
