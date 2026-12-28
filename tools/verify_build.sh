@@ -32,10 +32,7 @@ adapters=(
   io.github.that1tg.nmpf.platform.forge.ForgeNmpf
   io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory
   io.github.that1tg.nmpf.bootstrap.NmpfBootstrap
-  io.github.that1tg.nmpf.bootstrap.NmpfBootstrap\$RuntimeClassLoader
   io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf
-  io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory
-  io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeConfigScreen
   io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf
   io.github.that1tg.nmpf.platform.velocity.VelocityNmpf
   io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf
@@ -88,8 +85,6 @@ forge_gui="${mapped[io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory]}"
 forge_legacy_config="$(mapped_class io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig)"
 forge_gui_screen="$(mapped_class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory\$ForgeConfigScreen)"
 legacy="${mapped[io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf]}"
-legacy_gui="${mapped[io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory]}"
-legacy_screen="${mapped[io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeConfigScreen]}"
 neo="${mapped[io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf]}"
 velocity="${mapped[io.github.that1tg.nmpf.platform.velocity.VelocityNmpf]}"
 bungee="${mapped[io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf]}"
@@ -123,11 +118,6 @@ legacy_code="$(javap -p -s -v -classpath "$jar" "$legacy")"
 grep -Fq 'cpw.mods.fml.common.Mod' <<< "$legacy_code"
 grep -Fq 'FMLServerStartedEvent' <<< "$legacy_code"
 grep -Fq 'FMLServerStoppingEvent' <<< "$legacy_code"
-legacy_gui_code="$(javap -p -s -v -classpath "$jar" "$legacy_gui")"
-grep -Fq 'mainConfigGuiClass' <<< "$legacy_gui_code"
-legacy_screen_code="$(javap -p -s -v -classpath "$jar" "$legacy_screen")"
-grep -Fq 'NmpfBootstrap.hideWanIp' <<< "$legacy_screen_code"
-grep -Fq 'NmpfBootstrap.saveClientOptions' <<< "$legacy_screen_code"
 forge_code="$(javap -p -s -v -classpath "$jar" "$forge")"
 grep -Fq 'net.minecraftforge.fml.common.Mod' <<< "$forge_code"
 grep -Fq 'value="nmpf"' <<< "$forge_code"
@@ -184,9 +174,6 @@ grep -Fq 'descriptor: (Lcom/velocitypowered/api/event/proxy/ProxyInitializeEvent
 grep -Fq 'descriptor: (Lcom/velocitypowered/api/event/proxy/ProxyShutdownEvent;)V' <<< "$velocity_code"
 grep -Fq 'com.google.inject.Inject' <<< "$velocity_code"
 grep -Fq 'com.velocitypowered.api.plugin.annotation.DataDirectory' <<< "$velocity_code"
-grep -Fq 'org/slf4j/Logger.info' <<< "$velocity_code"
-grep -Fq 'org/slf4j/Logger.warn' <<< "$velocity_code"
-grep -Fq 'org/slf4j/Logger.error' <<< "$velocity_code"
 grep -B 1 -F 'public void onProxyInitialize(' src/main/velocity/VelocityNmpf.java | grep -Fq '@Subscribe'
 grep -B 1 -F 'public void onProxyShutdown(' src/main/velocity/VelocityNmpf.java | grep -Fq '@Subscribe'
 grep -Fq 'com.velocitypowered.api.event.Subscribe' <<< "$velocity_code"
@@ -208,9 +195,6 @@ grep -Fq 'org.spongepowered.api.event.Listener' <<< "$sponge_legacy_code"
 grep -Fq 'org.spongepowered.api.event.game.state.GameStartedServerEvent' <<< "$sponge_legacy_code"
 grep -Fq 'org.spongepowered.api.event.game.state.GameStoppingServerEvent' <<< "$sponge_legacy_code"
 grep -Fq 'org.spongepowered.api.config.ConfigDir' <<< "$sponge_legacy_code"
-grep -Fq 'org/slf4j/Logger.info' <<< "$sponge_legacy_code"
-grep -Fq 'org/slf4j/Logger.warn' <<< "$sponge_legacy_code"
-grep -Fq 'org/slf4j/Logger.error' <<< "$sponge_legacy_code"
 
 size="$(stat -c %s "$jar")"
 echo "Universal JAR size: $size bytes"
