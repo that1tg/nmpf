@@ -68,6 +68,7 @@ RESOURCE_ORDER = (
 )
 STORED_RESOURCE_ENTRIES = {
     RUNTIME_RESOURCE,
+    "mcmod.info",
     "velocity-plugin.json",
     "META-INF/sponge_plugins.json",
     "fabric.mod.json",
@@ -125,7 +126,7 @@ def build_runtime_bundle(class_entries, mapping):
 
     nested = io.BytesIO()
     with zipfile.ZipFile(nested, "w", compression=zipfile.ZIP_STORED) as archive:
-        for name in sorted(class_entries):
+        for name in sorted(class_entries, key=lambda name: (-len(class_entries[name]), name)):
             info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
             info.compress_type = zipfile.ZIP_STORED
             info.create_system = 3

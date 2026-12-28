@@ -81,6 +81,7 @@ class CompressionTests(unittest.TestCase):
         )
         self.assertTrue(expected_classes.issubset(stored))
         self.assertTrue(compressor.STORED_RESOURCE_ENTRIES.issubset(stored))
+        self.assertIn("mcmod.info", compressor.STORED_RESOURCE_ENTRIES)
 
         names = ["a/compressed.class"] + sorted(expected_classes)
         entries = [
@@ -165,14 +166,18 @@ class CompressionTests(unittest.TestCase):
         originals = compressor.RUNTIME_MANIFEST_ORIGINALS
         mapping = {name: name.replace(".", "/") for name in originals}
         classes = {}
-        for name in originals:
+        for index, name in enumerate(originals):
             path = mapping[name] + ".class"
-            classes[path] = b"\xca\xfe\xba\xbe\x00\x00\x00\x33"
+            classes[path] = b"\xca\xfe\xba\xbe\x00\x00\x00\x33" + bytes((65 + index,)) * (index * 13)
         compressed, raw_size, count = compressor.build_runtime_bundle(classes, mapping)
         raw = zlib.decompress(compressed)
         self.assertEqual(raw_size, len(raw))
         self.assertGreater(len(raw), len(compressed))
         with zipfile.ZipFile(io.BytesIO(raw)) as jar:
+            self.assertEqual(
+                jar.namelist(),
+                sorted(classes, key=lambda name: (-len(classes[name]), name))
+            )
             self.assertEqual(set(jar.namelist()), set(classes))
             self.assertEqual(count, len(originals))
             for name in originals:
