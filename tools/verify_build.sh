@@ -215,7 +215,93 @@ grep -Fq 'descriptor: (Ljava/nio/file/Path;Ljava/util/logging/Logger;Ljava/lang/
   echo "The reflected NmpfRuntime constructor descriptor changed."
   exit 1
 }
-grep -Eq '^[[:space:]]+boolean hideWanIp -> hideWanIp
+grep -Fq 'public static volatile boolean hideWanIp;' <<< "$runtime_options_code" || {
+  echo "The reflected NmpfRuntime.hideWanIp field is not public."
+  exit 1
+}
+grep -Eq '^[[:space:]]+public static volatile boolean hideWanIp -> hideWanIp
+
+bukkit_code="$(javap -p -s -v -classpath "$jar" "$bukkit")"
+grep -Fq 'onEnable' <<< "$bukkit_code"
+grep -Fq 'onDisable' <<< "$bukkit_code"
+velocity_code="$(javap -p -s -v -classpath "$jar" "$velocity")"
+grep -Fq 'descriptor: (Lcom/velocitypowered/api/event/proxy/ProxyInitializeEvent;)V' <<< "$velocity_code"
+grep -Fq 'descriptor: (Lcom/velocitypowered/api/event/proxy/ProxyShutdownEvent;)V' <<< "$velocity_code"
+grep -Fq 'com.google.inject.Inject' <<< "$velocity_code"
+grep -Fq 'com.velocitypowered.api.plugin.annotation.DataDirectory' <<< "$velocity_code"
+grep -B 1 -F 'public void onProxyInitialize(' src/main/velocity/VelocityNmpf.java | grep -Fq '@Subscribe'
+grep -B 1 -F 'public void onProxyShutdown(' src/main/velocity/VelocityNmpf.java | grep -Fq '@Subscribe'
+grep -Fq 'com.velocitypowered.api.event.Subscribe' <<< "$velocity_code"
+
+bungee_code="$(javap -p -s -v -classpath "$jar" "$bungee")"
+grep -Fq 'net.md_5.bungee.api.plugin.Plugin' <<< "$bungee_code"
+grep -Fq 'onEnable' <<< "$bungee_code"
+grep -Fq 'onDisable' <<< "$bungee_code"
+sponge_code="$(javap -p -s -v -classpath "$jar" "$sponge")"
+grep -Fq 'org.spongepowered.plugin.builtin.jvm.Plugin' <<< "$sponge_code"
+grep -Fq 'org.spongepowered.api.event.Listener' <<< "$sponge_code"
+grep -Fq 'org.spongepowered.api.event.lifecycle.StartedEngineEvent' <<< "$sponge_code"
+grep -Fq 'org.spongepowered.api.event.lifecycle.StoppingEngineEvent' <<< "$sponge_code"
+grep -Fq 'org.spongepowered.api.config.ConfigDir' <<< "$sponge_code"
+grep -Fq 'org.spongepowered.api.Server' <<< "$sponge_code"
+sponge_legacy_code="$(javap -p -s -v -classpath "$jar" "$sponge_legacy")"
+grep -Fq 'org.spongepowered.api.plugin.Plugin' <<< "$sponge_legacy_code"
+grep -Fq 'org.spongepowered.api.event.Listener' <<< "$sponge_legacy_code"
+grep -Fq 'org.spongepowered.api.event.game.state.GameStartedServerEvent' <<< "$sponge_legacy_code"
+grep -Fq 'org.spongepowered.api.event.game.state.GameStoppingServerEvent' <<< "$sponge_legacy_code"
+grep -Fq 'org.spongepowered.api.config.ConfigDir' <<< "$sponge_legacy_code"
+
+size="$(stat -c %s "$jar")"
+echo "Universal JAR size: $size bytes"
+if (( size >= max_size )); then
+  echo "::error::Universal JAR is $size bytes; the $max_size-byte size limit is exceeded."
+  exit 1
+fi
+ "$mapping" || {
+  echo "The reflected NmpfRuntime.hideWanIp field name was changed by ProGuard."
+  exit 1
+}
+
+bukkit_code="$(javap -p -s -v -classpath "$jar" "$bukkit")"
+grep -Fq 'onEnable' <<< "$bukkit_code"
+grep -Fq 'onDisable' <<< "$bukkit_code"
+velocity_code="$(javap -p -s -v -classpath "$jar" "$velocity")"
+grep -Fq 'descriptor: (Lcom/velocitypowered/api/event/proxy/ProxyInitializeEvent;)V' <<< "$velocity_code"
+grep -Fq 'descriptor: (Lcom/velocitypowered/api/event/proxy/ProxyShutdownEvent;)V' <<< "$velocity_code"
+grep -Fq 'com.google.inject.Inject' <<< "$velocity_code"
+grep -Fq 'com.velocitypowered.api.plugin.annotation.DataDirectory' <<< "$velocity_code"
+grep -B 1 -F 'public void onProxyInitialize(' src/main/velocity/VelocityNmpf.java | grep -Fq '@Subscribe'
+grep -B 1 -F 'public void onProxyShutdown(' src/main/velocity/VelocityNmpf.java | grep -Fq '@Subscribe'
+grep -Fq 'com.velocitypowered.api.event.Subscribe' <<< "$velocity_code"
+
+bungee_code="$(javap -p -s -v -classpath "$jar" "$bungee")"
+grep -Fq 'net.md_5.bungee.api.plugin.Plugin' <<< "$bungee_code"
+grep -Fq 'onEnable' <<< "$bungee_code"
+grep -Fq 'onDisable' <<< "$bungee_code"
+sponge_code="$(javap -p -s -v -classpath "$jar" "$sponge")"
+grep -Fq 'org.spongepowered.plugin.builtin.jvm.Plugin' <<< "$sponge_code"
+grep -Fq 'org.spongepowered.api.event.Listener' <<< "$sponge_code"
+grep -Fq 'org.spongepowered.api.event.lifecycle.StartedEngineEvent' <<< "$sponge_code"
+grep -Fq 'org.spongepowered.api.event.lifecycle.StoppingEngineEvent' <<< "$sponge_code"
+grep -Fq 'org.spongepowered.api.config.ConfigDir' <<< "$sponge_code"
+grep -Fq 'org.spongepowered.api.Server' <<< "$sponge_code"
+sponge_legacy_code="$(javap -p -s -v -classpath "$jar" "$sponge_legacy")"
+grep -Fq 'org.spongepowered.api.plugin.Plugin' <<< "$sponge_legacy_code"
+grep -Fq 'org.spongepowered.api.event.Listener' <<< "$sponge_legacy_code"
+grep -Fq 'org.spongepowered.api.event.game.state.GameStartedServerEvent' <<< "$sponge_legacy_code"
+grep -Fq 'org.spongepowered.api.event.game.state.GameStoppingServerEvent' <<< "$sponge_legacy_code"
+grep -Fq 'org.spongepowered.api.config.ConfigDir' <<< "$sponge_legacy_code"
+
+size="$(stat -c %s "$jar")"
+echo "Universal JAR size: $size bytes"
+if (( size >= max_size )); then
+  echo "::error::Universal JAR is $size bytes; the $max_size-byte size limit is exceeded."
+  exit 1
+fi
+ "$mapping" || {
+  echo "The reflected NmpfRuntime.hideWanIp field name was changed by ProGuard."
+  exit 1
+}
 
 bukkit_code="$(javap -p -s -v -classpath "$jar" "$bukkit")"
 grep -Fq 'onEnable' <<< "$bukkit_code"
