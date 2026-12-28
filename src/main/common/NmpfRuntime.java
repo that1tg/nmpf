@@ -32,7 +32,7 @@ public final class NmpfRuntime {
     private boolean closeOnStop = true, started;
     private volatile boolean stopped;
     private ScheduledExecutorService executor;
-    private Thread shutdownHook, networkThread;
+    private Thread shutdownHook, networkThread, cleanupThread;
 
     public NmpfRuntime(Path directory, Log log) {
         this(directory, log, null);
@@ -93,13 +93,21 @@ public final class NmpfRuntime {
 
     public void stop() {
         ScheduledExecutorService service;
+        boolean interrupted = false;
         synchronized (this) {
-            if (stopped) return;
+            if (stopped) {
+                while (cleanupThread != null && cleanupThread != Thread.currentThread()) {
+                    try { wait(); }
+                    catch (InterruptedException e) { interrupted = true; }
+                }
+                if (interrupted) Thread.currentThread().interrupt();
+                return;
+            }
             stopped = true;
+            cleanupThread = Thread.currentThread();
             service = executor;
             executor = null;
         }
-        boolean interrupted = false;
         try {
             shutdownLog("Shutdown requested.");
             if (shutdownHook != null) {
@@ -131,6 +139,10 @@ public final class NmpfRuntime {
             }
         } finally {
             shutdownLog("Cleanup done.");
+            synchronized (this) {
+                cleanupThread = null;
+                notifyAll();
+            }
             if (interrupted) Thread.currentThread().interrupt();
         }
     }
