@@ -171,15 +171,15 @@ public final class NmpfRuntime {
         }
         String value = settings.getProperty("close-ports-on-stop");
         if (value != null) {
-            value = value.replace("'", "").replace("\\"", "").trim();
+            value = value.replace("'", "").trim();
             if ("true".equalsIgnoreCase(value)) closeOnStop = true;
             else if ("false".equalsIgnoreCase(value)) closeOnStop = false;
             else throw new IOException("close-ports-on-stop must be true or false");
         }
-        value = settings.getProperty("gateway", "automatic").replace("'", "").replace("\\"", "").trim();
+        value = settings.getProperty("gateway", "automatic").replace("'", "").trim();
         if (!value.isEmpty() && !"automatic".equalsIgnoreCase(value) && !"auto".equalsIgnoreCase(value))
             client = NmpfClient.forGateway(value);
-        value = settings.getProperty("protocol", "automatic").replace("'", "").replace("\\"", "").trim();
+        value = settings.getProperty("protocol", "automatic").replace("'", "").trim();
         if (value.isEmpty() || "automatic".equalsIgnoreCase(value) || "auto".equalsIgnoreCase(value)) {
             mappingProtocol = null;
         } else if ("upnp".equalsIgnoreCase(value) || "upnp-igd".equalsIgnoreCase(value)) {
@@ -192,9 +192,9 @@ public final class NmpfRuntime {
             throw new IOException("Unknown protocol " + value);
         }
         value = settings.getProperty("tcp");
-        if (value != null) tcp = parsePorts(value.replace("'", "").replace("\\"", "").trim());
+        if (value != null) tcp = parsePorts(value.replace("'", "").trim());
         value = settings.getProperty("udp");
-        if (value != null) udp = parsePorts(value.replace("'", "").replace("\\"", "").trim());
+        if (value != null) udp = parsePorts(value.replace("'", "").trim());
         writeLog(0, "Config: " + config.toAbsolutePath());
     }
 
