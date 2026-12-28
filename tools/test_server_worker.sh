@@ -443,6 +443,7 @@ if [[ "$SERVER_TYPE" == "VELOCITY" || "$SERVER_TYPE" == "BUNGEECORD" || "$SERVER
 else
   docker run -d --pull=never --name "$container" \
     -e EULA=TRUE \
+    -e NMPF_SHUTDOWN_TRACE=true \
     -e TYPE="$server_type" \
     "${custom_server_args[@]}" \
     "${version_args[@]}" \

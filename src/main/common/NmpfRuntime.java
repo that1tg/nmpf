@@ -323,7 +323,19 @@ public final class NmpfRuntime {
     }
 
     private void shutdownLog(String message) {
-        writeLog(0, "[NMPF] " + message);
+        String line = "[NMPF] " + message;
+        writeLog(0, line);
+        // Some server launchers close their logging backend before JVM shutdown
+        // hooks execute. Integration tests opt into this durable trace so they
+        // can still verify that graceful NMPF cleanup ran.
+        if ("true".equalsIgnoreCase(System.getenv("NMPF_SHUTDOWN_TRACE"))) {
+            try {
+                Path trace = Paths.get(System.getProperty("java.io.tmpdir"), "nmpf-shutdown.log");
+                Files.write(trace, (line + System.lineSeparator()).getBytes(StandardCharsets.UTF_8),
+                        StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     private void writeLog(int level, String message) {
