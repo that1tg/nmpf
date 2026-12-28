@@ -10,18 +10,14 @@ import java.nio.file.Path;
 
 public final class VelocityNmpf {
     @Inject @DataDirectory private Path directory;
-    private Object runtime;
 
     @Subscribe
     public void onProxyInitialize(ProxyInitializeEvent event) {
-        runtime = NmpfBootstrap.start(directory, null);
+        NmpfBootstrap.start(directory, null);
     }
 
     @Subscribe
     public void onProxyShutdown(ProxyShutdownEvent event) {
-        if (runtime != null) {
-            NmpfBootstrap.stop(runtime);
-            runtime = null;
-        }
+        NmpfBootstrap.stop();
     }
 }

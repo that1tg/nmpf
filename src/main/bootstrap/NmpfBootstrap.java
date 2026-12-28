@@ -25,10 +25,12 @@ public final class NmpfBootstrap {
     private static final String FORGE_CONFIG = "io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig";
     private static final String FORGE_SCREEN = "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen";
     private static volatile URLClassLoader runtimeLoader;
+    private static Object activeRuntime;
 
 
-    public static Object start(Path directory, Object server) {
+    public static synchronized void start(Path directory, Object server) {
         if (directory == null) throw new IllegalArgumentException("NMPF directory is required");
+        stop();
         try {
             ClassLoader loader = runtimeLoader();
             Class<?> runtime = loader.loadClass(RUNTIME);
@@ -39,18 +41,19 @@ public final class NmpfBootstrap {
                 else target.severe(message);
             };
             Constructor<?> constructor = runtime.getConstructor(Path.class, BiConsumer.class, Object.class);
-            Object instance = constructor.newInstance(directory, logger, server);
-            runtime.getMethod("start").invoke(instance);
-            return instance;
+            activeRuntime = constructor.newInstance(directory, logger, server);
+            runtime.getMethod("start").invoke(activeRuntime);
         } catch (Exception error) {
             throw failure("start", error);
         }
     }
 
-    public static void stop(Object runtime) {
-        if (runtime == null) return;
+    public static synchronized void stop() {
+        Object current = activeRuntime;
+        activeRuntime = null;
+        if (current == null) return;
         try {
-            runtime.getClass().getMethod("stop").invoke(runtime);
+            current.getClass().getMethod("stop").invoke(current);
         } catch (Exception error) {
             throw failure("stop", error);
         }

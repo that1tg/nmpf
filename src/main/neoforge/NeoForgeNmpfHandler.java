@@ -21,7 +21,6 @@ public final class NeoForgeNmpfHandler {
         CLIENT_SPEC=builder.build();
     }
     private final Path directory=FMLPaths.CONFIGDIR.get().resolve("nmpf");
-    private Object runtime;
 
     public NeoForgeNmpfHandler(ModContainer container) {
         registerClientConfig(container);
@@ -73,11 +72,10 @@ public final class NeoForgeNmpfHandler {
     private void startServer(Object event) {
         if (isClient()) NmpfBootstrap.setHideWanIp(HIDE_WAN_IP.get());
         else NmpfBootstrap.setHideWanIp(false);
-        if (runtime!=null) NmpfBootstrap.stop(runtime);
-        runtime=NmpfBootstrap.start(directory,serverFrom(event));
+        NmpfBootstrap.start(directory,serverFrom(event));
     }
     private void stopServer() {
-        if (runtime!=null) { NmpfBootstrap.stop(runtime); runtime=null; }
+        NmpfBootstrap.stop();
     }
     private static boolean isClient() {
         try {

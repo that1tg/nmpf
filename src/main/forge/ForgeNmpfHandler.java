@@ -9,7 +9,6 @@ import java.util.function.Consumer;
 
 /** Reflective lifecycle bridge for the Forge 1.8 through current Forge generations. */
 public final class ForgeNmpfHandler {
-    private Object runtime;
     private Object modernHideWanIpValue;
     private boolean legacyFml;
 
@@ -163,7 +162,6 @@ public final class ForgeNmpfHandler {
     }
 
     private void startServer(Object event) {
-        if (runtime!=null) NmpfBootstrap.stop(runtime);
         if (legacyFml) {
             NmpfBootstrap.setHideWanIp(
                     NmpfBootstrap.loadForgeClientConfig(NmpfBootstrap.hideWanIp()));
@@ -177,7 +175,7 @@ public final class ForgeNmpfHandler {
                 NmpfBootstrap.setHideWanIp(false);
             }
         }
-        runtime=NmpfBootstrap.start(new File("config","nmpf").toPath(),serverFrom(event));
+        NmpfBootstrap.start(new File("config","nmpf").toPath(),serverFrom(event));
     }
 
     private static boolean isClientDist() {
@@ -190,7 +188,7 @@ public final class ForgeNmpfHandler {
     }
 
     private void stopServer() {
-        if (runtime!=null) { NmpfBootstrap.stop(runtime); runtime=null; }
+        NmpfBootstrap.stop();
     }
 
     private static Object serverFrom(Object event) {

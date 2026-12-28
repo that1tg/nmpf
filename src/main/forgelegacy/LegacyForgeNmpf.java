@@ -8,7 +8,6 @@ import java.io.File;
 
 @Mod(modid = "nmpf", name = "NMPF", version = "1.0.0")
 public final class LegacyForgeNmpf {
-    private Object runtime;
     private final File directory = new File("config", "nmpf");
 
     public LegacyForgeNmpf() {
@@ -22,14 +21,11 @@ public final class LegacyForgeNmpf {
         try {
             server = event.getClass().getMethod("getServer").invoke(event);
         } catch (Exception ignored) { }
-        runtime = NmpfBootstrap.start(directory.toPath(), server);
+        NmpfBootstrap.start(directory.toPath(), server);
     }
 
     @Mod.EventHandler
     public void onServerStopping(FMLServerStoppingEvent event) {
-        if (runtime != null) {
-            NmpfBootstrap.stop(runtime);
-            runtime = null;
-        }
+        NmpfBootstrap.stop();
     }
 }

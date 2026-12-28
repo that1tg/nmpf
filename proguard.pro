@@ -87,8 +87,8 @@
 # The bootstrap is directly referenced by the outer adapters, with additional
 # entrypoints selected reflectively by Forge and legacy GUI factories.
 -keep,allowoptimization class io.github.that1tg.nmpf.bootstrap.NmpfBootstrap {
-    public static java.lang.Object start(java.nio.file.Path,java.lang.Object);
-    public static void stop(java.lang.Object);
+    public static void start(java.nio.file.Path,java.lang.Object);
+    public static void stop();
     public static void loadClientOptions(java.nio.file.Path);
     public static void saveClientOptions();
     public static boolean hideWanIp();

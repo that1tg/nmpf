@@ -13,20 +13,14 @@ import org.spongepowered.api.plugin.Plugin;
 @Plugin(id = "nmpf", name = "NMPF", version = "1.0.0")
 public final class SpongeLegacyNmpf {
     @Inject @ConfigDir(sharedRoot = false) private Path directory;
-    private Object runtime;
 
     @Listener
     public void onServerStart(GameStartedServerEvent event) {
-        if (runtime == null) {
-            runtime = NmpfBootstrap.start(directory, null);
-        }
+        NmpfBootstrap.start(directory, null);
     }
 
     @Listener
     public void onServerStop(GameStoppingServerEvent event) {
-        if (runtime != null) {
-            NmpfBootstrap.stop(runtime);
-            runtime = null;
-        }
+        NmpfBootstrap.stop();
     }
 }

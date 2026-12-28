@@ -30,18 +30,17 @@ public final class FabricNmpfHandler {
 
     private static void watchIntegratedServer(Path directory) {
         Object active=null;
-        Object runtime=null;
         while (!Thread.currentThread().isInterrupted()) {
             Object server=integratedServer();
             if (server!=active) {
-                if (runtime!=null) NmpfBootstrap.stop(runtime);
-                runtime=server==null?null:NmpfBootstrap.start(directory,server);
+                NmpfBootstrap.stop();
+                if (server!=null) NmpfBootstrap.start(directory,server);
                 active=server;
             }
             try { Thread.sleep(750L); }
             catch (InterruptedException error) { Thread.currentThread().interrupt(); }
         }
-        if (runtime!=null) NmpfBootstrap.stop(runtime);
+        NmpfBootstrap.stop();
     }
 
     private static Object integratedServer() {
