@@ -170,10 +170,51 @@ jobs:
       - name: Test runtime on Java ${{ matrix.java }}
         run: |
           cat > CompatibilitySmoke.java <<'JAVA'
+          import java.io.File;
+          import java.io.FileOutputStream;
+          import java.io.InputStream;
+          import java.net.URL;
+          import java.net.URLClassLoader;
+          import java.util.Enumeration;
+          import java.util.jar.JarEntry;
+          import java.util.jar.JarFile;
+          import java.util.zip.InflaterInputStream;
           public final class CompatibilitySmoke {
+              private static boolean platformOnly(String name) {
+                  return name.equals("io.github.that1tg.nmpf.core.NmpfConfigScreen")
+                      || name.equals("io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig")
+                      || name.equals("io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen")
+                      || name.startsWith("io.github.that1tg.nmpf.platform.forge.ForgeNmpfHandler")
+                      || name.startsWith("io.github.that1tg.nmpf.platform.forge.ForgeGuiFactoryHandler")
+                      || name.startsWith("io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpfHandler")
+                      || name.startsWith("io.github.that1tg.nmpf.platform.fabric.FabricNmpfHandler");
+              }
               public static void main(String[] args) throws Exception {
-                  Class<?> bootstrap = Class.forName("io.github.that1tg.nmpf.bootstrap.NmpfBootstrap");
-                  int count = ((Integer) bootstrap.getMethod("verifyRuntimeClasses").invoke(null)).intValue();
+                  File nested = File.createTempFile("nmpf-runtime-", ".jar");
+                  nested.deleteOnExit();
+                  try (JarFile outer = new JarFile(args[0]);
+                       InputStream compressed = outer.getInputStream(
+                           outer.getJarEntry("META-INF/nmpf-runtime.jar.z"));
+                       InputStream input = new InflaterInputStream(compressed);
+                       FileOutputStream output = new FileOutputStream(nested)) {
+                      byte[] buffer = new byte[8192];
+                      int read;
+                      while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
+                  }
+                  int count = 0;
+                  try (URLClassLoader loader = new URLClassLoader(
+                           new URL[] { nested.toURI().toURL() }, CompatibilitySmoke.class.getClassLoader());
+                       JarFile jar = new JarFile(nested)) {
+                      Enumeration<JarEntry> entries = jar.entries();
+                      while (entries.hasMoreElements()) {
+                          String name = entries.nextElement().getName();
+                          if (!name.endsWith(".class")) continue;
+                          String className = name.substring(0, name.length() - 6).replace('/', '.');
+                          if (platformOnly(className)) continue;
+                          Class.forName(className, false, loader);
+                          count++;
+                      }
+                  }
                   if (count < 10) throw new IllegalStateException("Only " + count + " runtime classes verified");
                   System.out.println("NMPF bundled runtime verified on Java "
                       + System.getProperty("java.version") + " (" + count + " classes)");

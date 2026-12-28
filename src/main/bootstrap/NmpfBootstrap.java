@@ -14,9 +14,6 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Enumeration;
-import java.util.jar.JarEntry;
-import java.util.jar.JarFile;
 import java.util.logging.Logger;
 import java.util.zip.InflaterInputStream;
 
@@ -30,7 +27,6 @@ public final class NmpfBootstrap implements InvocationHandler {
     private static final String FORGE_CONFIG = "io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig";
     private static final String FORGE_SCREEN = "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen";
     private static volatile URLClassLoader runtimeLoader;
-    private static volatile File runtimeJar;
 
     private NmpfBootstrap() { }
 
@@ -142,42 +138,9 @@ public final class NmpfBootstrap implements InvocationHandler {
 
     public static Object createForgeConfigScreen(Object parent) {
         try {
-            Class<?> screen = forgeConfigScreenClass();
-            for (Constructor<?> constructor : screen.getConstructors()) {
-                Class<?>[] parameters = constructor.getParameterTypes();
-                if (parameters.length == 1 && parameters[0].isInstance(parent))
-                    return constructor.newInstance(parent);
-            }
-            throw new NoSuchMethodException("Forge config screen parent constructor");
+            return forgeConfigScreenClass().getConstructors()[0].newInstance(parent);
         } catch (Exception error) {
             throw failure("create Forge config screen", error);
-        }
-    }
-
-    /** CI smoke test: verify all platform-neutral bundled classes under full JVM verification. */
-    public static int verifyRuntimeClasses() {
-        try {
-            ClassLoader loader = runtimeLoader();
-            int count = 0;
-            try (JarFile jar = new JarFile(runtimeJar)) {
-                Enumeration<JarEntry> entries = jar.entries();
-                while (entries.hasMoreElements()) {
-                    String entry = entries.nextElement().getName();
-                    if (!entry.endsWith(".class")) continue;
-                    String name = entry.substring(0, entry.length() - 6).replace('/', '.');
-                    if (CONFIG_SCREEN.equals(name) || FORGE_CONFIG.equals(name)
-                            || FORGE_SCREEN.equals(name)
-                            || name.equals("io.github.that1tg.nmpf.platform.forge.ForgeNmpfHandler")
-                            || name.equals("io.github.that1tg.nmpf.platform.forge.ForgeGuiFactoryHandler")
-                            || name.equals("io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpfHandler")
-                            || name.equals("io.github.that1tg.nmpf.platform.fabric.FabricNmpfHandler")) continue;
-                    Class.forName(name, false, loader);
-                    count++;
-                }
-            }
-            return count;
-        } catch (Exception error) {
-            throw failure("verify runtime bundle", error);
         }
     }
 
@@ -233,7 +196,6 @@ public final class NmpfBootstrap implements InvocationHandler {
             }
             current = new URLClassLoader(new URL[] { file.toURI().toURL() },
                     NmpfBootstrap.class.getClassLoader());
-            runtimeJar = file;
             runtimeLoader = current;
             return current;
         }
@@ -250,9 +212,6 @@ public final class NmpfBootstrap implements InvocationHandler {
             else logger.severe(message);
             return null;
         }
-        if ("toString".equals(method.getName())) return "NMPF Log Bridge";
-        if ("hashCode".equals(method.getName())) return Integer.valueOf(System.identityHashCode(proxy));
-        if ("equals".equals(method.getName())) return Boolean.valueOf(proxy == args[0]);
         return null;
     }
 }

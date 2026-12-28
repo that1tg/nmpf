@@ -76,8 +76,6 @@ while IFS= read -r class_file; do
     exit 1
   fi
 done < <(find "$packed_dir" -type f -name '*.class' -print)
-bootstrap_code="$(javap -p -s -v -classpath "$jar" io.github.that1tg.nmpf.bootstrap.NmpfBootstrap)"
-grep -Fq 'verifyRuntimeClasses' <<< "$bootstrap_code"
 for source in io.github.that1tg.nmpf.core.NmpfConfigScreen io.github.that1tg.nmpf.core.NmpfClientOptions io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory\$ForgeConfigScreen; do
   target="$(mapped_class "$source")"
   test -n "$target" || { echo "Missing ProGuard mapping for packed class $source"; exit 1; }
