@@ -89,21 +89,14 @@
 -keep,allowoptimization class io.github.that1tg.nmpf.bootstrap.NmpfBootstrap {
     public static void start(java.nio.file.Path,java.lang.Object);
     public static void stop();
-    public static void loadClientOptions(java.nio.file.Path);
-    public static void saveClientOptions();
-    public static boolean hideWanIp();
-    public static void setHideWanIp(boolean);
-    public static boolean clientConfigAvailable();
-    public static java.lang.Object createClientConfigScreen(java.lang.Object,java.lang.String);
-    public static boolean loadForgeClientConfig(boolean);
-    public static java.lang.Object forgeClientConfiguration(boolean);
-    public static boolean saveForgeClientConfig();
-    public static java.lang.Class forgeConfigScreenClass();
-    public static java.lang.Object createForgeConfigScreen(java.lang.Object);
+    public static java.lang.Object call(java.lang.String,java.lang.String,java.lang.Class[],java.lang.Object[]);
+    public static boolean getBoolean(java.lang.String,java.lang.String);
+    public static void setBoolean(java.lang.String,java.lang.String,boolean);
+    public static java.lang.Object createNestedHandler(java.lang.String);
+    public static java.lang.Object createNestedHandler(java.lang.String,java.lang.Class[],java.lang.Object[]);
+    public static java.lang.Object invokeNested(java.lang.Object,java.lang.String,java.lang.Class[],java.lang.Object[]);
     public static java.lang.Class nestedClass(java.lang.String);
-    public java.lang.Object invoke(java.lang.Object,java.lang.reflect.Method,java.lang.Object[]);
 }
-
 # Preserve only methods reached reflectively in the nested runtime.
 -keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.core.NmpfRuntime {
     public <init>(java.nio.file.Path,java.util.function.BiConsumer,java.lang.Object);
@@ -123,9 +116,9 @@
 }
 
 -keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig {
-    static boolean load(boolean);
-    static net.minecraftforge.common.config.Configuration configuration(boolean);
-    static boolean saveAndRead();
+    public static boolean load(boolean);
+    public static net.minecraftforge.common.config.Configuration configuration(boolean);
+    public static boolean saveAndRead();
 }
 
 # Legacy Forge discovers its factory and screen through string-based metadata.

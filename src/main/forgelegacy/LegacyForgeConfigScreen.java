@@ -22,13 +22,13 @@ public final class LegacyForgeConfigScreen extends GuiScreen {
     }
 
     private String hideWanIpLabel() {
-        return "Hide WAN IP: " + (NmpfBootstrap.hideWanIp() ? "ON" : "OFF");
+        return "Hide WAN IP: " + (NmpfBootstrap.getBoolean("io.github.that1tg.nmpf.core.NmpfClientOptions", "hideWanIp") ? "ON" : "OFF");
     }
 
     protected void actionPerformed(GuiButton button) {
         if (!button.enabled) return;
         if (button.id == 0) {
-            NmpfBootstrap.setHideWanIp(!NmpfBootstrap.hideWanIp());
+            NmpfBootstrap.setBoolean("io.github.that1tg.nmpf.core.NmpfClientOptions", "hideWanIp", !NmpfBootstrap.getBoolean("io.github.that1tg.nmpf.core.NmpfClientOptions", "hideWanIp"));
             hideWanIpButton.displayString = hideWanIpLabel();
         } else if (button.id == 1) {
             mc.displayGuiScreen(parent);
@@ -36,7 +36,7 @@ public final class LegacyForgeConfigScreen extends GuiScreen {
     }
 
     public void onGuiClosed() {
-        NmpfBootstrap.saveClientOptions();
+        NmpfBootstrap.call("io.github.that1tg.nmpf.core.NmpfClientOptions", "save", new Class<?>[0]);
     }
 
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {

@@ -15,9 +15,10 @@ public final class ForgeGuiFactoryHandler {
     public ForgeGuiFactoryHandler() {}
 
     public void initialize(Minecraft minecraftInstance) {
-        NmpfBootstrap.loadClientOptions(new File("config","nmpf").toPath());
-        NmpfBootstrap.setHideWanIp(
-                NmpfBootstrap.loadForgeClientConfig(NmpfBootstrap.hideWanIp()));
+        NmpfBootstrap.call("io.github.that1tg.nmpf.core.NmpfClientOptions", "load", new Class<?>[] { java.nio.file.Path.class }, new File("config","nmpf").toPath());
+        NmpfBootstrap.setBoolean("io.github.that1tg.nmpf.core.NmpfClientOptions", "hideWanIp", Boolean.TRUE.equals(
+                NmpfBootstrap.call("io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig", "load", new Class<?>[] { boolean.class },
+                        NmpfBootstrap.getBoolean("io.github.that1tg.nmpf.core.NmpfClientOptions", "hideWanIp"))));
         try {
             Object bus=MinecraftForge.EVENT_BUS;
             bus.getClass().getMethod("register",Object.class).invoke(bus,this);
@@ -28,18 +29,20 @@ public final class ForgeGuiFactoryHandler {
 
     @SuppressWarnings("unchecked")
     public Class<? extends GuiScreen> mainConfigGuiClass() {
-        return (Class<? extends GuiScreen>)NmpfBootstrap.forgeConfigScreenClass();
+        return (Class<? extends GuiScreen>)NmpfBootstrap.nestedClass("io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen");
     }
 
     public GuiScreen createConfigGui(GuiScreen parentScreen) {
-        return (GuiScreen)NmpfBootstrap.createForgeConfigScreen(parentScreen);
+        return (GuiScreen)NmpfBootstrap.createNestedHandler("io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen",
+                new Class<?>[] { GuiScreen.class }, parentScreen);
     }
 
     @SubscribeEvent
     public void onConfigChanged(ConfigChangedEvent.OnConfigChangedEvent event) {
         if (!"nmpf".equals(configEventModId(event))) return;
-        NmpfBootstrap.setHideWanIp(NmpfBootstrap.saveForgeClientConfig());
-        NmpfBootstrap.saveClientOptions();
+        NmpfBootstrap.setBoolean("io.github.that1tg.nmpf.core.NmpfClientOptions", "hideWanIp", Boolean.TRUE.equals(
+                NmpfBootstrap.call("io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig", "saveAndRead", new Class<?>[0])));
+        NmpfBootstrap.call("io.github.that1tg.nmpf.core.NmpfClientOptions", "save", new Class<?>[0]);
     }
 
     private static String configEventModId(Object event) {

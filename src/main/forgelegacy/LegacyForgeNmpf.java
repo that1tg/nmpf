@@ -11,7 +11,7 @@ public final class LegacyForgeNmpf {
     private final File directory = new File("config", "nmpf");
 
     public LegacyForgeNmpf() {
-        NmpfBootstrap.loadClientOptions(directory.toPath());
+        NmpfBootstrap.call("io.github.that1tg.nmpf.core.NmpfClientOptions", "load", new Class<?>[] { java.nio.file.Path.class }, directory.toPath());
     }
 
     @Mod.EventHandler

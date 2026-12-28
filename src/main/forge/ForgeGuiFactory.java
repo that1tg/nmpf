@@ -56,7 +56,7 @@ public final class ForgeGuiFactory implements IModGuiFactory {
             super(parentScreen,
                     new net.minecraftforge.common.config.ConfigElement(
                             ((net.minecraftforge.common.config.Configuration)
-                                    NmpfBootstrap.forgeClientConfiguration(NmpfBootstrap.hideWanIp()))
+                                    NmpfBootstrap.call("io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig", "configuration", new Class<?>[] { boolean.class }, NmpfBootstrap.getBoolean("io.github.that1tg.nmpf.core.NmpfClientOptions", "hideWanIp")))
                                     .getCategory(net.minecraftforge.common.config.Configuration.CATEGORY_CLIENT))
                             .getChildElements(),
                     "nmpf", false, false, "NMPF");

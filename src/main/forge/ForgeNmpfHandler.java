@@ -19,7 +19,7 @@ public final class ForgeNmpfHandler {
     };
 
     public ForgeNmpfHandler() {
-        NmpfBootstrap.loadClientOptions(new File("config","nmpf").toPath());
+        NmpfBootstrap.call("io.github.that1tg.nmpf.core.NmpfClientOptions", "load", new Class<?>[] { java.nio.file.Path.class }, new File("config","nmpf").toPath());
         if (!registerLegacyLifecycle()) {
             registerModernClientConfig();
             registerServerLifecycle();
@@ -33,8 +33,9 @@ public final class ForgeNmpfHandler {
             return false;
         }
         try {
-            NmpfBootstrap.setHideWanIp(
-                    NmpfBootstrap.loadForgeClientConfig(NmpfBootstrap.hideWanIp()));
+            NmpfBootstrap.setBoolean("io.github.that1tg.nmpf.core.NmpfClientOptions", "hideWanIp", Boolean.TRUE.equals(
+                    NmpfBootstrap.call("io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig", "load", new Class<?>[] { boolean.class },
+                            NmpfBootstrap.getBoolean("io.github.that1tg.nmpf.core.NmpfClientOptions", "hideWanIp"))));
             Class<?> commonHandler=Class.forName("net.minecraftforge.fml.common.FMLCommonHandler");
             Object common=commonHandler.getMethod("instance").invoke(null);
             Object bus=commonHandler.getMethod("bus").invoke(common);
@@ -58,7 +59,7 @@ public final class ForgeNmpfHandler {
             Class<?> builderType=Class.forName("net.minecraftforge.common.ForgeConfigSpec$Builder");
             Object builder=builderType.getConstructor().newInstance();
             modernHideWanIpValue=builderType.getMethod("define",String.class,boolean.class)
-                    .invoke(builder,"hideWanIp",NmpfBootstrap.hideWanIp());
+                    .invoke(builder,"hideWanIp",NmpfBootstrap.getBoolean("io.github.that1tg.nmpf.core.NmpfClientOptions", "hideWanIp"));
             Object clientSpec=builderType.getMethod("build").invoke(builder);
 
             Object context=null;
@@ -168,11 +169,11 @@ public final class ForgeNmpfHandler {
         } else if (modernHideWanIpValue!=null) {
             if (isClientDist()) {
                 try {
-                    NmpfBootstrap.setHideWanIp(Boolean.TRUE.equals(
+                    NmpfBootstrap.setBoolean("io.github.that1tg.nmpf.core.NmpfClientOptions", "hideWanIp", Boolean.TRUE.equals(
                             modernHideWanIpValue.getClass().getMethod("get").invoke(modernHideWanIpValue)));
                 } catch (ReflectiveOperationException ignored) {}
             } else {
-                NmpfBootstrap.setHideWanIp(false);
+                NmpfBootstrap.setBoolean("io.github.that1tg.nmpf.core.NmpfClientOptions", "hideWanIp", false);
             }
         }
         NmpfBootstrap.start(new File("config","nmpf").toPath(),serverFrom(event));

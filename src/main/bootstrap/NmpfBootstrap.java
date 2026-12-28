@@ -4,13 +4,9 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.net.URL;
 import java.net.URLClassLoader;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.function.BiConsumer;
 import java.util.logging.Logger;
@@ -20,28 +16,22 @@ import java.util.zip.InflaterInputStream;
 public final class NmpfBootstrap {
     private static final String RESOURCE = "META-INF/nmpf-runtime.jar.z";
     private static final String RUNTIME = "io.github.that1tg.nmpf.core.NmpfRuntime";
-    private static final String OPTIONS = "io.github.that1tg.nmpf.core.NmpfClientOptions";
-    private static final String CONFIG_SCREEN = "io.github.that1tg.nmpf.core.NmpfConfigScreen";
-    private static final String FORGE_CONFIG = "io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig";
-    private static final String FORGE_SCREEN = "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen";
     private static volatile URLClassLoader runtimeLoader;
     private static Object activeRuntime;
-
 
     public static synchronized void start(Path directory, Object server) {
         if (directory == null) throw new IllegalArgumentException("NMPF directory is required");
         stop();
         try {
-            ClassLoader loader = runtimeLoader();
-            Class<?> runtime = loader.loadClass(RUNTIME);
+            Class<?> runtime = type(RUNTIME);
             BiConsumer<Integer, String> logger = (level, message) -> {
                 Logger target = Logger.getLogger("NMPF");
                 if (level.intValue() == 0) target.info(message);
                 else if (level.intValue() == 1) target.warning(message);
                 else target.severe(message);
             };
-            Constructor<?> constructor = runtime.getConstructor(Path.class, BiConsumer.class, Object.class);
-            activeRuntime = constructor.newInstance(directory, logger, server);
+            activeRuntime = runtime.getConstructor(Path.class, BiConsumer.class, Object.class)
+                    .newInstance(directory, logger, server);
             runtime.getMethod("start").invoke(activeRuntime);
         } catch (Exception error) {
             throw failure("start", error);
@@ -59,95 +49,53 @@ public final class NmpfBootstrap {
         }
     }
 
-    /** Instantiate an adapter helper from the nested runtime archive. */
-    public static Object createNestedHandler(String className) {
-        return createNestedHandler(className, new Class<?>[0]);
-    }
-
-    /** Instantiate a nested handler whose constructor accepts platform API objects. */
-    public static Object createNestedHandler(String className, Class<?>[] parameterTypes,
-                                             Object... arguments) {
+    /** Invoke any static runtime helper through one compact reflection bridge. */
+    public static Object call(String className, String method, Class<?>[] types, Object... args) {
         try {
-            return type(className).getConstructor(parameterTypes).newInstance(arguments);
+            java.lang.reflect.Method target = type(className).getDeclaredMethod(method, types);
+            target.setAccessible(true);
+            return target.invoke(null, args);
         } catch (Exception error) {
-            throw failure("create nested handler " + className, error);
+            throw failure("invoke " + method, error);
         }
     }
 
-    /** Invoke a platform-facing method on an object loaded from the nested archive. */
-    public static Object invokeNested(Object handler, String name, Class<?>[] parameterTypes,
-                                      Object... arguments) {
+    public static boolean getBoolean(String className, String fieldName) {
         try {
-            return handler.getClass().getMethod(name, parameterTypes).invoke(handler, arguments);
+            return type(className).getField(fieldName).getBoolean(null);
         } catch (Exception error) {
-            throw failure("invoke nested handler method " + name, error);
+            throw failure("read " + fieldName, error);
         }
     }
 
-    public static void loadClientOptions(Path directory) {
-        invoke(OPTIONS, "load", new Class<?>[] { Path.class }, directory);
-    }
-
-    public static void saveClientOptions() {
-        invoke(OPTIONS, "save", new Class<?>[0]);
-    }
-
-    public static boolean hideWanIp() {
+    public static void setBoolean(String className, String fieldName, boolean value) {
         try {
-            return type(OPTIONS).getField("hideWanIp").getBoolean(null);
+            type(className).getField(fieldName).setBoolean(null, value);
         } catch (Exception error) {
-            throw failure("read client options", error);
+            throw failure("update " + fieldName, error);
         }
     }
 
-    public static void setHideWanIp(boolean value) {
+    public static Object createNestedHandler(String name) {
+        return createNestedHandler(name, new Class<?>[0]);
+    }
+
+    public static Object createNestedHandler(String name, Class<?>[] types, Object... args) {
         try {
-            type(OPTIONS).getField("hideWanIp").setBoolean(null, value);
+            return type(name).getConstructor(types).newInstance(args);
         } catch (Exception error) {
-            throw failure("update client options", error);
+            throw failure("create nested handler", error);
         }
     }
 
-    public static boolean clientConfigAvailable() {
-        return Boolean.TRUE.equals(invoke(CONFIG_SCREEN, "available", new Class<?>[0]));
-    }
-
-    public static Object createClientConfigScreen(Object parent, String textType) {
-        return invoke(CONFIG_SCREEN, "create",
-                new Class<?>[] { Object.class, String.class }, parent, textType);
-    }
-
-    public static boolean loadForgeClientConfig(boolean defaultValue) {
-        return Boolean.TRUE.equals(invokeDeclared(FORGE_CONFIG, "load",
-                new Class<?>[] { boolean.class }, Boolean.valueOf(defaultValue)));
-    }
-
-    public static Object forgeClientConfiguration(boolean defaultValue) {
-        return invokeDeclared(FORGE_CONFIG, "configuration",
-                new Class<?>[] { boolean.class }, Boolean.valueOf(defaultValue));
-    }
-
-    public static boolean saveForgeClientConfig() {
-        return Boolean.TRUE.equals(invokeDeclared(FORGE_CONFIG, "saveAndRead", new Class<?>[0]));
-    }
-
-    public static Class<?> forgeConfigScreenClass() {
+    public static Object invokeNested(Object handler, String name, Class<?>[] types, Object... args) {
         try {
-            return type(FORGE_SCREEN);
+            return handler.getClass().getMethod(name, types).invoke(handler, args);
         } catch (Exception error) {
-            throw failure("load Forge config screen", error);
+            throw failure("invoke nested handler", error);
         }
     }
 
-    public static Object createForgeConfigScreen(Object parent) {
-        try {
-            return forgeConfigScreenClass().getConstructors()[0].newInstance(parent);
-        } catch (Exception error) {
-            throw failure("create Forge config screen", error);
-        }
-    }
-
-    /** Resolve a class that is shipped in the nested runtime archive. */
     public static Class<?> nestedClass(String name) {
         try {
             return type(name);
@@ -156,27 +104,8 @@ public final class NmpfBootstrap {
         }
     }
 
-    private static Class<?> type(String name) throws ClassNotFoundException, IOException {
+    private static Class<?> type(String name) throws IOException, ClassNotFoundException {
         return runtimeLoader().loadClass(name);
-    }
-
-    private static Object invoke(String className, String method, Class<?>[] types, Object... args) {
-        try {
-            return type(className).getMethod(method, types).invoke(null, args);
-        } catch (Exception error) {
-            throw failure("invoke " + method, error);
-        }
-    }
-
-    private static Object invokeDeclared(String className, String method,
-                                         Class<?>[] types, Object... args) {
-        try {
-            Method target = type(className).getDeclaredMethod(method, types);
-            target.setAccessible(true);
-            return target.invoke(null, args);
-        } catch (Exception error) {
-            throw failure("invoke " + method, error);
-        }
     }
 
     private static RuntimeException failure(String action, Exception error) {
@@ -212,5 +141,4 @@ public final class NmpfBootstrap {
             return current;
         }
     }
-
 }
