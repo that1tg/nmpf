@@ -99,3 +99,37 @@
 -optimizationpasses 40
 -mergeinterfacesaggressively
 -overloadaggressively
+
+
+# The compact root loader is the only class that is directly linked to the packed runtime.
+-keep class io.github.that1tg.nmpf.bootstrap.NmpfBootstrap { *; }
+-keep class io.github.that1tg.nmpf.bootstrap.NmpfBootstrap$RuntimeClassLoader { *; }
+
+# These classes are loaded reflectively from the runtime resource.
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.core.NmpfRuntime { *; }
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.core.NmpfRuntime$Log { *; }
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.core.NmpfClientOptions { *; }
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.core.NmpfConfigScreen { *; }
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig { *; }
+-keepclassmembers class io.github.that1tg.nmpf.core.NmpfRuntime {
+    public <init>(java.nio.file.Path,io.github.that1tg.nmpf.core.NmpfRuntime$Log,java.lang.Object);
+    public void start();
+    public void stop();
+}
+-keepclassmembers class io.github.that1tg.nmpf.core.NmpfRuntime$Log {
+    public void log(int,java.lang.String);
+}
+-keepclassmembers class io.github.that1tg.nmpf.core.NmpfClientOptions {
+    public static volatile boolean hideWanIp;
+    public static synchronized void load(java.nio.file.Path);
+    public static synchronized void save();
+}
+-keepclassmembers class io.github.that1tg.nmpf.core.NmpfConfigScreen {
+    public static boolean available();
+    public static java.lang.Object create(java.lang.Object,java.lang.String);
+}
+-keepclassmembers class io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig {
+    static boolean load(boolean);
+    static net.minecraftforge.common.config.Configuration configuration(boolean);
+    static boolean saveAndRead();
+}
