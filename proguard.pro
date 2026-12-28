@@ -117,6 +117,14 @@
     public void stop();
 }
 
+# These two methods are invoked by name from the outer loader adapters.
+# Keep their exact names and descriptors while allowing the runtime class itself
+# to be repackaged and its other implementation details to be optimized.
+-keepclassmembers class io.github.that1tg.nmpf.core.NmpfRuntime {
+    public static synchronized void loadClientOptions(java.nio.file.Path);
+    public static synchronized void saveClientOptions();
+}
+
 -keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.core.NmpfConfigScreen {
     public static boolean available();
     public static java.lang.Object create(java.lang.Object,java.lang.String);
