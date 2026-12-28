@@ -41,7 +41,7 @@ public class NmpfConfigScreenTest {
         assertEquals("4", new String(Files.readAllBytes(directory.resolve("client.cfg")), StandardCharsets.US_ASCII));
 
         NmpfRuntime.hideWanIp = false;
-        NmpfRuntime.load(directory);
+        NmpfRuntime.loadClientOptions(directory);
         assertTrue("Saved WAN privacy preference should load", NmpfRuntime.hideWanIp);
 
         NmpfConfigScreen.create(parent, "net.minecraft.text.Text");
