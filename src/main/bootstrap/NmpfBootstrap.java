@@ -20,6 +20,10 @@ import java.util.zip.InflaterInputStream;
 public final class NmpfBootstrap {
     private static final String RESOURCE = "META-INF/nmpf-runtime.jar.z";
     private static final String RUNTIME = "io.github.that1tg.nmpf.core.NmpfRuntime";
+    private static final String OPTIONS = "io.github.that1tg.nmpf.core.NmpfClientOptions";
+    private static final String CONFIG_SCREEN = "io.github.that1tg.nmpf.core.NmpfConfigScreen";
+    private static final String FORGE_CONFIG = "io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig";
+    private static final String FORGE_SCREEN = "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen";
     private static volatile URLClassLoader runtimeLoader;
 
 

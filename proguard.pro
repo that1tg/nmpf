@@ -105,13 +105,9 @@
 
 # Preserve only methods reached reflectively in the nested runtime.
 -keep,allowoptimization class io.github.that1tg.nmpf.core.NmpfRuntime {
-    public <init>(java.nio.file.Path,io.github.that1tg.nmpf.core.NmpfRuntime$Log,java.lang.Object);
+    public <init>(java.nio.file.Path,java.util.function.BiConsumer,java.lang.Object);
     public void start();
     public void stop();
-}
-
--keep,allowoptimization interface io.github.that1tg.nmpf.core.NmpfRuntime$Log {
-    public void log(int,java.lang.String);
 }
 
 -keep,allowoptimization class io.github.that1tg.nmpf.core.NmpfClientOptions {

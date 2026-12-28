@@ -11,7 +11,6 @@ import zlib
 RESOURCE = "META-INF/nmpf-runtime.jar.z"
 MANIFEST_ORIGINALS = (
     "io.github.that1tg.nmpf.core.NmpfRuntime",
-    "io.github.that1tg.nmpf.core.NmpfRuntime$Log",
     "io.github.that1tg.nmpf.core.NmpfClientOptions",
     "io.github.that1tg.nmpf.core.NmpfConfigScreen",
     "io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig",
