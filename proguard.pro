@@ -99,15 +99,12 @@
 }
 # Preserve only methods reached reflectively in the nested runtime.
 -keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.core.NmpfRuntime {
+    public static volatile boolean hideWanIp;
+    public static synchronized void loadClientOptions(java.nio.file.Path);
+    public static synchronized void saveClientOptions();
     public <init>(java.nio.file.Path,java.util.logging.Logger,java.lang.Object);
     public void start();
     public void stop();
-}
-
--keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.core.NmpfClientOptions {
-    public static volatile boolean hideWanIp;
-    public static synchronized void load(java.nio.file.Path);
-    public static synchronized void save();
 }
 
 -keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.core.NmpfConfigScreen {

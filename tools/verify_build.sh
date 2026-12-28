@@ -67,7 +67,6 @@ bukkit="${mapped[io.github.that1tg.nmpf.platform.bukkit.NmpfPlugin]}"
 fabric="${mapped[io.github.that1tg.nmpf.platform.fabric.FabricNmpf]}"
 fabric_menu="${mapped[io.github.that1tg.nmpf.platform.fabric.FabricModMenu]}"
 config_screen="$(mapped_class io.github.that1tg.nmpf.core.NmpfConfigScreen)"
-client_options="$(mapped_class io.github.that1tg.nmpf.core.NmpfClientOptions)"
 packed_dir="build/tmp/nmpf-packed-runtime"
 python3 tools/verify_runtime_bundle.py "$jar" "$mapping" "$packed_dir"
 while IFS= read -r class_file; do
@@ -80,7 +79,7 @@ while IFS= read -r class_file; do
     exit 1
   fi
 done < <(find "$packed_dir" -type f -name '*.class' -print)
-for source in io.github.that1tg.nmpf.core.NmpfConfigScreen io.github.that1tg.nmpf.core.NmpfClientOptions io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory\$ForgeConfigScreen io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeConfigScreen; do
+for source in io.github.that1tg.nmpf.core.NmpfConfigScreen io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory\$ForgeConfigScreen io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeConfigScreen; do
   target="$(mapped_class "$source")"
   test -n "$target" || { echo "Missing ProGuard mapping for packed class $source"; exit 1; }
 done
@@ -190,8 +189,8 @@ for required in 'me.shedaniel.clothconfig2.api.ConfigBuilder' 'Hide WAN IP' 'sta
     exit 1
   }
 done
-client_options_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$client_options")"
-grep -Fq 'client.cfg' <<< "$client_options_code"
+runtime_options_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$(mapped_class io.github.that1tg.nmpf.core.NmpfRuntime)")"
+grep -Fq 'client.cfg' <<< "$runtime_options_code"
 grep -Fq 'boolean hideWanIp ->' "$mapping"
 
 bukkit_code="$(javap -p -s -v -classpath "$jar" "$bukkit")"

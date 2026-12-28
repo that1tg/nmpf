@@ -9,7 +9,7 @@ public final class FabricNmpfHandler {
     public FabricNmpfHandler() {
         FabricLoader loader=fabricLoader();
         Path directory=loader.getConfigDir().resolve("nmpf");
-        NmpfBootstrap.call("io.github.that1tg.nmpf.core.NmpfClientOptions", "load", new Class<?>[] { Path.class }, directory);
+        NmpfBootstrap.call("io.github.that1tg.nmpf.core.NmpfRuntime", "load", new Class<?>[] { Path.class }, directory);
         if ("SERVER".equals(loader.getEnvironmentType().name())) {
             NmpfBootstrap.start(directory,null);
             return;

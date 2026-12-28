@@ -70,8 +70,8 @@ public final class NeoForgeNmpfHandler {
     }
 
     private void startServer(Object event) {
-        if (isClient()) NmpfBootstrap.setBoolean("io.github.that1tg.nmpf.core.NmpfClientOptions", "hideWanIp", HIDE_WAN_IP.get());
-        else NmpfBootstrap.setBoolean("io.github.that1tg.nmpf.core.NmpfClientOptions", "hideWanIp", false);
+        if (isClient()) NmpfBootstrap.setBoolean("io.github.that1tg.nmpf.core.NmpfRuntime", "hideWanIp", HIDE_WAN_IP.get());
+        else NmpfBootstrap.setBoolean("io.github.that1tg.nmpf.core.NmpfRuntime", "hideWanIp", false);
         NmpfBootstrap.start(directory,serverFrom(event));
     }
     private void stopServer() {

@@ -15,8 +15,8 @@ public class NmpfConfigScreenTest {
 
     @Test public void hideWanIpToggleBuildsAndPersistsThroughClothConfig() throws Exception {
         Path directory = temporary.newFolder().toPath();
-        NmpfClientOptions.hideWanIp = false;
-        NmpfClientOptions.load(directory);
+        NmpfRuntime.hideWanIp = false;
+        NmpfRuntime.loadClientOptions(directory);
 
         assertTrue("Cloth Config test API should be available", NmpfConfigScreen.available());
         Screen parent = new Screen();
@@ -35,21 +35,21 @@ public class NmpfConfigScreenTest {
         assertNotNull(first.savingRunnable);
 
         first.category.entry.saveConsumer.accept(Boolean.TRUE);
-        assertTrue(NmpfClientOptions.hideWanIp);
+        assertTrue(NmpfRuntime.hideWanIp);
         assertFalse("The toggle callback should not write before Save", Files.exists(directory.resolve("client.cfg")));
         first.savingRunnable.run();
         assertEquals("4", new String(Files.readAllBytes(directory.resolve("client.cfg")), StandardCharsets.US_ASCII));
 
-        NmpfClientOptions.hideWanIp = false;
-        NmpfClientOptions.load(directory);
-        assertTrue("Saved WAN privacy preference should load", NmpfClientOptions.hideWanIp);
+        NmpfRuntime.hideWanIp = false;
+        NmpfRuntime.load(directory);
+        assertTrue("Saved WAN privacy preference should load", NmpfRuntime.hideWanIp);
 
         NmpfConfigScreen.create(parent, "net.minecraft.text.Text");
         ConfigBuilder second = ConfigBuilder.lastCreated;
         assertTrue("The next screen should reflect the saved value", second.category.entry.initialValue);
         second.category.entry.saveConsumer.accept(Boolean.FALSE);
         second.savingRunnable.run();
-        assertFalse(NmpfClientOptions.hideWanIp);
+        assertFalse(NmpfRuntime.hideWanIp);
         assertEquals("0", new String(Files.readAllBytes(directory.resolve("client.cfg")), StandardCharsets.US_ASCII));
     }
 }

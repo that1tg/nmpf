@@ -18,14 +18,14 @@ public final class NmpfConfigScreen {
                     .getMethod("create").invoke(null);
             call(builder,"setParentScreen",parent);
             call(builder,"setTitle",literal(text,"NMPF Client Settings"));
-            call(builder,"setSavingRunnable",(Runnable)NmpfClientOptions::save);
+            call(builder,"setSavingRunnable",(Runnable)NmpfRuntime::save);
             Object category=call(builder,"getOrCreateCategory",literal(text,"General"));
             Object entries=call(builder,"entryBuilder");
             Object option=call(entries,"startBooleanToggle",
-                    literal(text,"Hide WAN IP"),NmpfClientOptions.hideWanIp);
+                    literal(text,"Hide WAN IP"),NmpfRuntime.hideWanIp);
             option=call(option,"setDefaultValue",false);
             option=call(option,"setSaveConsumer",
-                    (java.util.function.Consumer<Boolean>)(value -> NmpfClientOptions.hideWanIp=value));
+                    (java.util.function.Consumer<Boolean>)(value -> NmpfRuntime.hideWanIp=value));
             call(category,"addEntry",call(option,"build"));
             return call(builder,"build");
         } catch (Exception error) {

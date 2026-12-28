@@ -10,6 +10,27 @@ import java.util.logging.Logger;
 
 /** Shared port-mapping lifecycle used by every NMPF platform adapter. */
 public final class NmpfRuntime {
+    public static volatile boolean hideWanIp;
+    private static Path clientOptionsFile;
+
+    public static synchronized void loadClientOptions(Path directory) {
+        clientOptionsFile=directory.resolve("client.cfg");
+        try {
+            int flags=Integer.parseInt(new String(Files.readAllBytes(clientOptionsFile),
+                    StandardCharsets.US_ASCII).trim());
+            hideWanIp=(flags&4)!=0;
+        } catch (Exception ignored) {}
+    }
+
+    public static synchronized void saveClientOptions() {
+        if (clientOptionsFile==null) return;
+        int flags=hideWanIp?4:0;
+        try {
+            Files.createDirectories(clientOptionsFile.getParent());
+            Files.write(clientOptionsFile,Integer.toString(flags).getBytes(StandardCharsets.US_ASCII));
+        } catch (Exception ignored) {}
+    }
+
     private final Path directory;
     private final Logger log;
     private final Object reportServer;
@@ -228,7 +249,7 @@ public final class NmpfRuntime {
             if (stopped) return;
             snapshot=new ArrayList<MappedPort>(mappings);
         }
-        boolean hideWan=NmpfClientOptions.hideWanIp;
+        boolean hideWan=hideWanIp;
         Thread worker=new Thread(() -> {
             if (stopped) return;
             String report=NmpfHostReport.build(snapshot,expected,hideWan);
