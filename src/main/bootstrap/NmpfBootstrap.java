@@ -60,6 +60,31 @@ public final class NmpfBootstrap implements InvocationHandler {
         }
     }
 
+    /** Instantiate an adapter helper from the nested runtime archive. */
+    public static Object createNestedHandler(String className) {
+        return createNestedHandler(className, new Class<?>[0]);
+    }
+
+    /** Instantiate a nested handler whose constructor accepts platform API objects. */
+    public static Object createNestedHandler(String className, Class<?>[] parameterTypes,
+                                             Object... arguments) {
+        try {
+            return type(className).getConstructor(parameterTypes).newInstance(arguments);
+        } catch (Exception error) {
+            throw failure("create nested handler " + className, error);
+        }
+    }
+
+    /** Invoke a platform-facing method on an object loaded from the nested archive. */
+    public static Object invokeNested(Object handler, String name, Class<?>[] parameterTypes,
+                                      Object... arguments) {
+        try {
+            return handler.getClass().getMethod(name, parameterTypes).invoke(handler, arguments);
+        } catch (Exception error) {
+            throw failure("invoke nested handler method " + name, error);
+        }
+    }
+
     public static void loadClientOptions(Path directory) {
         invoke(OPTIONS, "load", new Class<?>[] { Path.class }, directory);
     }
@@ -141,7 +166,11 @@ public final class NmpfBootstrap implements InvocationHandler {
                     if (!entry.endsWith(".class")) continue;
                     String name = entry.substring(0, entry.length() - 6).replace('/', '.');
                     if (CONFIG_SCREEN.equals(name) || FORGE_CONFIG.equals(name)
-                            || FORGE_SCREEN.equals(name)) continue;
+                            || FORGE_SCREEN.equals(name)
+                            || name.equals("io.github.that1tg.nmpf.platform.forge.ForgeNmpfHandler")
+                            || name.equals("io.github.that1tg.nmpf.platform.forge.ForgeGuiFactoryHandler")
+                            || name.equals("io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpfHandler")
+                            || name.equals("io.github.that1tg.nmpf.platform.fabric.FabricNmpfHandler")) continue;
                     Class.forName(name, false, loader);
                     count++;
                 }
