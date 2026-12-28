@@ -49,7 +49,7 @@ final class NmpfHostReport {
             Object players=call(server,new String[]{"getPlayerList","getPlayerManager","method_3760"});
             Object player=call(players,new String[]{"getPlayer","method_14602"},UUID.class,id);
             if (player==null || !sendChat(player,report)) throw new IllegalStateException();
-        } catch (Exception error) { log.log(1,"NMPF could not deliver its private host report."); }
+        } catch (Exception error) { log.accept(Integer.valueOf(1),"NMPF could not deliver its private host report."); }
     }
 
     private static boolean sendChat(Object player,String message) {

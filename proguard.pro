@@ -168,9 +168,3 @@
     public void onConfigChanged(net.minecraftforge.fml.client.event.ConfigChangedEvent$OnConfigChangedEvent);
 }
 
-# Restore the aggressive whole-program optimizer used by the original size budget.
--allowaccessmodification
--optimizeaggressively
--optimizationpasses 40
--mergeinterfacesaggressively
--overloadaggressively
