@@ -20,13 +20,13 @@ OUTER_COMPRESSION_LEVEL = 9
 # artifact ZIP can then compress the bytecode and descriptors as one stream.
 # ProGuard's mapping is deterministic for this build; fail closed if it changes.
 STORED_ENTRIES = {
-    "a/e.class", "a/f.class", "a/g.class", "a/h.class", "a/i.class",
-    "a/n.class", "a/o.class", "a/p.class", "a/q.class",
-    "a/r.class", "a/s.class", "a/u.class", "a/z.class",
-    "META-INF/neoforge.mods.toml", "META-INF/mods.toml",
-    "fabric.mod.json", "META-INF/sponge_plugins.json",
-    "velocity-plugin.json", "plugin.yml", "bungee.yml",
-}
+    "META-INF/mods.toml", "META-INF/neoforge.mods.toml", "META-INF/sponge_plugins.json",
+    "a/A.class", "a/D.class", "a/F.class", "a/H.class", "a/N.class",
+    "a/P.class", "a/Q.class", "a/R.class", "a/V.class", "a/W.class",
+    "a/b.class", "a/c.class", "a/g.class", "a/h.class", "a/i.class",
+    "a/j.class", "a/m.class", "a/n.class", "a/q.class", "a/r.class",
+    "a/t.class", "a/v.class", "a/w.class", "a/z.class",
+    "fabric.mod.json", "velocity-plugin.json",
 
 
 def patch_classfile_version(filename, data):
