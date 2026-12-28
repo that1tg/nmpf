@@ -1,0 +1,10 @@
+[
+  {
+    "modid": "nmpf",
+    "name": "NMPF",
+    "description": "Automatic UPnP, NAT-PMP, and PCP port mapping.",
+    "version": "${version}",
+    "authorList": ["that1tg"],
+    "credits": "NMPF"
+  }
+]

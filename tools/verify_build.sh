@@ -31,6 +31,7 @@ adapters=(
   io.github.that1tg.nmpf.platform.fabric.FabricModMenu
   io.github.that1tg.nmpf.platform.forge.ForgeNmpf
   io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf
+  io.github.that1tg.nmpf.platform.forgemid.ForgeMidNmpf
   io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf
   io.github.that1tg.nmpf.platform.velocity.VelocityNmpf
   io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf
@@ -46,7 +47,7 @@ for source in "${adapters[@]}"; do
   mapped["$source"]="$target"
   major="$(javap -verbose -classpath "$jar" "$target" | sed -n 's/.*major version: //p' | head -n 1)"
   test "$major" = 51 || { echo "Wrong bytecode version for $source: $major"; exit 1; }
-  if [[ "$source" == *ForgeNmpf || "$source" == *LegacyForgeNmpf || "$source" == *NeoForgeNmpf ]]; then
+  if [[ "$source" == *ForgeNmpf || "$source" == *LegacyForgeNmpf || "$source" == *ForgeMidNmpf || "$source" == *NeoForgeNmpf ]]; then
     constructors="$(javap -p -classpath "$jar" "$target" | awk -v prefix="public ${target}(" 'index($0, prefix) { count++ } END { print count+0 }')"
     test "$constructors" -eq 1 || {
       echo "Loader entrypoint $source has $constructors public constructors; expected exactly one."
@@ -68,6 +69,7 @@ for source in io.github.that1tg.nmpf.core.NmpfConfigScreen io.github.that1tg.nmp
 done
 forge="${mapped[io.github.that1tg.nmpf.platform.forge.ForgeNmpf]}"
 legacy="${mapped[io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf]}"
+forge_mid="${mapped[io.github.that1tg.nmpf.platform.forgemid.ForgeMidNmpf]}"
 neo="${mapped[io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf]}"
 velocity="${mapped[io.github.that1tg.nmpf.platform.velocity.VelocityNmpf]}"
 bungee="${mapped[io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf]}"
@@ -86,7 +88,7 @@ if ! grep -Fq "\"entrypoint\"" <(unzip -p "$jar" META-INF/sponge_plugins.json) |
   exit 1
 fi
 grep -Fxq 'folia-supported: true' <(unzip -p "$jar" plugin.yml)
-for descriptor in fabric.mod.json META-INF/mods.toml META-INF/neoforge.mods.toml velocity-plugin.json bungee.yml META-INF/sponge_plugins.json; do
+for descriptor in fabric.mod.json META-INF/mods.toml mcmod.info META-INF/neoforge.mods.toml velocity-plugin.json bungee.yml META-INF/sponge_plugins.json; do
   content="$(unzip -p "$jar" "$descriptor")"
   grep -Fq "$version" <<< "$content"
   if grep -Fq '${version}' <<< "$content"; then
@@ -101,6 +103,11 @@ legacy_code="$(javap -p -s -v -classpath "$jar" "$legacy")"
 grep -Fq 'cpw.mods.fml.common.Mod' <<< "$legacy_code"
 grep -Fq 'FMLServerStartedEvent' <<< "$legacy_code"
 grep -Fq 'FMLServerStoppingEvent' <<< "$legacy_code"
+forge_mid_code="$(javap -p -s -v -classpath "$jar" "$forge_mid")"
+grep -Fq 'net.minecraftforge.fml.common.Mod' <<< "$forge_mid_code"
+grep -Fq 'FMLServerStartedEvent' <<< "$forge_mid_code"
+grep -Fq 'FMLServerStoppingEvent' <<< "$forge_mid_code"
+grep -Fq '"modid": "nmpf"' <(unzip -p "$jar" mcmod.info)
 forge_code="$(javap -p -s -v -classpath "$jar" "$forge")"
 grep -Fq 'net.minecraftforge.fml.common.Mod' <<< "$forge_code"
 grep -Fq 'ServerStartedEvent' <<< "$forge_code"

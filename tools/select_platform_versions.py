@@ -413,13 +413,10 @@ def forge_versions() -> tuple[list[dict], dict, dict | None]:
             "image": forge_image,
             "directory": "mods",
         }
-        # The universal JAR is backported to Java 7 bytecode so Forge 1.7.2's
-        # ASM 4.1 scanner can inspect it. Forge 1.8-1.12 still needs a separate
-        # adapter/descriptor and is intentionally excluded until implemented.
-        supported_forge = (
-            (game_version.startswith("1.7.") and version_at_least(game_version, "1.7.2"))
-            or version_at_least(game_version, "1.13")
-        )
+        # Forge 1.7.x, 1.8-1.12, and 1.13+ use three distinct loader
+        # generations, each with its own adapter in the universal JAR.
+        # Include every promoted Minecraft release starting at 1.7.2.
+        supported_forge = version_at_least(game_version, "1.7.2")
         if channel.lower() == "recommended" and is_release_id(game_version) and supported_forge:
             recommended.append(record)
         elif channel.lower() == "latest" and is_release_id(game_version) and supported_forge:

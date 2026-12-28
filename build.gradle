@@ -67,9 +67,10 @@ coreProject.tasks.named('jar') { enabled = false }
 def coreOutput = coreProject.sourceSets.main.output
 def coreClasses = coreProject.tasks.named('classes')
 
-def modules = ['bukkit', 'fabric', 'forge', 'forgelegacy', 'neoforge', 'velocity', 'bungeecord', 'sponge', 'spongelegacy']
+def modules = ['bukkit', 'fabric', 'forge', 'forgelegacy', 'forgemid', 'neoforge', 'velocity', 'bungeecord', 'sponge', 'spongelegacy']
 def metadataFiles = [
     bukkit: 'plugin.yml', fabric: 'fabric.mod.json', forge: 'META-INF/mods.toml',
+    forgemid: 'mcmod.info',
     neoforge: 'META-INF/neoforge.mods.toml', velocity: 'velocity-plugin.json',
     bungeecord: 'bungee.yml', sponge: 'META-INF/sponge_plugins.json'
 ]

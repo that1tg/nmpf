@@ -48,13 +48,16 @@ class SelectPlatformTests(unittest.TestCase):
                     "itzg/minecraft-server:java8",
                 )
 
-    def test_forge_versions_include_172_and_skip_unsupported_versions(self):
+    def test_forge_versions_include_every_generation_from_172_onward(self):
         promotions = {
             "1.7.2-recommended": "10.12.2.1161",
             "1.7.2-latest": "10.12.2.1161",
             "1.7.10-recommended": "10.13.4.1558",
             "1.7.10-latest": "10.13.4.1614",
             "1.8.9-recommended": "11.15.1.2318",
+            "1.9.4-recommended": "12.17.0.2318",
+            "1.10.2-recommended": "12.18.3.2511",
+            "1.11.2-recommended": "13.20.1.2588",
             "1.12.2-recommended": "14.23.5.2860",
             "1.13.2-recommended": "25.0.223",
             "1.13.2-latest": "25.0.223",
@@ -67,11 +70,9 @@ class SelectPlatformTests(unittest.TestCase):
             recommended, latest, snapshot = selector.forge_versions()
 
         versions = [record["version"] for record in recommended]
-        self.assertIn("1.7.2", versions)
-        self.assertIn("1.7.10", versions)
-        self.assertIn("1.13.2", versions)
-        self.assertNotIn("1.8.9", versions)
-        self.assertNotIn("1.12.2", versions)
+        for version in ("1.7.2", "1.7.10", "1.8.9", "1.9.4",
+                        "1.10.2", "1.11.2", "1.12.2", "1.13.2"):
+            self.assertIn(version, versions)
         self.assertEqual(versions[0], "1.7.2")
         self.assertEqual(latest["version"], "1.13.2")
         self.assertIsNone(snapshot)

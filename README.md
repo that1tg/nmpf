@@ -21,14 +21,14 @@ The library is bundled and relocated inside the universal JAR. **You do not need
 | Folia | Minecraft 1.19.4+ |
 | Fabric | Minecraft 1.14+ |
 | Quilt | Minecraft 1.14.4+ |
-| Forge | Minecraft 1.7.2, 1.7.10, 1.13+ |
+| Forge | Minecraft 1.7.2+ |
 | NeoForge | Minecraft 1.20.2+ |
 | Sponge | SpongeAPI 7.4+ |
 | BungeeCord | Build #821+ |
 | Waterfall | Minecraft 1.8+ |
 | Velocity | 3.4.0+ |
 
-**One universal JAR:** The same `NMPF-<version>.jar` is used on every supported platform, including Forge 1.7.2+. BungeeCord support starts at build #821 because earlier loaders require a conflicting `plugin.yml` descriptor. Tagged GitHub Releases publish only the universal JAR.
+**One universal JAR:** The same `NMPF-<version>.jar` is used on every supported platform, including all Forge versions from Minecraft 1.7.2 onward. BungeeCord support starts at build #821 because earlier loaders require a conflicting `plugin.yml` descriptor. Tagged GitHub Releases publish only the universal JAR.
 
 Forge 1.7.2 has an upstream LaunchWrapper sorting bug on Java 8 update 20 and later. Install [LegacyJavaFixer](https://github.com/MinecraftForge/LegacyJavaFixer) in the server's `mods` directory alongside NMPF when using Forge 1.7.2 on those Java versions. Forge 1.7.10 and newer supported Forge generations do not need this workaround.
 
@@ -39,7 +39,7 @@ The integration matrix is selected dynamically from upstream release metadata on
 
 The matrix exercises Spigot (the shared Bukkit adapter), Paper, Purpur, Folia, Fabric, Quilt, Forge, NeoForge, Sponge, BungeeCord, Waterfall, and Velocity. Purpur builds are selected from Purpur's official version/build API. Bukkit is an API compatibility target rather than a separate server distribution, so it is covered through the Spigot/Paper/Purpur server family rather than by inventing independent Bukkit server binaries.
 
-Fabric and Quilt selections require an actual server installer profile; Forge uses the legacy entrypoint for 1.7.2/1.7.10 and the modern 1.13+ adapter; Paper, Folia, Velocity, and Waterfall use PaperMC's stable build metadata; Sponge uses recommended SpongeVanilla builds; BungeeCord uses stable GitHub releases from build #821 onward; and Spigot uses its official version index with source builds for older revisions.
+Fabric and Quilt selections require an actual server installer profile; Forge uses the legacy entrypoint for 1.7.x, the intermediate adapter for 1.8-1.12, and the modern 1.13+ adapter; Paper, Folia, Velocity, and Waterfall use PaperMC's stable build metadata; Sponge uses recommended SpongeVanilla builds; BungeeCord uses stable GitHub releases from build #821 onward; and Spigot uses its official version index with source builds for older revisions.
 
 Minecraft version identifiers are discovered dynamically, including future numeric version families. Unreleased versions are not reported as verified until upstream publishes a runnable release and CI completes. Runtime Java selection follows the currently known Minecraft Java-baseline transitions and is covered by regression tests for legacy, modern, snapshot, and future-style identifiers. The workflow remains a single combined `minecraft-integration` matrix job, with workers allowed to run concurrently subject to GitHub's runner limits.
 
@@ -54,7 +54,7 @@ Minecraft version identifiers are discovered dynamically, including future numer
 - Detailed protocol, gateway, and mapping logs.
 - Integrated-server owner report with LAN IP, WAN IP, and public reachability state.
 - Client-side privacy preference to hide the WAN IP in the integrated-server report (default: off).
-- Optional Fabric Mod Menu settings through Cloth Config; native client config screens on Forge and NeoForge.
+- Optional Fabric Mod Menu settings through Cloth Config; native client config screens on modern Forge and NeoForge.
 - No separate NMPF library JAR; the embedded library is included in the universal JAR.
 
 By default, NMPF tries UPnP IGD first, then PCP, then NAT-PMP. NAT-PMP is IPv4-only; PCP supports IPv4 and IPv6 addressing.
@@ -93,7 +93,7 @@ Existing `config.txt` settings in the previous `UPnP` data directory are copied 
 
 ## Client settings and status report
 
-Fabric / Quilt exposes a client settings screen through Mod Menu when **both Mod Menu and Cloth Config** are installed. Without those optional mods, NMPF still runs normally but does not add a Mod Menu screen. Fabric API / QFAPI is not required for NMPF's integrated-server lifecycle hook. Legacy Forge 1.7.x exposes its client setting through a dedicated Forge Mods-menu config screen; Forge exposes its client setting through Forge's native config UI, and NeoForge registers its config screen through the NeoForge client UI.
+Fabric / Quilt exposes a client settings screen through Mod Menu when **both Mod Menu and Cloth Config** are installed. Without those optional mods, NMPF still runs normally but does not add a Mod Menu screen. Fabric API / QFAPI is not required for NMPF's integrated-server lifecycle hook. Legacy Forge 1.7.x exposes its client setting through a dedicated Forge Mods-menu config screen; modern Forge and NeoForge expose native config UIs. Forge 1.8-1.12 reads the shared preference from `config/nmpf/client.cfg`.
 
 - The LAN address is always included in the report.
 - The WAN address is included unless `hideWanIp` is enabled (default: `false`).
@@ -101,7 +101,7 @@ Fabric / Quilt exposes a client settings screen through Mod Menu when **both Mod
 
 The report is sent only to the integrated-server owner in chat; it is never broadcast to other players. NAT-PMP, PCP, and UPnP each supply the WAN address from their gateway mapping response. Dedicated servers and proxy platforms (Velocity, BungeeCord, and Waterfall) write the report to the local console. Java TCP endpoints are checked through mcstatus.io's Java status API, and UDP endpoints through its Bedrock status API. `SERVER STATE: SUCCESS` requires every configured mapping to succeed and every mapped endpoint to report online. A successful router mapping alone does not prove public reachability.
 
-Fabric / Quilt and legacy Forge 1.7.x store the shared client preference in `config/nmpf/client.cfg`. Legacy Forge exposes the preference in its Mods-menu config screen. Forge and NeoForge use their native client config systems. Fabric detects integrated servers directly, so Fabric API / QFAPI is not required for NMPF's lifecycle hook.
+Fabric / Quilt and Forge 1.7.x-1.12 store the shared client preference in `config/nmpf/client.cfg`. Legacy Forge 1.7.x exposes the preference in its Mods-menu config screen. Modern Forge and NeoForge use their native client config systems. Fabric detects integrated servers directly, so Fabric API / QFAPI is not required for NMPF's lifecycle hook.
 
 ## Project layout
 
@@ -115,8 +115,9 @@ src/
     common/            # Shared runtime and embedded library
     bukkit/            # Bukkit / Paper / Folia adapter
     fabric/            # Fabric / Quilt adapter
-    forge/             # Forge 1.8+ adapter
+    forge/             # Forge 1.13+ adapter
     forgelegacy/       # Forge 1.7.x adapter
+    forgemid/          # Forge 1.8-1.12 adapter
     neoforge/          # NeoForge adapter
     velocity/          # Velocity adapter
     bungeecord/        # BungeeCord and Waterfall proxy adapter
@@ -127,7 +128,7 @@ src/
 tools/                 # Build and integration-test utilities
 ```
 
-The Gradle `:core` project compiles the shared runtime once; each platform project compiles only its adapter against that output. Forge has separate entrypoints for its pre-1.8 and 1.8+ annotation namespaces. The build merges the shared output and all platform adapters into one universal JAR. Forge 1.7.2 compatibility is achieved by emitting Java 7-compatible class files in that same artifact; BungeeCord builds before #821 are not supported.
+The Gradle `:core` project compiles the shared runtime once; each platform project compiles only its adapter against that output. Forge has separate entrypoints for its 1.7.x, 1.8-1.12, and 1.13+ loader generations. The build merges the shared output and all platform adapters into one universal JAR. Forge 1.7.2 compatibility is achieved by emitting Java 7-compatible class files in that same artifact; BungeeCord builds before #821 are not supported.
 
 ## Build
 
@@ -149,7 +150,7 @@ The primary distributable is the versioned universal JAR:
 NMPF-<version>.jar
 ```
 
-GitHub Releases created from `v*` tags contain only the universal JAR. Install that exact same file on Bukkit/Spigot/Paper/Folia, Fabric/Quilt, Forge 1.7.2 and newer supported generations, NeoForge, Sponge, Velocity, BungeeCord #821+, or Waterfall. Each platform selects its own descriptor and entrypoint. BungeeCord and Waterfall share the BungeeCord plugin adapter; Waterfall is an end-of-life proxy, so Velocity is the actively maintained proxy option.
+GitHub Releases created from `v*` tags contain only the universal JAR. Install that exact same file on Bukkit/Spigot/Paper/Folia, Fabric/Quilt, every Forge generation from Minecraft 1.7.2 onward, NeoForge, Sponge, Velocity, BungeeCord #821+, or Waterfall. Each platform selects its own descriptor and entrypoint. BungeeCord and Waterfall share the BungeeCord plugin adapter; Waterfall is an end-of-life proxy, so Velocity is the actively maintained proxy option.
 
 ## Embedded library
 
