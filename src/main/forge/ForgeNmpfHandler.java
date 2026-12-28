@@ -164,8 +164,10 @@ public final class ForgeNmpfHandler {
 
     private void startServer(Object event) {
         if (legacyFml) {
-            NmpfBootstrap.setHideWanIp(
-                    NmpfBootstrap.loadForgeClientConfig(NmpfBootstrap.hideWanIp()));
+            NmpfBootstrap.setBoolean("io.github.that1tg.nmpf.core.NmpfClientOptions", "hideWanIp", Boolean.TRUE.equals(
+                    NmpfBootstrap.call("io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig", "load",
+                            new Class<?>[] { boolean.class },
+                            NmpfBootstrap.getBoolean("io.github.that1tg.nmpf.core.NmpfClientOptions", "hideWanIp"))));
         } else if (modernHideWanIpValue!=null) {
             if (isClientDist()) {
                 try {
