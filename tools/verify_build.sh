@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-set -x
 version="${1:?Usage: verify_build.sh VERSION [MAX_SIZE_BYTES]}"
 max_size="${2:-50000}"
 [[ "$max_size" =~ ^[0-9]+$ ]] || { echo "MAX_SIZE_BYTES must be an integer"; exit 2; }
@@ -162,7 +161,12 @@ test -f "$packed_dir/$(class_path "$forge_gui_handler")"
 forge_legacy_config_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$forge_legacy_config")"
 forge_gui_screen_code="$(javap -p -classpath "$packed_dir:$jar" "$forge_gui_screen")"
 grep -Fq "net.minecraftforge.fml.client.config.GuiConfig" <<< "$forge_gui_screen_code"
-grep -Fq 'hideWanIp' <<< "$forge_legacy_config_code"
+for required in 'load(boolean)' 'configuration(boolean)' 'saveAndRead()' 'net.minecraftforge.common.config.Configuration'; do
+  grep -Fq "$required" <<< "$forge_legacy_config_code" || {
+    echo "Missing legacy Forge configuration reflection method or type: $required"
+    exit 1
+  }
+done
 grep -Fq 'net.minecraftforge.common.config.Configuration' <<< "$forge_legacy_config_code"
 
 grep -Fq '"modid": "nmpf"' <(unzip -p "$jar" mcmod.info)

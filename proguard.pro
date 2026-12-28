@@ -112,10 +112,11 @@
     public static java.lang.Object create(java.lang.Object,java.lang.String);
 }
 
--keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig {
-    public static boolean load(boolean);
-    public static net.minecraftforge.common.config.Configuration configuration(boolean);
-    public static boolean saveAndRead();
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig
+-keepclassmembers class io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig {
+    boolean load(boolean);
+    net.minecraftforge.common.config.Configuration configuration(boolean);
+    boolean saveAndRead();
 }
 
 # Legacy Forge discovers its factory and screen through string-based metadata.
