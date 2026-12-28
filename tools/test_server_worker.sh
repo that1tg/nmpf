@@ -105,15 +105,17 @@ if [[ "$SERVER_TYPE" == "BUNGEECORD" && "$SERVER_VERSION" =~ ^[0-9]+$ ]] &&
   # untouched and retain bungee.yml for newer proxy generations.
   legacy_descriptor_dir="$workdir/legacy-bungee-descriptor"
   mkdir -p "$legacy_descriptor_dir"
-  if ! unzip -p "$proxy_jar" bungee.yml > "$legacy_descriptor_dir/plugin.yml" ||
+  legacy_main="$(unzip -p "$proxy_jar" bungee.yml | sed -n 's/^main: *//p' | head -n 1)"
+  if [[ -z "$legacy_main" ]] ||
+     ! unzip -p "$proxy_jar" bungee.yml > "$legacy_descriptor_dir/plugin.yml" ||
      [[ ! -s "$legacy_descriptor_dir/plugin.yml" ]]; then
-    echo "::error title=$SERVER_NAME::Could not extract the Bungee descriptor for the legacy plugin.yml test copy."
+    echo "::error title=$SERVER_NAME::Could not extract a valid Bungee descriptor for the legacy plugin.yml test copy."
     exit 1
   fi
   zip -qd "$proxy_jar" plugin.yml
   (cd "$legacy_descriptor_dir" && zip -q "$proxy_jar" plugin.yml)
-  if ! unzip -p "$proxy_jar" plugin.yml | grep -Fq 'main: io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf'; then
-    echo "::error title=$SERVER_NAME::The legacy Bungee plugin.yml does not declare the BungeeCord adapter."
+  if ! unzip -p "$proxy_jar" plugin.yml | grep -Fxq "main: $legacy_main"; then
+    echo "::error title=$SERVER_NAME::The legacy plugin.yml does not preserve the mapped BungeeCord entrypoint."
     exit 1
   fi
   echo "::notice title=$SERVER_NAME::Using the legacy Bungee plugin.yml test copy."
