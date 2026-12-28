@@ -23,6 +23,7 @@ OUTER_CLASS_ORIGINALS = (
     "io.github.that1tg.nmpf.platform.fabric.FabricModMenu",
     "io.github.that1tg.nmpf.platform.fabric.FabricNmpf",
     "io.github.that1tg.nmpf.platform.forge.ForgeNmpf",
+    "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory",
     "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf",
     "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory",
     "io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf",
@@ -104,9 +105,9 @@ def read_mapping(path):
 
 
 def mapped_class_path(original, mapping):
-    value = mapping.get(original)
-    if value is None:
-        raise RuntimeError("Missing ProGuard mapping for " + original)
+    # ProGuard omits classes whose names are deliberately preserved (for
+    # example, Forge's @Mod(guiFactory=...) annotation target).
+    value = mapping.get(original, original.replace(".", "/"))
     return value + ".class"
 
 

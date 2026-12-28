@@ -42,10 +42,26 @@ class CompressionTests(unittest.TestCase):
         flags = [name in stored for name in ordered_names]
         self.assertEqual(flags, sorted(flags))
 
+    def test_unmapped_loader_class_uses_its_original_outer_path(self):
+        name = "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory"
+        mapping = {
+            original: "a/" + str(index)
+            for index, original in enumerate(compressor.OUTER_CLASS_ORIGINALS)
+            if original != name
+        }
+        self.assertEqual(
+            compressor.mapped_class_path(name, mapping),
+            name.replace(".", "/") + ".class"
+        )
+        self.assertIn(name, compressor.OUTER_CLASS_ORIGINALS)
+        self.assertNotIn(name, compressor.STORED_CLASS_ORIGINALS)
+
     def test_selected_outer_classes_are_stored_and_sorted_after_compressed_entries(self):
+        unmapped = "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory"
         mapping = {
             name: "a/" + str(index)
             for index, name in enumerate(compressor.OUTER_CLASS_ORIGINALS)
+            if name != unmapped
         }
         stored = compressor.stored_entry_names(mapping)
         expected_classes = {

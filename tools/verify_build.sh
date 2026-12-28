@@ -22,7 +22,9 @@ while IFS= read -r class_path; do
 done < <(jar tf "$jar" | grep '[.]class$')
 mapping="build/reports/proguard/universal.map"
 mapped_class() {
-  awk -v source="$1" '$1 == source && $2 == "->" { sub(/:$/, "", $3); print $3; exit }' "$mapping"
+  local value
+  value="$(awk -v source="$1" '$1 == source && $2 == "->" { sub(/:$/, "", $3); print $3; exit }' "$mapping")"
+  printf '%s\n' "${value:-$1}"
 }
 class_path() { printf '%s.class' "${1//.//}"; }
 forge_handler="$(mapped_class io.github.that1tg.nmpf.platform.forge.ForgeNmpfHandler)"
