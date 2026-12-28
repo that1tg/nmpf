@@ -46,7 +46,7 @@ class CompressionOrderingTests(unittest.TestCase):
 
         self.assertEqual(
             [entry[0].filename for entry in ordered],
-            ["a/c.class", "a/b.class", "a/j.class", "a/g.class", "a/q.class", "velocity-plugin.json", "plugin.yml", "bungee.yml", "a/e.class", "a/f.class"],
+            ["a/c.class", "a/b.class", "a/j.class", "a/g.class", "a/q.class", "a/e.class", "a/f.class", "velocity-plugin.json", "plugin.yml", "bungee.yml"],
         )
         stored_flags = [
             entry[0].filename in compressor.STORED_ENTRIES
