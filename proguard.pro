@@ -121,6 +121,7 @@
 # Keep their exact names and descriptors while allowing the runtime class itself
 # to be repackaged and its other implementation details to be optimized.
 -keepclassmembers class io.github.that1tg.nmpf.core.NmpfRuntime {
+    public static volatile boolean hideWanIp;
     public static synchronized void loadClientOptions(java.nio.file.Path);
     public static synchronized void saveClientOptions();
 }
