@@ -74,16 +74,24 @@
 
 -keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.sponge.SpongeNmpf {
     public <init>();
-    @org.spongepowered.api.event.Listener public void onServerStart(org.spongepowered.api.event.lifecycle.StartedEngineEvent);
-    @org.spongepowered.api.event.Listener public void onServerStop(org.spongepowered.api.event.lifecycle.StoppingEngineEvent);
+}
+-keepclassmembers class io.github.that1tg.nmpf.platform.sponge.SpongeNmpf {
+    @org.spongepowered.api.event.Listener
+    public void onServerStart(org.spongepowered.api.event.lifecycle.StartedEngineEvent);
+    @org.spongepowered.api.event.Listener
+    public void onServerStop(org.spongepowered.api.event.lifecycle.StoppingEngineEvent);
     @com.google.inject.Inject <fields>;
     @org.spongepowered.api.config.ConfigDir <fields>;
 }
 
 -keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf {
     public <init>();
-    @org.spongepowered.api.event.Listener public void onServerStart(org.spongepowered.api.event.game.state.GameStartedServerEvent);
-    @org.spongepowered.api.event.Listener public void onServerStop(org.spongepowered.api.event.game.state.GameStoppingServerEvent);
+}
+-keepclassmembers class io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf {
+    @org.spongepowered.api.event.Listener
+    public void onServerStart(org.spongepowered.api.event.game.state.GameStartedServerEvent);
+    @org.spongepowered.api.event.Listener
+    public void onServerStop(org.spongepowered.api.event.game.state.GameStoppingServerEvent);
     @com.google.inject.Inject <fields>;
     @org.spongepowered.api.config.ConfigDir <fields>;
 }
