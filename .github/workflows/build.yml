@@ -84,7 +84,7 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check zopfli==0.2.3.post1
           python3 tools/test_compress_jars.py
-          python tools/compress_jars.py "build/libs/NMPF-${{ steps.version.outputs.value }}.jar"
+          python tools/compress_jars.py "build/libs/NMPF-${{ steps.version.outputs.value }}.jar" "build/reports/proguard/universal.map"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -170,46 +170,13 @@ jobs:
       - name: Test runtime on Java ${{ matrix.java }}
         run: |
           cat > CompatibilitySmoke.java <<'JAVA'
-          import java.lang.reflect.Constructor;
-          import java.lang.reflect.Method;
-          import java.lang.reflect.Proxy;
-          import java.nio.file.Path;
-          import java.nio.file.Paths;
-          import java.util.Enumeration;
-          import java.util.jar.JarEntry;
-          import java.util.jar.JarFile;
           public final class CompatibilitySmoke {
               public static void main(String[] args) throws Exception {
-                  ClassLoader loader = CompatibilitySmoke.class.getClassLoader();
-                  try (JarFile jar = new JarFile(args[0])) {
-                      Enumeration<JarEntry> entries = jar.entries();
-                      while (entries.hasMoreElements()) {
-                          String entry = entries.nextElement().getName();
-                          if (!entry.endsWith(".class")) continue;
-                          String name = entry.substring(0, entry.length() - 6).replace('/', '.');
-                          try {
-                              Class<?> type = Class.forName(name, false, loader);
-                              for (Constructor<?> constructor : type.getConstructors()) {
-                                  Class<?>[] parameters = constructor.getParameterTypes();
-                                  if (parameters.length != 2 || parameters[0] != Path.class || !parameters[1].isInterface()) continue;
-                                  boolean callback = false;
-                                  for (Method method : parameters[1].getMethods()) {
-                                      Class<?>[] p = method.getParameterTypes();
-                                      if (method.getReturnType() == void.class && p.length == 2
-                                              && p[0] == int.class && p[1] == String.class) callback = true;
-                                  }
-                                  if (!callback) continue;
-                                  Object log = Proxy.newProxyInstance(loader, new Class<?>[] { parameters[1] },
-                                      (proxy, method, values) -> null);
-                                  constructor.newInstance(Paths.get("nmpf-ci-test"), log);
-                                  System.out.println("NMPF runtime constructed on Java " + System.getProperty("java.version"));
-                                  return;
-                              }
-                          } catch (LinkageError | ReflectiveOperationException ignored) {
-                          }
-                      }
-                  }
-                  throw new IllegalStateException("NMPF runtime constructor not found");
+                  Class<?> bootstrap = Class.forName("io.github.that1tg.nmpf.bootstrap.NmpfBootstrap");
+                  int count = ((Integer) bootstrap.getMethod("verifyRuntimeClasses").invoke(null)).intValue();
+                  if (count < 10) throw new IllegalStateException("Only " + count + " runtime classes verified");
+                  System.out.println("NMPF bundled runtime verified on Java "
+                      + System.getProperty("java.version") + " (" + count + " classes)");
               }
           }
           JAVA

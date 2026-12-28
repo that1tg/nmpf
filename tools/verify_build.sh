@@ -31,7 +31,8 @@ adapters=(
   io.github.that1tg.nmpf.platform.fabric.FabricModMenu
   io.github.that1tg.nmpf.platform.forge.ForgeNmpf
   io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory
-  io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig
+  io.github.that1tg.nmpf.bootstrap.NmpfBootstrap
+  io.github.that1tg.nmpf.bootstrap.NmpfBootstrap$RuntimeClassLoader
   io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf
   io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf
   io.github.that1tg.nmpf.platform.velocity.VelocityNmpf
@@ -62,15 +63,16 @@ fabric="${mapped[io.github.that1tg.nmpf.platform.fabric.FabricNmpf]}"
 fabric_menu="${mapped[io.github.that1tg.nmpf.platform.fabric.FabricModMenu]}"
 config_screen="$(mapped_class io.github.that1tg.nmpf.core.NmpfConfigScreen)"
 client_options="$(mapped_class io.github.that1tg.nmpf.core.NmpfClientOptions)"
-for source in io.github.that1tg.nmpf.core.NmpfConfigScreen io.github.that1tg.nmpf.core.NmpfClientOptions; do
+packed_dir="build/tmp/nmpf-packed-runtime"
+python3 tools/verify_runtime_bundle.py "$jar" "$mapping" "$packed_dir"
+for source in io.github.that1tg.nmpf.core.NmpfConfigScreen io.github.that1tg.nmpf.core.NmpfClientOptions io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory\$ForgeConfigScreen; do
   target="$(mapped_class "$source")"
-  test -n "$target" || { echo "Missing ProGuard mapping for $source"; exit 1; }
-  path="$(class_path "$target")"
-  grep -Fxq "$path" <<< "$entries" || { echo "Missing packaged client settings class $target ($path)"; exit 1; }
+  test -n "$target" || { echo "Missing ProGuard mapping for packed class $source"; exit 1; }
 done
 forge="${mapped[io.github.that1tg.nmpf.platform.forge.ForgeNmpf]}"
 forge_gui="${mapped[io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory]}"
-forge_legacy_config="${mapped[io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig]}"
+forge_legacy_config="$(mapped_class io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig)"
+forge_gui_screen="$(mapped_class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen)"
 legacy="${mapped[io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf]}"
 neo="${mapped[io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf]}"
 velocity="${mapped[io.github.that1tg.nmpf.platform.velocity.VelocityNmpf]}"
@@ -113,13 +115,15 @@ grep -Fq 'com.google.common.eventbus.Subscribe' <<< "$forge_code"
 grep -Fq 'FMLServerStartedEvent' <<< "$forge_code"
 grep -Fq 'ForgeGuiFactory' <<< "$forge_code"
 forge_gui_code="$(javap -p -s -v -classpath "$jar" "$forge_gui")"
-for required in 'mainConfigGuiClass' 'getHandlerFor' 'hasConfigGui' 'createConfigGui' 'onConfigChanged' 'ForgeConfigScreen'; do
+for required in 'mainConfigGuiClass' 'getHandlerFor' 'hasConfigGui' 'createConfigGui' 'onConfigChanged'; do
   grep -Fq "$required" <<< "$forge_gui_code" || {
     echo "Missing native Forge config GUI contract: $required"
     exit 1
   }
 done
-forge_legacy_config_code="$(javap -p -s -v -classpath "$jar" "$forge_legacy_config")"
+forge_legacy_config_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$forge_legacy_config")"
+forge_gui_screen_code="$(javap -p -classpath "$packed_dir:$jar" "$forge_gui_screen")"
+grep -Fq "net.minecraftforge.fml.client.config.GuiConfig" <<< "$forge_gui_screen_code"
 grep -Fq 'hideWanIp' <<< "$forge_legacy_config_code"
 grep -Fq 'net.minecraftforge.common.config.Configuration' <<< "$forge_legacy_config_code"
 grep -Fq 'FMLServerStoppingEvent' <<< "$forge_code"
@@ -140,14 +144,14 @@ fabric_menu_code="$(javap -p -s -v -classpath "$jar" "$fabric_menu")"
 grep -Fq 'com.terraformersmc.modmenu.api.ModMenuApi' <<< "$fabric_menu_code"
 grep -Fq 'com.terraformersmc.modmenu.api.ConfigScreenFactory' <<< "$fabric_menu_code"
 grep -Fq 'getModConfigScreenFactory' <<< "$fabric_menu_code"
-config_screen_code="$(javap -p -s -v -classpath "$jar" "$config_screen")"
+config_screen_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$config_screen")"
 for required in 'me.shedaniel.clothconfig2.api.ConfigBuilder' 'Hide WAN IP' 'startBooleanToggle' 'setSaveConsumer' 'setSavingRunnable'; do
   grep -Fq "$required" <<< "$config_screen_code" || {
     echo "Missing Fabric/Cloth Config setting-screen behavior: $required"
     exit 1
   }
 done
-client_options_code="$(javap -p -s -v -classpath "$jar" "$client_options")"
+client_options_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$client_options")"
 grep -Fq 'client.cfg' <<< "$client_options_code"
 grep -Fq 'boolean hideWanIp ->' "$mapping"
 
