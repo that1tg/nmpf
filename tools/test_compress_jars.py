@@ -128,6 +128,30 @@ class CompressionTests(unittest.TestCase):
             count = runtime_verifier.verify(jar_path, mapping_path, root / "extracted")
             self.assertGreaterEqual(count, 10)
 
+    def test_deterministic_outer_entry_order_sorts_largest_first_by_method(self):
+        entries = {
+            "compressed-small.class": b"x",
+            "stored-small.yml": b"yy",
+            "compressed-large.class": b"z" * 12,
+            "stored-large.json": b"w" * 20,
+        }
+        preferred = (
+            "compressed-small.class",
+            "stored-small.yml",
+            "compressed-large.class",
+            "stored-large.json",
+        )
+        stored = {"stored-small.yml", "stored-large.json"}
+        self.assertEqual(
+            compressor.deterministic_entry_order(entries, preferred, stored),
+            (
+                "compressed-large.class",
+                "compressed-small.class",
+                "stored-large.json",
+                "stored-small.yml",
+            )
+        )
+
     def test_size_critical_outer_entry_order_is_stable(self):
         self.assertEqual(
             compressor.OUTER_CLASS_ORIGINALS,

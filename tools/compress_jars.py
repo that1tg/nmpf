@@ -156,6 +156,18 @@ def outer_deflate_size(data):
     return len(compressor.compress(data) + compressor.flush())
 
 
+def deterministic_entry_order(entries, preferred_order, stored_entries):
+    """Order same-method entries largest-first to improve the outer ZIP stream."""
+    preferred = {name: index for index, name in enumerate(preferred_order)}
+    if len(preferred) != len(preferred_order):
+        raise RuntimeError("Duplicate names in deterministic JAR order")
+    if set(entries) != set(preferred):
+        raise RuntimeError("Outer entry set changed before deterministic ordering")
+    return tuple(sorted(preferred_order, key=lambda name: (
+        name in stored_entries, -len(entries[name]), name
+    )))
+
+
 def order_entries(entries, entry_order, stored_entries):
     order = {name: index for index, name in enumerate(entry_order)}
     if len(order) != len(entry_order):
@@ -245,7 +257,8 @@ def compress_jar(path, mapping_path=None):
     outer[RUNTIME_RESOURCE] = runtime_blob
 
     stored_entries = stored_entry_names(mapping)
-    entry_order = tuple(mapped_class_path(name, mapping) for name in OUTER_CLASS_ORIGINALS) + RESOURCE_ORDER
+    preferred_order = tuple(mapped_class_path(name, mapping) for name in OUTER_CLASS_ORIGINALS) + RESOURCE_ORDER
+    entry_order = deterministic_entry_order(outer, preferred_order, stored_entries)
     if set(outer) != set(entry_order):
         raise RuntimeError(
             "Outer JAR entry set changed. Missing: "
