@@ -108,7 +108,7 @@
     public static java.lang.Class nestedClass(java.lang.String);
 }
 # Preserve only methods reached reflectively in the nested runtime.
--keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.core.NmpfRuntime {
+-keep,allowobfuscation class io.github.that1tg.nmpf.core.NmpfRuntime {
     public static volatile boolean hideWanIp;
     public static synchronized void loadClientOptions(java.nio.file.Path);
     public static synchronized void saveClientOptions();
@@ -163,7 +163,7 @@
     public <init>();
     @com.google.common.eventbus.Subscribe public void onLegacyFmlEvent(java.lang.Object);
 }
--keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpfHandler {
+-keep,allowobfuscation class io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpfHandler {
     public <init>(net.neoforged.fml.ModContainer);
 }
 -keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.fabric.FabricNmpfHandler {
