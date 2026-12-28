@@ -82,8 +82,8 @@ public final class ForgeGuiFactory implements IModGuiFactory {
     public static final class ForgeConfigScreen extends GuiConfig {
         public ForgeConfigScreen(GuiScreen parentScreen) {
             super(parentScreen,
-                    new ConfigElement((Configuration) NmpfBootstrap.forgeClientConfiguration(
-                            NmpfBootstrap.hideWanIp())).getCategory(Configuration.CATEGORY_CLIENT)
+                    new ConfigElement(((Configuration) NmpfBootstrap.forgeClientConfiguration(
+                            NmpfBootstrap.hideWanIp())).getCategory(Configuration.CATEGORY_CLIENT))
                             .getChildElements(),
                     "nmpf", false, false, "NMPF");
         }

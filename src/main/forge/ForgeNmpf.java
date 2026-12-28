@@ -179,7 +179,7 @@ public final class ForgeNmpf {
     private void startServer(Object event) {
         if (runtime!=null) NmpfBootstrap.stop(runtime);
         if (legacyFml) {
-            NmpfClientOptions.hideWanIp=ForgeLegacyClientConfig.load(NmpfClientOptions.hideWanIp);
+            NmpfBootstrap.setHideWanIp(NmpfBootstrap.loadForgeClientConfig(NmpfBootstrap.hideWanIp()));
         } else if (modernHideWanIpValue!=null) {
             if (isClientDist()) {
                 try {
