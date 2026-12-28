@@ -1,5 +1,5 @@
 # Keep loader metadata annotations, but allow adapter classes to use compact names.
--keepattributes RuntimeVisibleAnnotations,Signature,LocalVariableTable,LocalVariableTypeTable
+-keepattributes RuntimeVisibleAnnotations,Signature,LocalVariableTypeTable
 -adaptresourcefilecontents fabric.mod.json,plugin.yml,bungee.yml,mcmod.info,velocity-plugin.json,META-INF/sponge_plugins.json
 
 # Keep the Java 8 runtime bytecode compact, then the deterministic JAR
@@ -39,8 +39,8 @@
     @com.google.common.eventbus.Subscribe public void onLegacyFmlEvent(java.lang.Object);
 }
 
--keep class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory { *; }
--keep class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen { *; }
+-keep,allowoptimization class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory { *; }
+-keep,allowoptimization class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen { *; }
 -keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig { *; }
 
 -keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf
