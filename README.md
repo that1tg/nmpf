@@ -28,6 +28,9 @@ The library is bundled and relocated inside the universal JAR. **You do not need
 | Waterfall | Minecraft 1.8+ |
 | Velocity | 3.4.0+ |
 
+Forge 1.7.2 has an upstream LaunchWrapper sorting bug on Java 8 update 20 and later. Install [LegacyJavaFixer](https://github.com/MinecraftForge/LegacyJavaFixer) in the server's `mods` directory alongside NMPF when using Forge 1.7.2 on those Java versions. Forge 1.7.10 and newer supported Forge generations do not need this workaround.
+
+
 ## Verified server versions
 
 The integration matrix is selected dynamically from upstream release metadata on every push, pull request, manual run, and weekly scheduled run. Each matrix platform receives **two randomly selected recommended/stable releases**, its **latest release**, and its **earliest supported release**. A **newest snapshot** job is added only when upstream metadata publishes a runnable snapshot.
@@ -50,7 +53,7 @@ Minecraft version identifiers are discovered dynamically, including future numer
 - Integrated-server owner report with LAN IP, WAN IP, and public reachability state.
 - Client-side privacy preference to hide the WAN IP in the integrated-server report (default: off).
 - Optional Fabric Mod Menu settings through Cloth Config; native client config screens on Forge and NeoForge.
-- No separate runtime dependencies for server operation.
+- No separate NMPF library JAR; the embedded library is included in the universal JAR.
 
 By default, NMPF tries UPnP IGD first, then PCP, then NAT-PMP. NAT-PMP is IPv4-only; PCP supports IPv4 and IPv6 addressing.
 
