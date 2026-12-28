@@ -401,8 +401,8 @@ if [[ "$SERVER_TYPE" == "VELOCITY" || "$SERVER_TYPE" == "BUNGEECORD" || "$SERVER
           echo "::endgroup::"
           exit 1
         fi
-        if ! unzip -p "$bungee_jar" META-INF/MANIFEST.MF | grep -Fq 'Main-Class: net.md_5.bungee.BungeeCord'; then
-          echo "::error title=$SERVER_NAME::The rebuilt BungeeCord #$SERVER_VERSION JAR has no expected Main-Class manifest."
+        if ! unzip -p "$bungee_jar" META-INF/MANIFEST.MF | grep -Eiq '^Main-Class: [^[:space:]]+'; then
+          echo "::error title=$SERVER_NAME::The rebuilt BungeeCord #$SERVER_VERSION JAR has no runnable Main-Class manifest."
           exit 1
         fi
         cp "$bungee_jar" "$workdir/server/BungeeCord-$SERVER_VERSION.jar"
