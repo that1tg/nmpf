@@ -23,7 +23,8 @@ while IFS= read -r class_path; do
     echo "Java 8 static-interface invocation is not valid in a Java 7 class file: $class_name"
     exit 1
   fi
-done < <(jar tf "$jar" | grep '[.]class"build/reports/proguard/universal.map"
+done < <(jar tf "$jar" | grep '[.]class$')
+mapping="build/reports/proguard/universal.map"
 mapped_class() {
   awk -v source="$1" '$1 == source && $2 == "->" { sub(/:$/, "", $3); print $3; exit }' "$mapping"
 }
