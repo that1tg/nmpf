@@ -2,7 +2,6 @@ package io.github.that1tg.nmpf.platform.bungeecord;
 
 import io.github.that1tg.nmpf.core.NmpfRuntime;
 import java.io.File;
-import java.lang.reflect.ReflectiveOperationException;
 import net.md_5.bungee.api.ProxyServer;
 import net.md_5.bungee.api.plugin.Plugin;
 
