@@ -11,26 +11,27 @@ import zlib
 
 import zopfli.zlib
 
-ITERATIONS = 50
+ITERATIONS = 150
 MAX_JAR_SIZE = 49500
 MAX_OUTER_DEFLATE_SIZE = 39750
 OUTER_COMPRESSION_LEVEL = 9
 RUNTIME_RESOURCE = "META-INF/nmpf-runtime.jar.z"
 
+# This deterministic order is tuned for the outer Actions ZIP compressor.
 OUTER_CLASS_ORIGINALS = (
     "io.github.that1tg.nmpf.platform.bukkit.NmpfPlugin",
-    "io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf",
-    "io.github.that1tg.nmpf.platform.fabric.FabricModMenu",
-    "io.github.that1tg.nmpf.platform.fabric.FabricNmpf",
-    "io.github.that1tg.nmpf.platform.forge.ForgeNmpf",
-    "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory",
-    "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf",
-    "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory",
-    "io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf",
     "io.github.that1tg.nmpf.platform.sponge.SpongeNmpf",
-    "io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf",
     "io.github.that1tg.nmpf.platform.velocity.VelocityNmpf",
+    "io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf",
+    "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf",
     "io.github.that1tg.nmpf.bootstrap.NmpfBootstrap",
+    "io.github.that1tg.nmpf.platform.fabric.FabricModMenu",
+    "io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf",
+    "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory",
+    "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory",
+    "io.github.that1tg.nmpf.platform.forge.ForgeNmpf",
+    "io.github.that1tg.nmpf.platform.fabric.FabricNmpf",
+    "io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf",
 )
 RUNTIME_MANIFEST_ORIGINALS = (
     "io.github.that1tg.nmpf.core.NmpfRuntime",
@@ -55,15 +56,15 @@ STORED_CLASS_ORIGINALS = (
     "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory",
 )
 RESOURCE_ORDER = (
-    "mcmod.info",
     RUNTIME_RESOURCE,
     "velocity-plugin.json",
     "META-INF/sponge_plugins.json",
+    "mcmod.info",
     "fabric.mod.json",
-    "plugin.yml",
-    "bungee.yml",
     "META-INF/neoforge.mods.toml",
+    "plugin.yml",
     "META-INF/mods.toml",
+    "bungee.yml",
 )
 STORED_RESOURCE_ENTRIES = {
     RUNTIME_RESOURCE,

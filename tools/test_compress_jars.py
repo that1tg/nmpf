@@ -127,6 +127,40 @@ class CompressionTests(unittest.TestCase):
             count = runtime_verifier.verify(jar_path, mapping_path, root / "extracted")
             self.assertGreaterEqual(count, 10)
 
+    def test_size_critical_outer_entry_order_is_stable(self):
+        self.assertEqual(
+            compressor.OUTER_CLASS_ORIGINALS,
+            (
+                "io.github.that1tg.nmpf.platform.bukkit.NmpfPlugin",
+                "io.github.that1tg.nmpf.platform.sponge.SpongeNmpf",
+                "io.github.that1tg.nmpf.platform.velocity.VelocityNmpf",
+                "io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf",
+                "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf",
+                "io.github.that1tg.nmpf.bootstrap.NmpfBootstrap",
+                "io.github.that1tg.nmpf.platform.fabric.FabricModMenu",
+                "io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf",
+                "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory",
+                "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory",
+                "io.github.that1tg.nmpf.platform.forge.ForgeNmpf",
+                "io.github.that1tg.nmpf.platform.fabric.FabricNmpf",
+                "io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf",
+            ),
+        )
+        self.assertEqual(
+            compressor.RESOURCE_ORDER,
+            (
+                compressor.RUNTIME_RESOURCE,
+                "velocity-plugin.json",
+                "META-INF/sponge_plugins.json",
+                "mcmod.info",
+                "fabric.mod.json",
+                "META-INF/neoforge.mods.toml",
+                "plugin.yml",
+                "META-INF/mods.toml",
+                "bungee.yml",
+            ),
+        )
+
     def test_nested_runtime_jar_round_trips_and_has_manifest(self):
         originals = compressor.RUNTIME_MANIFEST_ORIGINALS
         mapping = {name: name.replace(".", "/") for name in originals}
