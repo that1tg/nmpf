@@ -133,3 +133,10 @@
 -keepclassmembers class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen {
     public <init>(net.minecraft.client.gui.GuiScreen);
 }
+
+# Adapter implementation classes are loaded through NmpfBootstrap's URLClassLoader.
+# Keep names and reflective/event-bus entrypoints stable inside the nested JAR.
+-keep class io.github.that1tg.nmpf.platform.forge.ForgeNmpfHandler { *; }
+-keep class io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpfHandler { *; }
+-keep class io.github.that1tg.nmpf.platform.fabric.FabricNmpfHandler { *; }
+-keep class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactoryHandler { *; }

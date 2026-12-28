@@ -133,9 +133,14 @@ forge_code="$(javap -p -s -v -classpath "$jar" "$forge")"
 grep -Fq 'net.minecraftforge.fml.common.Mod' <<< "$forge_code"
 grep -Fq 'value="nmpf"' <<< "$forge_code"
 grep -Fq 'modid="nmpf"' <<< "$forge_code"
-grep -Fq 'com.google.common.eventbus.Subscribe' <<< "$forge_code"
-grep -Fq 'FMLServerStartedEvent' <<< "$forge_code"
+
+
 grep -Fq 'ForgeGuiFactory' <<< "$forge_code"
+forge_handler_code="$(javap -p -s -v -classpath "$packed_dir:$jar" io.github.that1tg.nmpf.platform.forge.ForgeNmpfHandler)"
+grep -Fq 'com.google.common.eventbus.Subscribe' <<< "$forge_handler_code"
+grep -Fq 'FMLServerStartedEvent' <<< "$forge_handler_code"
+grep -Fq 'FMLServerStoppingEvent' <<< "$forge_handler_code"
+test -f "$packed_dir/io/github/that1tg/nmpf/platform/forge/ForgeNmpfHandler.class"
 forge_gui_code="$(javap -p -s -v -classpath "$jar" "$forge_gui")"
 for required in 'mainConfigGuiClass' 'getHandlerFor' 'hasConfigGui' 'createConfigGui' 'onConfigChanged'; do
   grep -Fq "$required" <<< "$forge_gui_code" || {
@@ -143,22 +148,31 @@ for required in 'mainConfigGuiClass' 'getHandlerFor' 'hasConfigGui' 'createConfi
     exit 1
   }
 done
+forge_gui_handler_code="$(javap -p -s -v -classpath "$packed_dir:$jar" io.github.that1tg.nmpf.platform.forge.ForgeGuiFactoryHandler)"
+grep -Fq 'onConfigChanged' <<< "$forge_gui_handler_code"
+grep -Fq 'net.minecraftforge.fml.common.eventhandler.SubscribeEvent' <<< "$forge_gui_handler_code"
+test -f "$packed_dir/io/github/that1tg/nmpf/platform/forge/ForgeGuiFactoryHandler.class"
 forge_legacy_config_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$forge_legacy_config")"
 forge_gui_screen_code="$(javap -p -classpath "$packed_dir:$jar" "$forge_gui_screen")"
 grep -Fq "net.minecraftforge.fml.client.config.GuiConfig" <<< "$forge_gui_screen_code"
 grep -Fq 'hideWanIp' <<< "$forge_legacy_config_code"
 grep -Fq 'net.minecraftforge.common.config.Configuration' <<< "$forge_legacy_config_code"
-grep -Fq 'FMLServerStoppingEvent' <<< "$forge_code"
+
 grep -Fq '"modid": "nmpf"' <(unzip -p "$jar" mcmod.info)
 grep -Fq 'ServerStartedEvent' <<< "$forge_code"
 grep -Fq 'ServerStoppingEvent' <<< "$forge_code"
 neo_code="$(javap -p -s -v -classpath "$jar" "$neo")"
 grep -Fq 'net.neoforged.fml.common.Mod' <<< "$neo_code"
-grep -Fq 'ServerStartedEvent' <<< "$neo_code"
-grep -Fq 'ServerStoppingEvent' <<< "$neo_code"
+neo_handler_code="$(javap -p -s -v -classpath "$packed_dir:$jar" io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpfHandler)"
+grep -Fq 'ServerStartedEvent' <<< "$neo_handler_code"
+grep -Fq 'ServerStoppingEvent' <<< "$neo_handler_code"
+test -f "$packed_dir/io/github/that1tg/nmpf/platform/neoforge/NeoForgeNmpfHandler.class"
+
+
 fabric_code="$(javap -p -s -v -classpath "$jar" "$fabric")"
 grep -Fq 'net.fabricmc.api.ModInitializer' <<< "$fabric_code"
 grep -Fq 'onInitialize' <<< "$fabric_code"
+test -f "$packed_dir/io/github/that1tg/nmpf/platform/fabric/FabricNmpfHandler.class"
 
 # Verify the actual packaged Mod Menu API implementation and its settings
 # screen wiring, rather than checking only the fabric.mod.json entrypoint.
