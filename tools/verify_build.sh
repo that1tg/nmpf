@@ -92,7 +92,6 @@ forge_gui_screen="$(mapped_class io.github.that1tg.nmpf.platform.forge.ForgeGuiF
 legacy="${mapped[io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf]}"
 legacy_gui="${mapped[io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory]}"
 legacy_screen="$(mapped_class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeConfigScreen)"
-legacy_screen="${mapped[io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeConfigScreen]}"
 neo="${mapped[io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf]}"
 velocity="${mapped[io.github.that1tg.nmpf.platform.velocity.VelocityNmpf]}"
 bungee="${mapped[io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf]}"
