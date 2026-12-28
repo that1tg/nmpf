@@ -16,7 +16,7 @@ public final class LegacyForgeNmpf {
 
     @Mod.EventHandler
     public void onServerStarted(FMLServerStartedEvent event) {
-        NmpfBootstrap.loadClientOptions(directory.toPath());
+        NmpfBootstrap.call("io.github.that1tg.nmpf.core.NmpfClientOptions", "load", new Class<?>[] { java.nio.file.Path.class }, directory.toPath());
         Object server = null;
         try {
             server = event.getClass().getMethod("getServer").invoke(event);
