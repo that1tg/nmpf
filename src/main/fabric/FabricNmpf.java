@@ -9,15 +9,24 @@ import net.fabricmc.loader.api.FabricLoader;
 
 public final class FabricNmpf implements ModInitializer {
     @Override public void onInitialize() {
-        Path directory=FabricLoader.getInstance().getConfigDir().resolve("nmpf");
+        FabricLoader loader=fabricLoader();
+        Path directory=loader.getConfigDir().resolve("nmpf");
         NmpfClientOptions.load(directory);
-        if ("SERVER".equals(FabricLoader.getInstance().getEnvironmentType().name())) {
+        if ("SERVER".equals(loader.getEnvironmentType().name())) {
             NmpfRuntime.start(directory);
             return;
         }
         Thread watcher=new Thread(() -> watchIntegratedServer(directory),"NMPF-Server-Watcher");
         watcher.setDaemon(true);
         watcher.start();
+    }
+
+    private static FabricLoader fabricLoader() {
+        try {
+            return (FabricLoader) FabricLoader.class.getMethod("getInstance").invoke(null);
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("Could not resolve the Fabric Loader instance.", error);
+        }
     }
 
     private static void watchIntegratedServer(Path directory) {
