@@ -13,7 +13,8 @@ entries="$(jar tf "$jar")"
 first_class="$(jar tf "$jar" | awk '/[.]class$/ { sub(/[.]class$/, ""); gsub("/", "."); print; exit }')"
 test -n "$first_class" || { echo "Universal JAR contains no class files."; exit 1; }
 major="$(javap -verbose -classpath "$jar" "$first_class" | sed -n 's/.*major version: //p' | head -n 1)"
-test "$major" = 52 || { echo "Wrong universal JAR bytecode version: $major"; exit 1; }
+test "$major" = 51 || { echo "Wrong universal JAR bytecode version: $major (Forge 1.7.2 requires 51)"; exit 1; }
+python3 tools/verify_forge172.py "$jar"
 
 mapping="build/reports/proguard/universal.map"
 mapped_class() {
@@ -40,7 +41,7 @@ for source in "${adapters[@]}"; do
   grep -Fxq "$path" <<< "$entries" || { echo "Missing packaged adapter $target ($path)"; exit 1; }
   mapped["$source"]="$target"
   major="$(javap -verbose -classpath "$jar" "$target" | sed -n 's/.*major version: //p' | head -n 1)"
-  test "$major" = 52 || { echo "Wrong bytecode version for $source: $major"; exit 1; }
+  test "$major" = 51 || { echo "Wrong bytecode version for $source: $major"; exit 1; }
   if [[ "$source" == *ForgeNmpf || "$source" == *LegacyForgeNmpf || "$source" == *NeoForgeNmpf ]]; then
     constructors="$(javap -p -classpath "$jar" "$target" | awk -v prefix="public ${target}(" 'index($0, prefix) { count++ } END { print count+0 }')"
     test "$constructors" -eq 1 || {
