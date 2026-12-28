@@ -110,26 +110,18 @@ if [[ "$SERVER_TYPE" == "FORGE" && "$SERVER_VERSION" == "1.7.2" ]]; then
 fi
 if [[ "$SERVER_TYPE" == "BUNGEECORD" && "$SERVER_VERSION" =~ ^[0-9]+$ ]] &&
    (( SERVER_VERSION < 821 )); then
-  # BungeeCord #219 reads plugin.yml (not bungee.yml) and maps it to its
-  # legacy PluginDescription type. Replace only the Bukkit descriptor in this
-  # temporary test copy with the Bungee descriptor; leave the published JAR
-  # untouched and retain bungee.yml for newer proxy generations.
-  legacy_descriptor_dir="$workdir/legacy-bungee-descriptor"
-  mkdir -p "$legacy_descriptor_dir"
-  legacy_main="$(unzip -p "$proxy_jar" bungee.yml | sed -n 's/^main: *//p' | head -n 1)"
-  if [[ -z "$legacy_main" ]] ||
-     ! unzip -p "$proxy_jar" bungee.yml > "$legacy_descriptor_dir/plugin.yml" ||
-     [[ ! -s "$legacy_descriptor_dir/plugin.yml" ]]; then
-    echo "::error title=$SERVER_NAME::Could not extract a valid Bungee descriptor for the legacy plugin.yml test copy."
+  : "${LEGACY_BUNGEE_DIR:?LEGACY_BUNGEE_DIR is required for legacy BungeeCord builds}"
+  legacy_bungee_jars=("$LEGACY_BUNGEE_DIR"/*.jar)
+  if (( ${#legacy_bungee_jars[@]} != 1 )); then
+    echo "::error title=$SERVER_NAME::Expected exactly one legacy BungeeCord JAR; found ${#legacy_bungee_jars[@]}."
     exit 1
   fi
-  zip -qd "$proxy_jar" plugin.yml
-  (cd "$legacy_descriptor_dir" && zip -q "$proxy_jar" plugin.yml)
-  if ! unzip -p "$proxy_jar" plugin.yml | grep -Fxq "main: $legacy_main"; then
-    echo "::error title=$SERVER_NAME::The legacy plugin.yml does not preserve the mapped BungeeCord entrypoint."
+  cp "${legacy_bungee_jars[0]}" "$proxy_jar"
+  if ! unzip -p "$proxy_jar" plugin.yml | cmp - <(unzip -p "$proxy_jar" bungee.yml); then
+    echo "::error title=$SERVER_NAME::Legacy BungeeCord JAR has mismatched plugin.yml and bungee.yml descriptors."
     exit 1
   fi
-  echo "::notice title=$SERVER_NAME::Using the legacy Bungee plugin.yml test copy."
+  echo "::notice title=$SERVER_NAME::Using the separately built legacy BungeeCord compatibility JAR."
 fi
 
 if [[ "$SERVER_TYPE" == "PAPER" && "$SERVER_VERSION" =~ ^1\.12\.[01]$ ]]; then
