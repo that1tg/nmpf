@@ -124,6 +124,8 @@
     public static volatile boolean hideWanIp;
     public static synchronized void loadClientOptions(java.nio.file.Path);
     public static synchronized void saveClientOptions();
+    public void start();
+    public void stop();
 }
 
 -keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.core.NmpfConfigScreen {
