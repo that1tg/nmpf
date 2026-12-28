@@ -99,7 +99,7 @@
 }
 # Preserve only methods reached reflectively in the nested runtime.
 -keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.core.NmpfRuntime {
-    public <init>(java.nio.file.Path,java.util.function.BiConsumer,java.lang.Object);
+    public <init>(java.nio.file.Path,java.util.logging.Logger,java.lang.Object);
     public void start();
     public void stop();
 }

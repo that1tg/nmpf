@@ -8,7 +8,6 @@ import java.lang.reflect.InvocationTargetException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Path;
-import java.util.function.BiConsumer;
 import java.util.logging.Logger;
 import java.util.zip.InflaterInputStream;
 
@@ -24,14 +23,8 @@ public final class NmpfBootstrap {
         stop();
         try {
             Class<?> runtime = type(RUNTIME);
-            BiConsumer<Integer, String> logger = (level, message) -> {
-                Logger target = Logger.getLogger("NMPF");
-                if (level.intValue() == 0) target.info(message);
-                else if (level.intValue() == 1) target.warning(message);
-                else target.severe(message);
-            };
-            activeRuntime = runtime.getConstructor(Path.class, BiConsumer.class, Object.class)
-                    .newInstance(directory, logger, server);
+            activeRuntime = runtime.getConstructor(Path.class, Logger.class, Object.class)
+                    .newInstance(directory, Logger.getLogger("NMPF"), server);
             runtime.getMethod("start").invoke(activeRuntime);
         } catch (Exception error) {
             throw failure("start", error);

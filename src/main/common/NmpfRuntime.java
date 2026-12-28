@@ -6,21 +6,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.*;
-import java.util.function.BiConsumer;
 import java.util.logging.Logger;
 
 /** Shared port-mapping lifecycle used by every NMPF platform adapter. */
 public final class NmpfRuntime {
-    public static BiConsumer<Integer, String> jul(final Logger logger) {
-        return (level, message) -> {
-            if (level.intValue() == 0) logger.info(message);
-            else if (level.intValue() == 1) logger.warning(message);
-            else logger.severe(message);
-        };
-    }
-
     private final Path directory;
-    private final BiConsumer<Integer, String> log;
+    private final Logger log;
     private final Object reportServer;
     private NmpfClient client = NmpfClient.create();
     private MappingProtocol mappingProtocol;
@@ -31,11 +22,11 @@ public final class NmpfRuntime {
     private ScheduledExecutorService executor;
     private Thread shutdownHook, networkThread, cleanupThread;
 
-    public NmpfRuntime(Path directory, BiConsumer<Integer, String> log) {
+    public NmpfRuntime(Path directory, Logger log) {
         this(directory, log, null);
     }
 
-    public NmpfRuntime(Path directory, BiConsumer<Integer, String> log, Object server) {
+    public NmpfRuntime(Path directory, Logger log, Object server) {
         if (directory == null || log == null) throw new IllegalArgumentException("directory and log required");
         this.directory = directory;
         this.log = log;
@@ -47,7 +38,7 @@ public final class NmpfRuntime {
     }
 
     public static NmpfRuntime start(Path directory, Object server) {
-        NmpfRuntime runtime = new NmpfRuntime(directory, jul(Logger.getLogger("NMPF")), server);
+        NmpfRuntime runtime = new NmpfRuntime(directory, Logger.getLogger("NMPF"), server);
         runtime.start();
         return runtime;
     }
@@ -325,7 +316,11 @@ public final class NmpfRuntime {
     }
 
     private void writeLog(int level, String message) {
-        try { log.accept(Integer.valueOf(level), message); } catch (RuntimeException ignored) {}
+        try {
+            if (level == 0) log.info(message);
+            else if (level == 1) log.warning(message);
+            else log.severe(message);
+        } catch (RuntimeException ignored) {}
     }
 
     private static String message(Throwable error) {

@@ -9,7 +9,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
-import java.util.function.BiConsumer;
+import java.util.logging.Logger;
 
 final class NmpfHostReport {
     private NmpfHostReport() {}
@@ -30,26 +30,26 @@ final class NmpfHostReport {
         return out.append("\nSERVER STATE: ").append(success?"SUCCESS":"FAILURE").toString();
     }
 
-    static void publish(Object server,String report,BiConsumer<Integer,String> log) {
+    static void publish(Object server,String report,Logger log) {
         String serverName=server==null ? "" : server.getClass().getName();
         if (!(serverName.contains("IntegratedServer") || serverName.endsWith(".class_1132"))) {
-            log.accept(Integer.valueOf(0),report.replace('\n',' '));
+            log.info(report.replace('\n',' '));
             return;
         }
         try {
             server.getClass().getMethod("execute",Runnable.class)
                     .invoke(server,(Runnable)()->sendToHost(server,report,log));
-        } catch (Exception error) { log.accept(Integer.valueOf(1),"NMPF could not schedule its private host report."); }
+        } catch (Exception error) { log.warning("NMPF could not schedule its private host report."); }
     }
 
-    private static void sendToHost(Object server,String report,BiConsumer<Integer,String> log) {
+    private static void sendToHost(Object server,String report,Logger log) {
         try {
             Object profile=call(server,new String[]{"getSingleplayerProfile","getHostProfile","method_43824"});
             UUID id=(UUID)profile.getClass().getMethod("getId").invoke(profile);
             Object players=call(server,new String[]{"getPlayerList","getPlayerManager","method_3760"});
             Object player=call(players,new String[]{"getPlayer","method_14602"},UUID.class,id);
             if (player==null || !sendChat(player,report)) throw new IllegalStateException();
-        } catch (Exception error) { log.accept(Integer.valueOf(1),"NMPF could not deliver its private host report."); }
+        } catch (Exception error) { log.warning("NMPF could not deliver its private host report."); }
     }
 
     private static boolean sendChat(Object player,String message) {
