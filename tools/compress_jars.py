@@ -25,21 +25,13 @@ OUTER_CLASS_ORIGINALS = (
     "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory",
     "io.github.that1tg.nmpf.platform.forge.ForgeNmpf",
     "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf",
+    "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory",
+    "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeConfigScreen",
     "io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf",
     "io.github.that1tg.nmpf.platform.sponge.SpongeNmpf",
     "io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf",
     "io.github.that1tg.nmpf.platform.velocity.VelocityNmpf",
     "io.github.that1tg.nmpf.bootstrap.NmpfBootstrap",
-)
-STORED_CLASS_ORIGINALS = (
-    "io.github.that1tg.nmpf.platform.bukkit.NmpfPlugin",
-    "io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf",
-    "io.github.that1tg.nmpf.platform.fabric.FabricModMenu",
-    "io.github.that1tg.nmpf.platform.fabric.FabricNmpf",
-    "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf",
-    "io.github.that1tg.nmpf.platform.sponge.SpongeNmpf",
-    "io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf",
-    "io.github.that1tg.nmpf.platform.velocity.VelocityNmpf",
 )
 RUNTIME_MANIFEST_ORIGINALS = (
     "io.github.that1tg.nmpf.core.NmpfRuntime",
@@ -231,10 +223,7 @@ def compress_jar(path, mapping_path=None):
     outer.update({name: raw[name] for name in original_resources})
     outer[RUNTIME_RESOURCE] = runtime_blob
 
-    stored_class_paths = {mapped_class_path(name, mapping) for name in STORED_CLASS_ORIGINALS}
-    if not stored_class_paths.issubset(outer_class_paths):
-        raise RuntimeError("Stored class selection does not match outer classes")
-    stored_entries = STORED_RESOURCE_ENTRIES | stored_class_paths
+    stored_entries = set(STORED_RESOURCE_ENTRIES)
     entry_order = tuple(mapped_class_path(name, mapping) for name in OUTER_CLASS_ORIGINALS) + RESOURCE_ORDER
     if set(outer) != set(entry_order):
         raise RuntimeError(

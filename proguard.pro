@@ -41,7 +41,7 @@
 
 -keep,allowoptimization class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory { *; }
 -keep,allowoptimization class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen { *; }
--keep,allowoptimization class io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig { *; }
+-keep,allowoptimization class io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig
 
 -keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf
 -keepclassmembers class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf {
@@ -89,46 +89,47 @@
     @org.spongepowered.api.config.ConfigDir <fields>;
 }
 
-# Preserve the runtime constructor used by the Java compatibility smoke test.
--keepclassmembers class io.github.that1tg.nmpf.core.NmpfRuntime {
-    public <init>(...);
-}
-
--allowaccessmodification
--optimizeaggressively
--optimizationpasses 40
--mergeinterfacesaggressively
--overloadaggressively
-
-
-# The compact root loader is the only class that is directly linked to the packed runtime.
+# The compact bootstrap stays in the outer JAR; runtime internals are loaded
+# from the nested runtime archive. Keep only names and members used reflectively.
 -keep,allowoptimization class io.github.that1tg.nmpf.bootstrap.NmpfBootstrap { *; }
 
-# These classes are loaded reflectively from the runtime resource.
--keep,allowoptimization class io.github.that1tg.nmpf.core.NmpfRuntime { *; }
--keep,allowoptimization class io.github.that1tg.nmpf.core.NmpfRuntime$Log { *; }
--keep,allowoptimization class io.github.that1tg.nmpf.core.NmpfClientOptions { *; }
--keep,allowoptimization class io.github.that1tg.nmpf.core.NmpfConfigScreen { *; }
--keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig { *; }
+-keep,allowoptimization class io.github.that1tg.nmpf.core.NmpfRuntime
 -keepclassmembers class io.github.that1tg.nmpf.core.NmpfRuntime {
     public <init>(java.nio.file.Path,io.github.that1tg.nmpf.core.NmpfRuntime$Log,java.lang.Object);
     public void start();
     public void stop();
 }
--keepclassmembers class io.github.that1tg.nmpf.core.NmpfRuntime$Log {
+
+-keep,allowoptimization interface io.github.that1tg.nmpf.core.NmpfRuntime$Log
+-keepclassmembers interface io.github.that1tg.nmpf.core.NmpfRuntime$Log {
     public void log(int,java.lang.String);
 }
+
+-keep,allowoptimization class io.github.that1tg.nmpf.core.NmpfClientOptions
 -keepclassmembers class io.github.that1tg.nmpf.core.NmpfClientOptions {
     public static volatile boolean hideWanIp;
     public static synchronized void load(java.nio.file.Path);
     public static synchronized void save();
 }
+
+-keep,allowoptimization class io.github.that1tg.nmpf.core.NmpfConfigScreen
 -keepclassmembers class io.github.that1tg.nmpf.core.NmpfConfigScreen {
     public static boolean available();
     public static java.lang.Object create(java.lang.Object,java.lang.String);
 }
+
+-keep,allowoptimization class io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig
 -keepclassmembers class io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig {
     static boolean load(boolean);
     static net.minecraftforge.common.config.Configuration configuration(boolean);
     static boolean saveAndRead();
+}
+
+# These classes are addressed by Forge's string-based GUI-factory metadata.
+-keep class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory { *; }
+-keep class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeConfigScreen { *; }
+
+-keep,allowoptimization class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen
+-keepclassmembers class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen {
+    public <init>(net.minecraft.client.gui.GuiScreen);
 }
