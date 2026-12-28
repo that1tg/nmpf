@@ -32,7 +32,7 @@ adapters=(
   io.github.that1tg.nmpf.platform.forge.ForgeNmpf
   io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory
   io.github.that1tg.nmpf.bootstrap.NmpfBootstrap
-  io.github.that1tg.nmpf.bootstrap.NmpfBootstrap$RuntimeClassLoader
+  io.github.that1tg.nmpf.bootstrap.NmpfBootstrap\$RuntimeClassLoader
   io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf
   io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf
   io.github.that1tg.nmpf.platform.velocity.VelocityNmpf
@@ -65,6 +65,18 @@ config_screen="$(mapped_class io.github.that1tg.nmpf.core.NmpfConfigScreen)"
 client_options="$(mapped_class io.github.that1tg.nmpf.core.NmpfClientOptions)"
 packed_dir="build/tmp/nmpf-packed-runtime"
 python3 tools/verify_runtime_bundle.py "$jar" "$mapping" "$packed_dir"
+while IFS= read -r class_file; do
+  class_name="${class_file#"$packed_dir"/}"
+  class_name="${class_name%.class}"
+  class_name="${class_name//\//.}"
+  if javap -c -v -classpath "$packed_dir:$jar" "$class_name" 2>/dev/null |
+     grep -Eq 'invoke(static|special)[[:space:]].*InterfaceMethod'; then
+    echo "Java 8 static/default interface invocation is not valid in a Java 7 class file: $class_name"
+    exit 1
+  fi
+done < <(find "$packed_dir" -type f -name '*.class' -print)
+bootstrap_code="$(javap -p -s -v -classpath "$jar" io.github.that1tg.nmpf.bootstrap.NmpfBootstrap)"
+grep -Fq 'verifyRuntimeClasses' <<< "$bootstrap_code"
 for source in io.github.that1tg.nmpf.core.NmpfConfigScreen io.github.that1tg.nmpf.core.NmpfClientOptions io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory\$ForgeConfigScreen; do
   target="$(mapped_class "$source")"
   test -n "$target" || { echo "Missing ProGuard mapping for packed class $source"; exit 1; }
@@ -72,7 +84,7 @@ done
 forge="${mapped[io.github.that1tg.nmpf.platform.forge.ForgeNmpf]}"
 forge_gui="${mapped[io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory]}"
 forge_legacy_config="$(mapped_class io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig)"
-forge_gui_screen="$(mapped_class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen)"
+forge_gui_screen="$(mapped_class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory\$ForgeConfigScreen)"
 legacy="${mapped[io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf]}"
 neo="${mapped[io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf]}"
 velocity="${mapped[io.github.that1tg.nmpf.platform.velocity.VelocityNmpf]}"
