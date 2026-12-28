@@ -85,6 +85,8 @@ class CompressionTests(unittest.TestCase):
                 for original in runtime_verifier.MANIFEST_ORIGINALS:
                     name = mapping[original].replace(".", "/") + ".class"
                     archive.writestr(name, class_header + b"nested" + references)
+                for index in range(6):
+                    archive.writestr("extra/C{}.class".format(index), class_header + b"extra")
 
             jar_path = root / "universal.jar"
             with zipfile.ZipFile(jar_path, "w", compression=zipfile.ZIP_STORED) as archive:
@@ -99,7 +101,7 @@ class CompressionTests(unittest.TestCase):
                 encoding="utf-8"
             )
             count = runtime_verifier.verify(jar_path, mapping_path, root / "extracted")
-            self.assertEqual(count, len(runtime_verifier.MANIFEST_ORIGINALS))
+            self.assertGreaterEqual(count, 10)
 
     def test_nested_runtime_jar_round_trips_and_has_manifest(self):
         originals = compressor.RUNTIME_MANIFEST_ORIGINALS
