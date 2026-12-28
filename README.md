@@ -54,7 +54,7 @@ Minecraft version identifiers are discovered dynamically, including future numer
 - Detailed protocol, gateway, and mapping logs.
 - Integrated-server owner report with LAN IP, WAN IP, and public reachability state.
 - Client-side privacy preference to hide the WAN IP in the integrated-server report (default: off).
-- Optional Fabric Mod Menu settings through Cloth Config; a native client config screen on NeoForge.
+- Native Forge config screens on Forge 1.8+ and NeoForge; optional Fabric Mod Menu settings through Cloth Config.
 - No separate NMPF library JAR; the embedded library is included in the universal JAR.
 
 By default, NMPF tries UPnP IGD first, then PCP, then NAT-PMP. NAT-PMP is IPv4-only; PCP supports IPv4 and IPv6 addressing.
@@ -93,7 +93,7 @@ Existing `config.txt` settings in the previous `UPnP` data directory are copied 
 
 ## Client settings and status report
 
-Fabric / Quilt exposes a client settings screen through Mod Menu when **both Mod Menu and Cloth Config** are installed. Without those optional mods, NMPF still runs normally but does not add a Mod Menu screen. Fabric API / QFAPI is not required for NMPF's integrated-server lifecycle hook. Legacy Forge 1.7.x exposes its client setting through a dedicated Forge Mods-menu config screen. Forge 1.8+ reads the shared preference from `config/nmpf/client.cfg`; NeoForge exposes its native config UI.
+Fabric / Quilt exposes a client settings screen through Mod Menu when **both Mod Menu and Cloth Config** are installed. Without those optional mods, NMPF still runs normally but does not add a Mod Menu screen. Fabric API / QFAPI is not required for NMPF's integrated-server lifecycle hook. Legacy Forge 1.7.x exposes its setting through its Forge Mods-menu config screen. Forge 1.8-1.12 uses Forge's native Mod List Config button and stores the setting in `config/nmpf.cfg`; Forge 1.13+ and NeoForge use their native config-spec screens.
 
 - The LAN address is always included in the report.
 - The WAN address is included unless `hideWanIp` is enabled (default: `false`).
@@ -101,7 +101,7 @@ Fabric / Quilt exposes a client settings screen through Mod Menu when **both Mod
 
 The report is sent only to the integrated-server owner in chat; it is never broadcast to other players. NAT-PMP, PCP, and UPnP each supply the WAN address from their gateway mapping response. Dedicated servers and proxy platforms (Velocity, BungeeCord, and Waterfall) write the report to the local console. Java TCP endpoints are checked through mcstatus.io's Java status API, and UDP endpoints through its Bedrock status API. `SERVER STATE: SUCCESS` requires every configured mapping to succeed and every mapped endpoint to report online. A successful router mapping alone does not prove public reachability.
 
-Fabric / Quilt and Forge 1.7.2+ store the shared client preference in `config/nmpf/client.cfg`. Legacy Forge 1.7.x exposes the preference in its Mods-menu config screen. NeoForge uses its native config system. Fabric detects integrated servers directly, so Fabric API / QFAPI is not required for NMPF's lifecycle hook.
+Fabric / Quilt and Forge 1.7.x store the shared client preference in `config/nmpf/client.cfg`. Forge 1.8-1.12 stores it in `config/nmpf.cfg` and exposes it through Forge's Mods-menu Config button; Forge 1.13+ and NeoForge use native config-spec screens. Fabric detects integrated servers directly, so Fabric API / QFAPI is not required for NMPF's lifecycle hook.
 
 ## Project layout
 

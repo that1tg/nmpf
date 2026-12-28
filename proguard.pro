@@ -39,6 +39,10 @@
     @com.google.common.eventbus.Subscribe public void onLegacyFmlEvent(java.lang.Object);
 }
 
+-keep class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory { *; }
+-keep class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen { *; }
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig { *; }
+
 -keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf
 -keepclassmembers class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf {
     public <init>();

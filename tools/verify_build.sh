@@ -30,6 +30,8 @@ adapters=(
   io.github.that1tg.nmpf.platform.fabric.FabricNmpf
   io.github.that1tg.nmpf.platform.fabric.FabricModMenu
   io.github.that1tg.nmpf.platform.forge.ForgeNmpf
+  io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory
+  io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig
   io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf
   io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf
   io.github.that1tg.nmpf.platform.velocity.VelocityNmpf
@@ -67,6 +69,8 @@ for source in io.github.that1tg.nmpf.core.NmpfConfigScreen io.github.that1tg.nmp
   grep -Fxq "$path" <<< "$entries" || { echo "Missing packaged client settings class $target ($path)"; exit 1; }
 done
 forge="${mapped[io.github.that1tg.nmpf.platform.forge.ForgeNmpf]}"
+forge_gui="${mapped[io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory]}"
+forge_legacy_config="${mapped[io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig]}"
 legacy="${mapped[io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf]}"
 neo="${mapped[io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf]}"
 velocity="${mapped[io.github.that1tg.nmpf.platform.velocity.VelocityNmpf]}"
@@ -107,6 +111,17 @@ grep -Fq 'value="nmpf"' <<< "$forge_code"
 grep -Fq 'modid="nmpf"' <<< "$forge_code"
 grep -Fq 'com.google.common.eventbus.Subscribe' <<< "$forge_code"
 grep -Fq 'FMLServerStartedEvent' <<< "$forge_code"
+grep -Fq 'ForgeGuiFactory' <<< "$forge_code"
+forge_gui_code="$(javap -p -s -v -classpath "$jar" "$forge_gui")"
+for required in 'mainConfigGuiClass' 'getHandlerFor' 'hasConfigGui' 'createConfigGui' 'onConfigChanged' 'ForgeConfigScreen'; do
+  grep -Fq "$required" <<< "$forge_gui_code" || {
+    echo "Missing native Forge config GUI contract: $required"
+    exit 1
+  }
+done
+forge_legacy_config_code="$(javap -p -s -v -classpath "$jar" "$forge_legacy_config")"
+grep -Fq 'hideWanIp' <<< "$forge_legacy_config_code"
+grep -Fq 'net.minecraftforge.common.config.Configuration' <<< "$forge_legacy_config_code"
 grep -Fq 'FMLServerStoppingEvent' <<< "$forge_code"
 grep -Fq '"modid": "nmpf"' <(unzip -p "$jar" mcmod.info)
 grep -Fq 'ServerStartedEvent' <<< "$forge_code"
