@@ -32,7 +32,7 @@ public final class NmpfRuntime {
     private boolean closeOnStop = true, started;
     private volatile boolean stopped;
     private ScheduledExecutorService executor;
-    private Thread shutdownHook, networkThread, cleanupThread;
+    private Thread shutdownHook, networkThread;
 
     public NmpfRuntime(Path directory, Log log) {
         this(directory, log, null);
@@ -93,22 +93,13 @@ public final class NmpfRuntime {
 
     public void stop() {
         ScheduledExecutorService service;
-        boolean interrupted = false;
         synchronized (this) {
-            if (stopped) {
-                if (Thread.currentThread() == cleanupThread) return;
-                while (cleanupThread != null) {
-                    try { wait(); }
-                    catch (InterruptedException e) { interrupted = true; }
-                }
-                if (interrupted) Thread.currentThread().interrupt();
-                return;
-            }
+            if (stopped) return;
             stopped = true;
-            cleanupThread = Thread.currentThread();
             service = executor;
             executor = null;
         }
+        boolean interrupted = false;
         try {
             shutdownLog("Shutdown requested.");
             if (shutdownHook != null) {
@@ -118,11 +109,9 @@ public final class NmpfRuntime {
             if (service != null) {
                 service.shutdown();
                 if (Thread.currentThread() != networkThread) try {
-                    if (!service.awaitTermination(10, TimeUnit.SECONDS)) {
-                        shutdownLog("Network worker exceeded the graceful shutdown window; interrupting it.");
+                    if (!service.awaitTermination(5, TimeUnit.SECONDS)) {
+                        shutdownLog("Network worker exceeded the shutdown window; interrupting it.");
                         service.shutdownNow();
-                        if (!service.awaitTermination(5, TimeUnit.SECONDS))
-                            shutdownLog("Network worker is still active; late mapping results will be closed on arrival.");
                     }
                 } catch (InterruptedException e) {
                     interrupted = true;
@@ -135,20 +124,14 @@ public final class NmpfRuntime {
                 mappings = Collections.emptyList();
             }
             shutdownLog("Shutdown: closing " + remaining.size() + " mapped ports.");
-            if (!closeOnStop) {
+            if (closeOnStop) {
+                for (int i = remaining.size() - 1; i >= 0; i--) unmap(remaining.get(i));
+            } else {
                 shutdownLog("Leaving mappings open.");
-                return;
             }
-            for (int i = remaining.size() - 1; i >= 0; i--) unmap(remaining.get(i));
         } finally {
-            try { shutdownLog("Cleanup done."); }
-            finally {
-                synchronized (this) {
-                    cleanupThread = null;
-                    notifyAll();
-                }
-                if (interrupted) Thread.currentThread().interrupt();
-            }
+            shutdownLog("Cleanup done.");
+            if (interrupted) Thread.currentThread().interrupt();
         }
     }
 
