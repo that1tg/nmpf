@@ -1,6 +1,7 @@
 package io.github.that1tg.nmpf.bootstrap;
 
-import java.io.DataInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Constructor;
@@ -9,37 +10,38 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
-import java.nio.charset.StandardCharsets;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.function.BiConsumer;
+import java.util.Enumeration;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
 import java.util.logging.Logger;
 import java.util.zip.InflaterInputStream;
 
-/** Starts the shared runtime from its compact class bundle. */
+/** Loads the shared runtime from a compact nested JAR and bridges platform APIs. */
 public final class NmpfBootstrap implements InvocationHandler {
-    private static final String RESOURCE = "META-INF/nmpf-runtime.bin";
-    private static final int RUNTIME = 0, LOG = 1, OPTIONS = 2;
-    private static final int CONFIG_SCREEN = 3, FORGE_CONFIG = 4, FORGE_SCREEN = 5;
-    private static volatile Object[] cachedData;
-    private final BiConsumer<Integer, String> logSink;
+    private static final String RESOURCE = "META-INF/nmpf-runtime.jar.z";
+    private static final String RUNTIME = "io.github.that1tg.nmpf.core.NmpfRuntime";
+    private static final String LOG = RUNTIME + "$Log";
+    private static final String OPTIONS = "io.github.that1tg.nmpf.core.NmpfClientOptions";
+    private static final String CONFIG_SCREEN = "io.github.that1tg.nmpf.core.NmpfConfigScreen";
+    private static final String FORGE_CONFIG = "io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig";
+    private static final String FORGE_SCREEN = "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen";
+    private static volatile URLClassLoader runtimeLoader;
+    private static volatile File runtimeJar;
 
-    private NmpfBootstrap(BiConsumer<Integer, String> sink) {
-        logSink = sink;
-    }
+    private NmpfBootstrap() { }
 
-    public static Object start(Path directory, Object server,
-                               BiConsumer<Integer, String> logSink) {
+    public static Object start(Path directory, Object server) {
         if (directory == null) throw new IllegalArgumentException("NMPF directory is required");
         try {
-            Object[] data = data();
-            String[] metadata = (String[]) data[0];
-            ClassLoader loader = (ClassLoader) data[1];
-            Class<?> runtime = loader.loadClass(metadata[RUNTIME]);
-            Class<?> logType = loader.loadClass(metadata[LOG]);
+            ClassLoader loader = runtimeLoader();
+            Class<?> runtime = loader.loadClass(RUNTIME);
+            Class<?> logType = loader.loadClass(LOG);
             Object logger = Proxy.newProxyInstance(loader, new Class<?>[] { logType },
-                    new NmpfBootstrap(logSink));
+                    new NmpfBootstrap());
             Constructor<?> constructor = runtime.getConstructor(Path.class, logType, Object.class);
             Object instance = constructor.newInstance(directory, logger, server);
             runtime.getMethod("start").invoke(instance);
@@ -68,10 +70,7 @@ public final class NmpfBootstrap implements InvocationHandler {
 
     public static boolean hideWanIp() {
         try {
-            Object[] data = data();
-            Field field = ((ClassLoader) data[1]).loadClass(((String[]) data[0])[OPTIONS])
-                    .getField("hideWanIp");
-            return field.getBoolean(null);
+            return type(OPTIONS).getField("hideWanIp").getBoolean(null);
         } catch (Exception error) {
             throw failure("read client options", error);
         }
@@ -79,10 +78,7 @@ public final class NmpfBootstrap implements InvocationHandler {
 
     public static void setHideWanIp(boolean value) {
         try {
-            Object[] data = data();
-            Field field = ((ClassLoader) data[1]).loadClass(((String[]) data[0])[OPTIONS])
-                    .getField("hideWanIp");
-            field.setBoolean(null, value);
+            type(OPTIONS).getField("hideWanIp").setBoolean(null, value);
         } catch (Exception error) {
             throw failure("update client options", error);
         }
@@ -113,8 +109,7 @@ public final class NmpfBootstrap implements InvocationHandler {
 
     public static Class<?> forgeConfigScreenClass() {
         try {
-            Object[] data = data();
-            return ((ClassLoader) data[1]).loadClass(((String[]) data[0])[FORGE_SCREEN]);
+            return type(FORGE_SCREEN);
         } catch (Exception error) {
             throw failure("load Forge config screen", error);
         }
@@ -134,41 +129,45 @@ public final class NmpfBootstrap implements InvocationHandler {
         }
     }
 
-    /** CI smoke test: load every platform-neutral class under full JVM verification. */
+    /** CI smoke test: verify all platform-neutral bundled classes under full JVM verification. */
     public static int verifyRuntimeClasses() {
         try {
-            Object[] data = data();
-            String[] metadata = (String[]) data[0];
-            @SuppressWarnings("unchecked")
-            Map<String, byte[]> classes = (Map<String, byte[]>) data[2];
-            int verified = 0;
-            for (String name : classes.keySet()) {
-                if (name.equals(metadata[CONFIG_SCREEN]) || name.equals(metadata[FORGE_CONFIG])
-                        || name.equals(metadata[FORGE_SCREEN])) continue;
-                Class.forName(name, false, (ClassLoader) data[1]);
-                verified++;
+            ClassLoader loader = runtimeLoader();
+            int count = 0;
+            try (JarFile jar = new JarFile(runtimeJar)) {
+                Enumeration<JarEntry> entries = jar.entries();
+                while (entries.hasMoreElements()) {
+                    String entry = entries.nextElement().getName();
+                    if (!entry.endsWith(".class")) continue;
+                    String name = entry.substring(0, entry.length() - 6).replace('/', '.');
+                    if (CONFIG_SCREEN.equals(name) || FORGE_CONFIG.equals(name)
+                            || FORGE_SCREEN.equals(name)) continue;
+                    Class.forName(name, false, loader);
+                    count++;
+                }
             }
-            return verified;
+            return count;
         } catch (Exception error) {
             throw failure("verify runtime bundle", error);
         }
     }
 
-    private static Object invoke(int index, String method, Class<?>[] types, Object... args) {
+    private static Class<?> type(String name) throws ClassNotFoundException, IOException {
+        return runtimeLoader().loadClass(name);
+    }
+
+    private static Object invoke(String className, String method, Class<?>[] types, Object... args) {
         try {
-            Object[] data = data();
-            Class<?> type = ((ClassLoader) data[1]).loadClass(((String[]) data[0])[index]);
-            return type.getMethod(method, types).invoke(null, args);
+            return type(className).getMethod(method, types).invoke(null, args);
         } catch (Exception error) {
             throw failure("invoke " + method, error);
         }
     }
 
-    private static Object invokeDeclared(int index, String method, Class<?>[] types, Object... args) {
+    private static Object invokeDeclared(String className, String method,
+                                         Class<?>[] types, Object... args) {
         try {
-            Object[] data = data();
-            Class<?> type = ((ClassLoader) data[1]).loadClass(((String[]) data[0])[index]);
-            Method target = type.getDeclaredMethod(method, types);
+            Method target = type(className).getDeclaredMethod(method, types);
             target.setAccessible(true);
             return target.invoke(null, args);
         } catch (Exception error) {
@@ -184,55 +183,31 @@ public final class NmpfBootstrap implements InvocationHandler {
         return new IllegalStateException("Could not " + action + " the NMPF runtime", cause);
     }
 
-    private static Object[] data() throws IOException {
-        Object[] current = cachedData;
+    private static ClassLoader runtimeLoader() throws IOException {
+        URLClassLoader current = runtimeLoader;
         if (current != null) return current;
         synchronized (NmpfBootstrap.class) {
-            current = cachedData;
+            current = runtimeLoader;
             if (current != null) return current;
             InputStream resource = NmpfBootstrap.class.getClassLoader().getResourceAsStream(RESOURCE);
             if (resource == null) throw new IOException("Missing " + RESOURCE);
-            try (DataInputStream input = new DataInputStream(new InflaterInputStream(resource))) {
-                byte[] magic = new byte[8];
-                input.readFully(magic);
-                if (!"NMPFRT02".equals(new String(magic, StandardCharsets.US_ASCII)))
-                    throw new IOException("Unsupported runtime bundle format");
-                int metadataCount = input.readUnsignedShort();
-                if (metadataCount != 6) throw new IOException("Invalid runtime metadata count");
-                String[] metadata = new String[metadataCount];
-                for (int i = 0; i < metadataCount; i++) metadata[i] = readString(input);
-                int count = input.readUnsignedShort();
-                if (count == 0) throw new IOException("The runtime bundle is empty");
-                Map<String, byte[]> classes = new HashMap<String, byte[]>(count * 2);
-                for (int i = 0; i < count; i++) {
-                    String name = readString(input);
-                    int length = input.readInt();
-                    if (length < 8 || length > 4 * 1024 * 1024)
-                        throw new IOException("Invalid class length for " + name);
-                    byte[] bytes = new byte[length];
-                    input.readFully(bytes);
-                    if (classes.put(name, bytes) != null)
-                        throw new IOException("Duplicate class " + name);
-                }
-                if (input.read() != -1) throw new IOException("Trailing data in runtime bundle");
-                for (String name : metadata) {
-                    if (!classes.containsKey(name))
-                        throw new IOException("Missing runtime class " + name);
-                }
-                ClassLoader loader = new RuntimeClassLoader(
-                        NmpfBootstrap.class.getClassLoader(), classes);
-                current = new Object[] { metadata, loader, classes };
-                cachedData = current;
-                return current;
+            File file = File.createTempFile("nmpf-runtime-", ".jar");
+            file.deleteOnExit();
+            try (InputStream input = new InflaterInputStream(resource);
+                 FileOutputStream output = new FileOutputStream(file)) {
+                byte[] buffer = new byte[8192];
+                int read;
+                while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
+            } catch (IOException error) {
+                file.delete();
+                throw error;
             }
+            current = new URLClassLoader(new URL[] { file.toURI().toURL() },
+                    NmpfBootstrap.class.getClassLoader());
+            runtimeJar = file;
+            runtimeLoader = current;
+            return current;
         }
-    }
-
-    private static String readString(DataInputStream input) throws IOException {
-        int length = input.readUnsignedShort();
-        byte[] bytes = new byte[length];
-        input.readFully(bytes);
-        return new String(bytes, StandardCharsets.UTF_8);
     }
 
     @Override
@@ -240,31 +215,15 @@ public final class NmpfBootstrap implements InvocationHandler {
         if ("log".equals(method.getName()) && args != null && args.length == 2) {
             int level = ((Integer) args[0]).intValue();
             String message = (String) args[1];
-            if (logSink != null) logSink.accept(Integer.valueOf(level), message);
-            else {
-                Logger logger = Logger.getLogger("NMPF");
-                if (level == 0) logger.info(message);
-                else if (level == 1) logger.warning(message);
-                else logger.severe(message);
-            }
+            Logger logger = Logger.getLogger("NMPF");
+            if (level == 0) logger.info(message);
+            else if (level == 1) logger.warning(message);
+            else logger.severe(message);
             return null;
         }
         if ("toString".equals(method.getName())) return "NMPF Log Bridge";
         if ("hashCode".equals(method.getName())) return Integer.valueOf(System.identityHashCode(proxy));
         if ("equals".equals(method.getName())) return Boolean.valueOf(proxy == args[0]);
         return null;
-    }
-
-    private static final class RuntimeClassLoader extends ClassLoader {
-        private final Map<String, byte[]> classes;
-        RuntimeClassLoader(ClassLoader parent, Map<String, byte[]> classes) {
-            super(parent);
-            this.classes = classes;
-        }
-        @Override protected Class<?> findClass(String name) throws ClassNotFoundException {
-            byte[] bytes = classes.get(name);
-            if (bytes == null) throw new ClassNotFoundException(name);
-            return defineClass(name, bytes, 0, bytes.length);
-        }
     }
 }

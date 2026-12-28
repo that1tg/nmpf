@@ -9,11 +9,7 @@ public final class NmpfPlugin extends JavaPlugin {
 
     @Override public void onEnable() {
         Path directory = getDataFolder().toPath();
-        runtime = NmpfBootstrap.start(directory, null, (level, message) -> {
-            if (level == 0) getLogger().info(message);
-            else if (level == 1) getLogger().warning(message);
-            else getLogger().severe(message);
-        });
+        runtime = NmpfBootstrap.start(directory, null);
     }
 
     @Override public void onDisable() {
