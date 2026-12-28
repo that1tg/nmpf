@@ -6,24 +6,21 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.function.BiConsumer;
 import java.util.logging.Logger;
 
 /** Shared port-mapping lifecycle used by every NMPF platform adapter. */
 public final class NmpfRuntime {
-    public interface Log {
-        void log(int level, String message);
-    }
-
-    public static Log jul(final Logger logger) {
+    public static BiConsumer<Integer, String> jul(final Logger logger) {
         return (level, message) -> {
-            if (level == 0) logger.info(message);
-            else if (level == 1) logger.warning(message);
+            if (level.intValue() == 0) logger.info(message);
+            else if (level.intValue() == 1) logger.warning(message);
             else logger.severe(message);
         };
     }
 
     private final Path directory;
-    private final Log log;
+    private final BiConsumer<Integer, String> log;
     private final Object reportServer;
     private NmpfClient client = NmpfClient.create();
     private MappingProtocol mappingProtocol;
@@ -34,11 +31,11 @@ public final class NmpfRuntime {
     private ScheduledExecutorService executor;
     private Thread shutdownHook, networkThread, cleanupThread;
 
-    public NmpfRuntime(Path directory, Log log) {
+    public NmpfRuntime(Path directory, BiConsumer<Integer, String> log) {
         this(directory, log, null);
     }
 
-    public NmpfRuntime(Path directory, Log log, Object server) {
+    public NmpfRuntime(Path directory, BiConsumer<Integer, String> log, Object server) {
         if (directory == null || log == null) throw new IllegalArgumentException("directory and log required");
         this.directory = directory;
         this.log = log;
@@ -336,7 +333,7 @@ public final class NmpfRuntime {
     }
 
     private void writeLog(int level, String message) {
-        try { log.log(level, message); } catch (RuntimeException ignored) {}
+        try { log.accept(Integer.valueOf(level), message); } catch (RuntimeException ignored) {}
     }
 
     private static String message(Throwable error) {

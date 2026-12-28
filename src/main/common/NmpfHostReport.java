@@ -9,6 +9,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 
 final class NmpfHostReport {
     private NmpfHostReport() {}
@@ -29,19 +30,19 @@ final class NmpfHostReport {
         return out.append("\nSERVER STATE: ").append(success?"SUCCESS":"FAILURE").toString();
     }
 
-    static void publish(Object server,String report,NmpfRuntime.Log log) {
+    static void publish(Object server,String report,BiConsumer<Integer,String> log) {
         String serverName=server==null ? "" : server.getClass().getName();
         if (!(serverName.contains("IntegratedServer") || serverName.endsWith(".class_1132"))) {
-            log.log(0,report.replace('\n',' '));
+            log.accept(Integer.valueOf(0),report.replace('\n',' '));
             return;
         }
         try {
             server.getClass().getMethod("execute",Runnable.class)
                     .invoke(server,(Runnable)()->sendToHost(server,report,log));
-        } catch (Exception error) { log.log(1,"NMPF could not schedule its private host report."); }
+        } catch (Exception error) { log.accept(Integer.valueOf(1),"NMPF could not schedule its private host report."); }
     }
 
-    private static void sendToHost(Object server,String report,NmpfRuntime.Log log) {
+    private static void sendToHost(Object server,String report,BiConsumer<Integer,String> log) {
         try {
             Object profile=call(server,new String[]{"getSingleplayerProfile","getHostProfile","method_43824"});
             UUID id=(UUID)profile.getClass().getMethod("getId").invoke(profile);

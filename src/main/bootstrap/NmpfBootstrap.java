@@ -6,39 +6,35 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
-import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.function.BiConsumer;
 import java.util.logging.Logger;
 import java.util.zip.InflaterInputStream;
 
 /** Loads the shared runtime from a compact nested JAR and bridges platform APIs. */
-public final class NmpfBootstrap implements InvocationHandler {
+public final class NmpfBootstrap {
     private static final String RESOURCE = "META-INF/nmpf-runtime.jar.z";
     private static final String RUNTIME = "io.github.that1tg.nmpf.core.NmpfRuntime";
-    private static final String LOG = RUNTIME + "$Log";
-    private static final String OPTIONS = "io.github.that1tg.nmpf.core.NmpfClientOptions";
-    private static final String CONFIG_SCREEN = "io.github.that1tg.nmpf.core.NmpfConfigScreen";
-    private static final String FORGE_CONFIG = "io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig";
-    private static final String FORGE_SCREEN = "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen";
     private static volatile URLClassLoader runtimeLoader;
 
-    private NmpfBootstrap() { }
 
     public static Object start(Path directory, Object server) {
         if (directory == null) throw new IllegalArgumentException("NMPF directory is required");
         try {
             ClassLoader loader = runtimeLoader();
             Class<?> runtime = loader.loadClass(RUNTIME);
-            Class<?> logType = loader.loadClass(LOG);
-            Object logger = Proxy.newProxyInstance(loader, new Class<?>[] { logType },
-                    new NmpfBootstrap());
-            Constructor<?> constructor = runtime.getConstructor(Path.class, logType, Object.class);
+            BiConsumer<Integer, String> logger = (level, message) -> {
+                Logger target = Logger.getLogger("NMPF");
+                if (level.intValue() == 0) target.info(message);
+                else if (level.intValue() == 1) target.warning(message);
+                else target.severe(message);
+            };
+            Constructor<?> constructor = runtime.getConstructor(Path.class, BiConsumer.class, Object.class);
             Object instance = constructor.newInstance(directory, logger, server);
             runtime.getMethod("start").invoke(instance);
             return instance;
@@ -210,17 +206,4 @@ public final class NmpfBootstrap implements InvocationHandler {
         }
     }
 
-    @Override
-    public Object invoke(Object proxy, Method method, Object[] args) {
-        if ("log".equals(method.getName()) && args != null && args.length == 2) {
-            int level = ((Integer) args[0]).intValue();
-            String message = (String) args[1];
-            Logger logger = Logger.getLogger("NMPF");
-            if (level == 0) logger.info(message);
-            else if (level == 1) logger.warning(message);
-            else logger.severe(message);
-            return null;
-        }
-        return null;
-    }
 }
