@@ -39,6 +39,33 @@ class CompressionTests(unittest.TestCase):
         flags = [name in stored for name in ordered_names]
         self.assertEqual(flags, sorted(flags))
 
+    def test_selected_outer_classes_are_stored_and_sorted_after_compressed_entries(self):
+        mapping = {
+            name: "a/" + str(index)
+            for index, name in enumerate(compressor.OUTER_CLASS_ORIGINALS)
+        }
+        stored = compressor.stored_entry_names(mapping)
+        expected_classes = {
+            compressor.mapped_class_path(name, mapping)
+            for name in compressor.STORED_CLASS_ORIGINALS
+        }
+        self.assertEqual(len(compressor.STORED_CLASS_ORIGINALS), 12)
+        self.assertTrue(set(compressor.STORED_CLASS_ORIGINALS).issubset(
+            set(compressor.OUTER_CLASS_ORIGINALS)))
+        self.assertTrue(expected_classes.issubset(stored))
+        self.assertTrue(compressor.STORED_RESOURCE_ENTRIES.issubset(stored))
+
+        names = ["a/compressed.class"] + sorted(expected_classes)
+        entries = [
+            (SimpleNamespace(filename=name), name.encode(), b"class")
+            for name in reversed(names)
+        ]
+        ordered = compressor.order_entries(
+            entries, names, stored
+        )
+        flags = [entry[0].filename in stored for entry in ordered]
+        self.assertEqual(flags, sorted(flags))
+
     def test_nested_runtime_jar_round_trips_and_has_manifest(self):
         originals = compressor.RUNTIME_MANIFEST_ORIGINALS
         mapping = {name: name.replace(".", "/") for name in originals}

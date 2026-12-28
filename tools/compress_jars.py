@@ -38,6 +38,22 @@ RUNTIME_MANIFEST_ORIGINALS = (
     "io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig",
     "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen",
 )
+# Keep selected outer adapter classes uncompressed in the inner JAR so the
+# GitHub Actions ZIP compressor can share a dictionary across those classes.
+STORED_CLASS_ORIGINALS = (
+    "io.github.that1tg.nmpf.bootstrap.NmpfBootstrap",
+    "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf",
+    "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory",
+    "io.github.that1tg.nmpf.platform.fabric.FabricModMenu",
+    "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory",
+    "io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf",
+    "io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf",
+    "io.github.that1tg.nmpf.platform.sponge.SpongeNmpf",
+    "io.github.that1tg.nmpf.platform.velocity.VelocityNmpf",
+    "io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf",
+    "io.github.that1tg.nmpf.platform.forge.ForgeNmpf",
+    "io.github.that1tg.nmpf.platform.bukkit.NmpfPlugin",
+)
 RESOURCE_ORDER = (
     "mcmod.info",
     RUNTIME_RESOURCE,
@@ -125,6 +141,12 @@ def build_runtime_bundle(class_entries, mapping):
         for name in expected:
             check.read(name)
     return compressed, len(raw), len(class_entries)
+
+
+def stored_entry_names(mapping):
+    return set(STORED_RESOURCE_ENTRIES) | {
+        mapped_class_path(name, mapping) for name in STORED_CLASS_ORIGINALS
+    }
 
 
 def outer_deflate_size(data):
@@ -220,7 +242,7 @@ def compress_jar(path, mapping_path=None):
     outer.update({name: raw[name] for name in original_resources})
     outer[RUNTIME_RESOURCE] = runtime_blob
 
-    stored_entries = set(STORED_RESOURCE_ENTRIES)
+    stored_entries = stored_entry_names(mapping)
     entry_order = tuple(mapped_class_path(name, mapping) for name in OUTER_CLASS_ORIGINALS) + RESOURCE_ORDER
     if set(outer) != set(entry_order):
         raise RuntimeError(
