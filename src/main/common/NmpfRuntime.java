@@ -57,8 +57,6 @@ public final class NmpfRuntime {
             if (started || stopped) return;
             started = true;
         }
-        try { Files.deleteIfExists(Paths.get(System.getProperty("java.io.tmpdir", "."), "nmpf-shutdown.log")); }
-        catch (Exception ignored) {}
         try { readConfig(); }
         catch (Exception e) {
             writeLog(2, "Config: " + message(e));
@@ -323,13 +321,7 @@ public final class NmpfRuntime {
     }
 
     private void shutdownLog(String message) {
-        String line = "[NMPF] " + message;
-        try {
-            Files.write(Paths.get(System.getProperty("java.io.tmpdir", "."), "nmpf-shutdown.log"),
-                    (line + "\n").getBytes(StandardCharsets.UTF_8),
-                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-        } catch (Exception ignored) {}
-        writeLog(0, line);
+        writeLog(0, "[NMPF] " + message);
     }
 
     private void writeLog(int level, String message) {
