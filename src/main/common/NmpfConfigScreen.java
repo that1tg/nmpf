@@ -18,7 +18,7 @@ public final class NmpfConfigScreen {
                     .getMethod("create").invoke(null);
             call(builder,"setParentScreen",parent);
             call(builder,"setTitle",literal(text,"NMPF Client Settings"));
-            call(builder,"setSavingRunnable",(Runnable)NmpfRuntime::save);
+            call(builder,"setSavingRunnable",(Runnable)NmpfRuntime::saveClientOptions);
             Object category=call(builder,"getOrCreateCategory",literal(text,"General"));
             Object entries=call(builder,"entryBuilder");
             Object option=call(entries,"startBooleanToggle",
