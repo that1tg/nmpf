@@ -133,3 +133,8 @@
     static net.minecraftforge.common.config.Configuration configuration(boolean);
     static boolean saveAndRead();
 }
+
+
+# Forge 1.7.2-1.7.10 discovers this GUI factory and its screen by class name.
+-keep class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory { *; }
+-keep class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeConfigScreen { *; }

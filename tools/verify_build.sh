@@ -34,6 +34,8 @@ adapters=(
   io.github.that1tg.nmpf.bootstrap.NmpfBootstrap
   io.github.that1tg.nmpf.bootstrap.NmpfBootstrap\$RuntimeClassLoader
   io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf
+  io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory
+  io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeConfigScreen
   io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf
   io.github.that1tg.nmpf.platform.velocity.VelocityNmpf
   io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf
@@ -86,6 +88,8 @@ forge_gui="${mapped[io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory]}"
 forge_legacy_config="$(mapped_class io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig)"
 forge_gui_screen="$(mapped_class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory\$ForgeConfigScreen)"
 legacy="${mapped[io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf]}"
+legacy_gui="${mapped[io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory]}"
+legacy_screen="${mapped[io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeConfigScreen]}"
 neo="${mapped[io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf]}"
 velocity="${mapped[io.github.that1tg.nmpf.platform.velocity.VelocityNmpf]}"
 bungee="${mapped[io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf]}"
@@ -119,6 +123,11 @@ legacy_code="$(javap -p -s -v -classpath "$jar" "$legacy")"
 grep -Fq 'cpw.mods.fml.common.Mod' <<< "$legacy_code"
 grep -Fq 'FMLServerStartedEvent' <<< "$legacy_code"
 grep -Fq 'FMLServerStoppingEvent' <<< "$legacy_code"
+legacy_gui_code="$(javap -p -s -v -classpath "$jar" "$legacy_gui")"
+grep -Fq 'mainConfigGuiClass' <<< "$legacy_gui_code"
+legacy_screen_code="$(javap -p -s -v -classpath "$jar" "$legacy_screen")"
+grep -Fq 'NmpfBootstrap.hideWanIp' <<< "$legacy_screen_code"
+grep -Fq 'NmpfBootstrap.saveClientOptions' <<< "$legacy_screen_code"
 forge_code="$(javap -p -s -v -classpath "$jar" "$forge")"
 grep -Fq 'net.minecraftforge.fml.common.Mod' <<< "$forge_code"
 grep -Fq 'value="nmpf"' <<< "$forge_code"
