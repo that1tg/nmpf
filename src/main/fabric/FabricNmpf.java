@@ -24,8 +24,8 @@ public final class FabricNmpf implements ModInitializer {
     private static FabricLoader fabricLoader() {
         try {
             return (FabricLoader) FabricLoader.class.getMethod("getInstance").invoke(null);
-        } catch (ReflectiveOperationException error) {
-            throw new IllegalStateException("Could not resolve the Fabric Loader instance.", error);
+        } catch (Exception error) {
+            throw new RuntimeException(error);
         }
     }
 
