@@ -126,8 +126,22 @@
 }
 
 # These classes are addressed by Forge's string-based GUI-factory metadata.
--keep class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory { *; }
--keep class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeConfigScreen { *; }
+-keep,allowoptimization class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory
+-keepclassmembers class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory {
+    public <init>();
+    public void initialize(net.minecraft.client.Minecraft);
+    public java.lang.Class mainConfigGuiClass();
+    public java.util.Set runtimeGuiCategories();
+    public cpw.mods.fml.client.IModGuiFactory$RuntimeOptionGuiHandler getHandlerFor(cpw.mods.fml.client.IModGuiFactory$RuntimeOptionCategoryElement);
+}
+-keep,allowoptimization class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeConfigScreen
+-keepclassmembers class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeConfigScreen {
+    public <init>(net.minecraft.client.gui.GuiScreen);
+    public void initGui();
+    protected void actionPerformed(net.minecraft.client.gui.GuiButton);
+    public void onGuiClosed();
+    public void drawScreen(int,int,float);
+}
 
 -keep,allowoptimization class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen
 -keepclassmembers class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen {
@@ -135,8 +149,29 @@
 }
 
 # Adapter implementation classes are loaded through NmpfBootstrap's URLClassLoader.
-# Keep names and reflective/event-bus entrypoints stable inside the nested JAR.
--keep class io.github.that1tg.nmpf.platform.forge.ForgeNmpfHandler { *; }
--keep class io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpfHandler { *; }
--keep class io.github.that1tg.nmpf.platform.fabric.FabricNmpfHandler { *; }
--keep class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactoryHandler { *; }
+# Keep class identities and only their constructor / reflected event entrypoints.
+-keep,allowoptimization class io.github.that1tg.nmpf.platform.forge.ForgeNmpfHandler
+-keepclassmembers class io.github.that1tg.nmpf.platform.forge.ForgeNmpfHandler {
+    public <init>();
+    @com.google.common.eventbus.Subscribe public void onLegacyFmlEvent(java.lang.Object);
+}
+
+-keep,allowoptimization class io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpfHandler
+-keepclassmembers class io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpfHandler {
+    public <init>(net.neoforged.fml.ModContainer);
+}
+
+-keep,allowoptimization class io.github.that1tg.nmpf.platform.fabric.FabricNmpfHandler
+-keepclassmembers class io.github.that1tg.nmpf.platform.fabric.FabricNmpfHandler {
+    public <init>();
+}
+
+-keep,allowoptimization class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactoryHandler
+-keepclassmembers class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactoryHandler {
+    public <init>();
+    public void initialize(net.minecraft.client.Minecraft);
+    public java.lang.Class mainConfigGuiClass();
+    public net.minecraft.client.gui.GuiScreen createConfigGui(net.minecraft.client.gui.GuiScreen);
+    @net.minecraftforge.fml.common.eventhandler.SubscribeEvent
+    public void onConfigChanged(net.minecraftforge.fml.client.event.ConfigChangedEvent$OnConfigChangedEvent);
+}
