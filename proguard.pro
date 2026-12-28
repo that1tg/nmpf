@@ -41,7 +41,7 @@
 
 -keep,allowoptimization class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory { *; }
 -keep,allowoptimization class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen { *; }
--keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig { *; }
+-keep,allowoptimization class io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig { *; }
 
 -keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf
 -keepclassmembers class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf {
@@ -102,14 +102,13 @@
 
 
 # The compact root loader is the only class that is directly linked to the packed runtime.
--keep class io.github.that1tg.nmpf.bootstrap.NmpfBootstrap { *; }
--keep class io.github.that1tg.nmpf.bootstrap.NmpfBootstrap$RuntimeClassLoader { *; }
+-keep,allowoptimization class io.github.that1tg.nmpf.bootstrap.NmpfBootstrap { *; }
 
 # These classes are loaded reflectively from the runtime resource.
--keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.core.NmpfRuntime { *; }
--keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.core.NmpfRuntime$Log { *; }
--keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.core.NmpfClientOptions { *; }
--keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.core.NmpfConfigScreen { *; }
+-keep,allowoptimization class io.github.that1tg.nmpf.core.NmpfRuntime { *; }
+-keep,allowoptimization class io.github.that1tg.nmpf.core.NmpfRuntime$Log { *; }
+-keep,allowoptimization class io.github.that1tg.nmpf.core.NmpfClientOptions { *; }
+-keep,allowoptimization class io.github.that1tg.nmpf.core.NmpfConfigScreen { *; }
 -keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig { *; }
 -keepclassmembers class io.github.that1tg.nmpf.core.NmpfRuntime {
     public <init>(java.nio.file.Path,io.github.that1tg.nmpf.core.NmpfRuntime$Log,java.lang.Object);
@@ -133,8 +132,3 @@
     static net.minecraftforge.common.config.Configuration configuration(boolean);
     static boolean saveAndRead();
 }
-
-
-# Forge 1.7.2-1.7.10 discovers this GUI factory and its screen by class name.
--keep class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory { *; }
--keep class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeConfigScreen { *; }

@@ -11,7 +11,7 @@ public final class FabricNmpf implements ModInitializer {
         Path directory = loader.getConfigDir().resolve("nmpf");
         NmpfBootstrap.loadClientOptions(directory);
         if ("SERVER".equals(loader.getEnvironmentType().name())) {
-            NmpfBootstrap.start(directory, null, null);
+            NmpfBootstrap.start(directory, null);
             return;
         }
         Thread watcher = new Thread(() -> watchIntegratedServer(directory), "NMPF-Server-Watcher");
@@ -35,7 +35,7 @@ public final class FabricNmpf implements ModInitializer {
             Object server = integratedServer();
             if (server != active) {
                 if (runtime != null) NmpfBootstrap.stop(runtime);
-                runtime = server == null ? null : NmpfBootstrap.start(directory, server, null);
+                runtime = server == null ? null : NmpfBootstrap.start(directory, server);
                 active = server;
             }
             try {

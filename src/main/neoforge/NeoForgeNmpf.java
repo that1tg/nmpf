@@ -82,7 +82,7 @@ public final class NeoForgeNmpf {
             NmpfBootstrap.setHideWanIp(HIDE_WAN_IP.get());
         else NmpfBootstrap.setHideWanIp(false);
         if (runtime!=null) NmpfBootstrap.stop(runtime);
-        runtime=NmpfBootstrap.start(directory,serverFrom(event),null);
+        runtime=NmpfBootstrap.start(directory,serverFrom(event));
     }
     private void stopServer() { if (runtime!=null) { NmpfBootstrap.stop(runtime); runtime=null; } }
     private static boolean isClient() {

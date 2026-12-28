@@ -6,8 +6,7 @@ import cpw.mods.fml.common.event.FMLServerStoppingEvent;
 import io.github.that1tg.nmpf.bootstrap.NmpfBootstrap;
 import java.io.File;
 
-@Mod(modid = "nmpf", name = "NMPF", version = "1.0.0",
-        guiFactory = "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory")
+@Mod(modid = "nmpf", name = "NMPF", version = "1.0.0")
 public final class LegacyForgeNmpf {
     private Object runtime;
     private final File directory = new File("config", "nmpf");
@@ -23,7 +22,7 @@ public final class LegacyForgeNmpf {
         try {
             server = event.getClass().getMethod("getServer").invoke(event);
         } catch (Exception ignored) { }
-        runtime = NmpfBootstrap.start(directory.toPath(), server, null);
+        runtime = NmpfBootstrap.start(directory.toPath(), server);
     }
 
     @Mod.EventHandler

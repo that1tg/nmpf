@@ -190,7 +190,7 @@ public final class ForgeNmpf {
                 NmpfBootstrap.setHideWanIp(false);
             }
         }
-        runtime=NmpfBootstrap.start(new File("config","nmpf").toPath(),serverFrom(event),null);
+        runtime=NmpfBootstrap.start(new File("config","nmpf").toPath(),serverFrom(event));
     }
 
     private static boolean isClientDist() {
