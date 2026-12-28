@@ -13,7 +13,7 @@ class CompressionOrderingTests(unittest.TestCase):
         original = bytes((0xCA, 0xFE, 0xBA, 0xBE, 0, 0, 0, 52)) + b"payload"
         patched = compressor.patch_classfile_version("a/Example.class", original)
         self.assertEqual(patched[:6], original[:6])
-        self.assertEqual(patched[6:8], b"\\x00\\x33")
+        self.assertEqual(patched[6:8], bytes((0, 51)))
         self.assertEqual(patched[8:], original[8:])
 
     def test_non_class_resources_are_unchanged(self):
