@@ -923,6 +923,24 @@ def sponge_records() -> tuple[list[dict], dict | None]:
     return records, snapshot
 
 
+def forge_generation_pins(releases: list[dict]) -> list[tuple[str, dict]]:
+    """Pin both the first intermediate Forge release and Minecraft 1.8.9."""
+    intermediate = [
+        record for record in releases
+        if version_at_least(record["version"], "1.8")
+        and not version_at_least(record["version"], "1.13")
+    ]
+    if not intermediate:
+        raise RuntimeError("Forge promotions metadata has no recommended 1.8-1.12 release for the lifecycle bridge test.")
+    intermediate.sort(key=lambda record: numeric_version(record["version"]))
+    forge_189 = next((record for record in intermediate if record["version"] == "1.8.9"), None)
+    if forge_189 is None:
+        raise RuntimeError("Forge promotions metadata has no recommended Minecraft 1.8.9 release for the requested compatibility test.")
+    pinned = [("generation-1.8-1.12", intermediate[0])]
+    if intermediate[0]["version"] != "1.8.9":
+        pinned.append(("generation-1.8.9", forge_189))
+    return pinned
+
 def main() -> int:
     try:
         matrix: list[dict] = []
@@ -951,18 +969,10 @@ def main() -> int:
         add("quilt", "QUILT", quilt, snapshot=quilt_snapshot, directory="mods")
 
         forge, forge_latest, forge_snapshot = forge_versions()
-        intermediate_forge = [
-            record for record in forge
-            if version_at_least(record["version"], "1.8")
-            and not version_at_least(record["version"], "1.13")
-        ]
-        if not intermediate_forge:
-            raise RuntimeError("Forge promotions metadata has no recommended 1.8-1.12 release for the legacy lifecycle bridge test.")
-        intermediate_forge.sort(key=lambda record: numeric_version(record["version"]))
         add(
             "forge", "FORGE", forge, latest=forge_latest,
             snapshot=forge_snapshot,
-            pinned=[("generation-1.8-1.12", intermediate_forge[0])],
+            pinned=forge_generation_pins(forge),
             directory="mods",
         )
 

@@ -135,6 +135,19 @@ class SelectPlatformTests(unittest.TestCase):
         identities = [row["server"] for row in rows]
         self.assertEqual(len(identities), len(set(identities)))
 
+    def test_forge_generation_pins_include_189_and_oldest_intermediate(self):
+        releases = [
+            {"version": "1.8", "forge_version": "11.14.4.1563"},
+            {"version": "1.8.9", "forge_version": "11.15.1.2318"},
+            {"version": "1.12.2", "forge_version": "14.23.5.2860"},
+            {"version": "1.13.2", "forge_version": "25.0.223"},
+        ]
+        pins = selector.forge_generation_pins(releases)
+        self.assertEqual(
+            [(role, record["version"]) for role, record in pins],
+            [("generation-1.8-1.12", "1.8"), ("generation-1.8.9", "1.8.9")],
+        )
+
     def test_pinned_generation_release_is_reserved_from_random_slots(self):
         records = release_records()
         pinned = records[2]
