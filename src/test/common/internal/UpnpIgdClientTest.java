@@ -84,7 +84,7 @@ public class UpnpIgdClientTest {
         UpnpIgdClient client=new UpnpIgdClient(2000);
         UpnpIgdClient.Service service=new UpnpIgdClient.Service(
                 new URL("http://127.0.0.1:"+server.getLocalPort()+"/control"),
-                "urn:schemas-upnp-org:service:WANIPConnection:1",loopback,loopback);
+                "urn:schemas-upnp-org:service:WANIPConnection:1",loopback,loopback,null);
         Method method=UpnpIgdClient.class.getDeclaredMethod("map",PortMappingRequest.class,UpnpIgdClient.Service.class);
         method.setAccessible(true);
         PortMappingResult mapping=(PortMappingResult)method.invoke(client,
