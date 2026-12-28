@@ -39,7 +39,7 @@ The integration matrix is selected dynamically from upstream release metadata on
 
 The matrix exercises Spigot (the shared Bukkit adapter), Paper, Purpur, Folia, Fabric, Quilt, Forge, NeoForge, Sponge, BungeeCord, Waterfall, and Velocity. Forge also pins the oldest promoted release in the 1.8-1.12 range (currently 1.8.9) so the intermediate lifecycle bridge is exercised on every run. Purpur builds are selected from Purpur's official version/build API. Bukkit is an API compatibility target rather than a separate server distribution, so it is covered through the Spigot/Paper/Purpur server family rather than by inventing independent Bukkit server binaries.
 
-Fabric and Quilt selections require an actual server installer profile; Forge uses the legacy entrypoint for 1.7.x, the intermediate adapter for 1.8-1.12, and the modern 1.13+ adapter; Paper, Folia, Velocity, and Waterfall use PaperMC's stable build metadata; Sponge uses recommended SpongeVanilla builds; BungeeCord uses stable GitHub releases from build #821 onward; and Spigot uses its official version index with source builds for older revisions.
+Fabric and Quilt selections require an actual server installer profile; Forge uses the legacy entrypoint for 1.7.x and one shared annotated entrypoint for 1.8+; the shared entrypoint uses the FML lifecycle bridge on 1.8-1.12 and modern event registration on 1.13+; Paper, Folia, Velocity, and Waterfall use PaperMC's stable build metadata; Sponge uses recommended SpongeVanilla builds; BungeeCord uses stable GitHub releases from build #821 onward; and Spigot uses its official version index with source builds for older revisions.
 
 Minecraft version identifiers are discovered dynamically, including future numeric version families. Unreleased versions are not reported as verified until upstream publishes a runnable release and CI completes. Runtime Java selection follows the currently known Minecraft Java-baseline transitions and is covered by regression tests for legacy, modern, snapshot, and future-style identifiers. The workflow remains a single combined `minecraft-integration` matrix job, with workers allowed to run concurrently subject to GitHub's runner limits.
 
@@ -136,7 +136,7 @@ Building requires JDK 21 and Gradle 8.10.2.
 
 The bundled NMPF classes are emitted as Java 7-compatible class files (class-file version 51) so Forge 1.7.2's ASM 4.1 scanner can inspect the same universal JAR. The runtime still requires Java 8+ APIs. Modern Fabric, Forge, NeoForge, and Velocity server versions still require Java 21 or newer because of their own platform requirements.
 
-CI verifies the universal runtime on Java 8, 11, 17, 21, 25, and 27, checks class-file version 51, rejects Java 11 `CONSTANT_Dynamic` and Java 8 static/default interface calls, and exercises the same universal JAR on Forge 1.7.2. Java 7 `invokedynamic` constants are retained for Java 8 lambda support. SpongeAPI 7 runs on Java 8; current and experimental SpongeVanilla releases run on Java 25.
+CI verifies the universal runtime on Java 8, 11, 17, 21, 25, and 27, checks class-file version 51, rejects Java 11 `CONSTANT_Dynamic` and Java 8 static/default interface calls, and exercises the same universal JAR on Forge 1.7.2 plus a pinned Forge 1.8-1.12 release. Java 7 `invokedynamic` constants are retained for Java 8 lambda support. SpongeAPI 7 runs on Java 8; current and experimental SpongeVanilla releases run on Java 25.
 
 ```bash
 gradle build

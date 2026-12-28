@@ -1,6 +1,7 @@
 # Keep loader metadata annotations, but allow adapter classes to use compact names.
 -keepattributes RuntimeVisibleAnnotations,Signature,LocalVariableTable,LocalVariableTypeTable
 -adaptresourcefilecontents fabric.mod.json,plugin.yml,bungee.yml,mcmod.info,velocity-plugin.json,META-INF/sponge_plugins.json
+-keeppackagenames io.github.that1tg.nmpf.platform.forgemid
 
 # Keep the Java 8 runtime bytecode compact, then the deterministic JAR
 # compressor changes only the class-file major version 52 -> 51. ASM 4.1
