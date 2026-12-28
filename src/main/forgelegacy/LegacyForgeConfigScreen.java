@@ -36,7 +36,7 @@ public final class LegacyForgeConfigScreen extends GuiScreen {
     }
 
     public void onGuiClosed() {
-        NmpfBootstrap.call("io.github.that1tg.nmpf.core.NmpfRuntime", "save", new Class<?>[0]);
+        NmpfBootstrap.call("io.github.that1tg.nmpf.core.NmpfRuntime", "saveClientOptions", new Class<?>[0]);
     }
 
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {

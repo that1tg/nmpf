@@ -15,7 +15,7 @@ public final class ForgeGuiFactoryHandler {
     public ForgeGuiFactoryHandler() {}
 
     public void initialize(Minecraft minecraftInstance) {
-        NmpfBootstrap.call("io.github.that1tg.nmpf.core.NmpfRuntime", "load", new Class<?>[] { java.nio.file.Path.class }, new File("config","nmpf").toPath());
+        NmpfBootstrap.call("io.github.that1tg.nmpf.core.NmpfRuntime", "loadClientOptions", new Class<?>[] { java.nio.file.Path.class }, new File("config","nmpf").toPath());
         NmpfBootstrap.setBoolean("io.github.that1tg.nmpf.core.NmpfRuntime", "hideWanIp", Boolean.TRUE.equals(
                 NmpfBootstrap.call("io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig", "load", new Class<?>[] { boolean.class },
                         NmpfBootstrap.getBoolean("io.github.that1tg.nmpf.core.NmpfRuntime", "hideWanIp"))));
@@ -42,7 +42,7 @@ public final class ForgeGuiFactoryHandler {
         if (!"nmpf".equals(configEventModId(event))) return;
         NmpfBootstrap.setBoolean("io.github.that1tg.nmpf.core.NmpfRuntime", "hideWanIp", Boolean.TRUE.equals(
                 NmpfBootstrap.call("io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig", "saveAndRead", new Class<?>[0])));
-        NmpfBootstrap.call("io.github.that1tg.nmpf.core.NmpfRuntime", "save", new Class<?>[0]);
+        NmpfBootstrap.call("io.github.that1tg.nmpf.core.NmpfRuntime", "saveClientOptions", new Class<?>[0]);
     }
 
     private static String configEventModId(Object event) {

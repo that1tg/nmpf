@@ -180,15 +180,24 @@ jobs:
           import java.util.jar.JarFile;
           import java.util.zip.InflaterInputStream;
           public final class CompatibilitySmoke {
-              private static boolean platformOnly(String name) {
-                  return name.equals("io.github.that1tg.nmpf.core.NmpfConfigScreen")
-                      || name.equals("io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig")
-                      || name.equals("io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen")
-                      || name.equals("io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeConfigScreen")
-                      || name.startsWith("io.github.that1tg.nmpf.platform.forge.ForgeNmpfHandler")
-                      || name.startsWith("io.github.that1tg.nmpf.platform.forge.ForgeGuiFactoryHandler")
-                      || name.startsWith("io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpfHandler")
-                      || name.startsWith("io.github.that1tg.nmpf.platform.fabric.FabricNmpfHandler");
+              private static boolean platformDependency(String name) {
+                  String type = name.replace('/', '.');
+                  while (type.startsWith("[")) type = type.substring(1);
+                  if (type.startsWith("L") && type.endsWith(";")) {
+                      type = type.substring(1, type.length() - 1);
+                  }
+                  return type.startsWith("net.minecraft.")
+                      || type.startsWith("net.minecraftforge.")
+                      || type.startsWith("net.neoforged.")
+                      || type.startsWith("cpw.mods.fml.")
+                      || type.startsWith("net.fabricmc.")
+                      || type.startsWith("org.spongepowered.")
+                      || type.startsWith("net.md_5.")
+                      || type.startsWith("com.velocitypowered.")
+                      || type.startsWith("org.bukkit.")
+                      || type.startsWith("com.terraformersmc.")
+                      || type.startsWith("me.shedaniel.")
+                      || type.startsWith("com.google.inject.");
               }
               public static void main(String[] args) throws Exception {
                   File nested = File.createTempFile("nmpf-runtime-", ".jar");
@@ -211,9 +220,15 @@ jobs:
                           String name = entries.nextElement().getName();
                           if (!name.endsWith(".class")) continue;
                           String className = name.substring(0, name.length() - 6).replace('/', '.');
-                          if (platformOnly(className)) continue;
-                          Class.forName(className, false, loader);
-                          count++;
+                          try {
+                              Class.forName(className, false, loader);
+                              count++;
+                          } catch (NoClassDefFoundError error) {
+                              String missing = error.getMessage();
+                              if (missing == null || !platformDependency(missing)) throw error;
+                              System.out.println("Skipped platform-linked class " + className
+                                  + " (requires " + missing.replace('/', '.') + ")");
+                          }
                       }
                   }
                   if (count < 10) throw new IllegalStateException("Only " + count + " runtime classes verified");

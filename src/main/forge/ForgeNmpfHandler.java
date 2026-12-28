@@ -19,7 +19,7 @@ public final class ForgeNmpfHandler {
     };
 
     public ForgeNmpfHandler() {
-        NmpfBootstrap.call("io.github.that1tg.nmpf.core.NmpfRuntime", "load", new Class<?>[] { java.nio.file.Path.class }, new File("config","nmpf").toPath());
+        NmpfBootstrap.call("io.github.that1tg.nmpf.core.NmpfRuntime", "loadClientOptions", new Class<?>[] { java.nio.file.Path.class }, new File("config","nmpf").toPath());
         if (!registerLegacyLifecycle()) {
             registerModernClientConfig();
             registerServerLifecycle();

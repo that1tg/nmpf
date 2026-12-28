@@ -11,12 +11,12 @@ public final class LegacyForgeNmpf {
     private final File directory = new File("config", "nmpf");
 
     public LegacyForgeNmpf() {
-        NmpfBootstrap.call("io.github.that1tg.nmpf.core.NmpfRuntime", "load", new Class<?>[] { java.nio.file.Path.class }, directory.toPath());
+        NmpfBootstrap.call("io.github.that1tg.nmpf.core.NmpfRuntime", "loadClientOptions", new Class<?>[] { java.nio.file.Path.class }, directory.toPath());
     }
 
     @Mod.EventHandler
     public void onServerStarted(FMLServerStartedEvent event) {
-        NmpfBootstrap.call("io.github.that1tg.nmpf.core.NmpfRuntime", "load", new Class<?>[] { java.nio.file.Path.class }, directory.toPath());
+        NmpfBootstrap.call("io.github.that1tg.nmpf.core.NmpfRuntime", "loadClientOptions", new Class<?>[] { java.nio.file.Path.class }, directory.toPath());
         Object server = null;
         try {
             server = event.getClass().getMethod("getServer").invoke(event);
