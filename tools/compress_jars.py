@@ -55,6 +55,8 @@ ENTRY_ORDER = (
     "a/t.class",
     "a/x.class",
     "a/n.class",
+    "io/github/that1tg/nmpf/platform/forge/ForgeGuiFactory.class",
+    "io/github/that1tg/nmpf/platform/forge/ForgeGuiFactory$ForgeConfigScreen.class",
     "mcmod.info",
     "a/g.class",
     "a/h.class",
