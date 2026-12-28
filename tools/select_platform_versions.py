@@ -420,9 +420,10 @@ def forge_versions() -> tuple[list[dict], dict, dict | None]:
             "image": forge_image,
             "directory": "mods",
         }
-        # Forge 1.7.x, 1.8-1.12, and 1.13+ use three distinct loader
-        # generations, each with its own adapter in the universal JAR.
-        # Include every promoted Minecraft release starting at 1.7.2.
+        # Forge 1.7.x uses the cpw.mods.fml entrypoint; Forge 1.8-1.12
+        # uses the shared Forge entrypoint with its legacy FML event bridge;
+        # Forge 1.13+ uses modern event registration. Include every promoted
+        # Minecraft release starting at 1.7.2.
         supported_forge = version_at_least(game_version, "1.7.2")
         if channel.lower() == "recommended" and is_release_id(game_version) and supported_forge:
             recommended.append(record)
