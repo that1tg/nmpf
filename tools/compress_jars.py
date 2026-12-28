@@ -43,7 +43,6 @@ RUNTIME_MANIFEST_ORIGINALS = (
 STORED_CLASS_ORIGINALS = (
     "io.github.that1tg.nmpf.bootstrap.NmpfBootstrap",
     "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf",
-    "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory",
     "io.github.that1tg.nmpf.platform.fabric.FabricModMenu",
     "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory",
     "io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf",
