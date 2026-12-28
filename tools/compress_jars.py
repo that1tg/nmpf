@@ -22,6 +22,7 @@ OUTER_CLASS_ORIGINALS = (
     "io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf",
     "io.github.that1tg.nmpf.platform.fabric.FabricModMenu",
     "io.github.that1tg.nmpf.platform.fabric.FabricNmpf",
+    "io.github.that1tg.nmpf.platform.fabric.FabricNmpf",
     "io.github.that1tg.nmpf.platform.forge.ForgeNmpf",
     "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory",
     "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf",
