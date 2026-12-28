@@ -25,6 +25,11 @@ mapped_class() {
   awk -v source="$1" '$1 == source && $2 == "->" { sub(/:$/, "", $3); print $3; exit }' "$mapping"
 }
 class_path() { printf '%s.class' "${1//.//}"; }
+forge_handler="$(mapped_class io.github.that1tg.nmpf.platform.forge.ForgeNmpfHandler)"
+forge_gui_handler="$(mapped_class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactoryHandler)"
+neo_handler="$(mapped_class io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpfHandler)"
+fabric_handler="$(mapped_class io.github.that1tg.nmpf.platform.fabric.FabricNmpfHandler)"
+test -n "$forge_handler" && test -n "$forge_gui_handler" && test -n "$neo_handler" && test -n "$fabric_handler"
 adapters=(
   io.github.that1tg.nmpf.platform.bukkit.NmpfPlugin
   io.github.that1tg.nmpf.platform.fabric.FabricNmpf
@@ -134,11 +139,11 @@ grep -Fq 'modid="nmpf"' <<< "$forge_code"
 
 
 grep -Fq 'ForgeGuiFactory' <<< "$forge_code"
-forge_handler_code="$(javap -p -s -v -classpath "$packed_dir:$jar" io.github.that1tg.nmpf.platform.forge.ForgeNmpfHandler)"
+forge_handler_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$forge_handler")"
 grep -Fq 'com.google.common.eventbus.Subscribe' <<< "$forge_handler_code"
 grep -Fq 'FMLServerStartedEvent' <<< "$forge_handler_code"
 grep -Fq 'FMLServerStoppingEvent' <<< "$forge_handler_code"
-test -f "$packed_dir/io/github/that1tg/nmpf/platform/forge/ForgeNmpfHandler.class"
+test -f "$packed_dir/$(class_path "$forge_handler")"
 forge_gui_code="$(javap -p -s -v -classpath "$jar" "$forge_gui")"
 for required in 'mainConfigGuiClass' 'getHandlerFor' 'hasConfigGui' 'createConfigGui' 'onConfigChanged'; do
   grep -Fq "$required" <<< "$forge_gui_code" || {
@@ -146,10 +151,10 @@ for required in 'mainConfigGuiClass' 'getHandlerFor' 'hasConfigGui' 'createConfi
     exit 1
   }
 done
-forge_gui_handler_code="$(javap -p -s -v -classpath "$packed_dir:$jar" io.github.that1tg.nmpf.platform.forge.ForgeGuiFactoryHandler)"
+forge_gui_handler_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$forge_gui_handler")"
 grep -Fq 'onConfigChanged' <<< "$forge_gui_handler_code"
 grep -Fq 'net.minecraftforge.fml.common.eventhandler.SubscribeEvent' <<< "$forge_gui_handler_code"
-test -f "$packed_dir/io/github/that1tg/nmpf/platform/forge/ForgeGuiFactoryHandler.class"
+test -f "$packed_dir/$(class_path "$forge_gui_handler")"
 forge_legacy_config_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$forge_legacy_config")"
 forge_gui_screen_code="$(javap -p -classpath "$packed_dir:$jar" "$forge_gui_screen")"
 grep -Fq "net.minecraftforge.fml.client.config.GuiConfig" <<< "$forge_gui_screen_code"
@@ -161,16 +166,16 @@ grep -Fq 'ServerStartedEvent' <<< "$forge_code"
 grep -Fq 'ServerStoppingEvent' <<< "$forge_code"
 neo_code="$(javap -p -s -v -classpath "$jar" "$neo")"
 grep -Fq 'net.neoforged.fml.common.Mod' <<< "$neo_code"
-neo_handler_code="$(javap -p -s -v -classpath "$packed_dir:$jar" io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpfHandler)"
+neo_handler_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$neo_handler")"
 grep -Fq 'ServerStartedEvent' <<< "$neo_handler_code"
 grep -Fq 'ServerStoppingEvent' <<< "$neo_handler_code"
-test -f "$packed_dir/io/github/that1tg/nmpf/platform/neoforge/NeoForgeNmpfHandler.class"
+test -f "$packed_dir/$(class_path "$neo_handler")"
 
 
 fabric_code="$(javap -p -s -v -classpath "$jar" "$fabric")"
 grep -Fq 'net.fabricmc.api.ModInitializer' <<< "$fabric_code"
 grep -Fq 'onInitialize' <<< "$fabric_code"
-test -f "$packed_dir/io/github/that1tg/nmpf/platform/fabric/FabricNmpfHandler.class"
+test -f "$packed_dir/$(class_path "$fabric_handler")"
 
 # Verify the actual packaged Mod Menu API implementation and its settings
 # screen wiring, rather than checking only the fabric.mod.json entrypoint.

@@ -1,6 +1,7 @@
 # Keep loader metadata annotations, but allow adapter classes to use compact names.
 -keepattributes RuntimeVisibleAnnotations,LocalVariableTypeTable
 -adaptresourcefilecontents fabric.mod.json,plugin.yml,bungee.yml,mcmod.info,velocity-plugin.json,META-INF/sponge_plugins.json
+-adaptclassstrings
 
 # Keep the Java 8 runtime bytecode compact, then the deterministic JAR
 # compressor changes only the class-file major version 52 -> 51. ASM 4.1
@@ -104,38 +105,38 @@
 }
 
 # Preserve only methods reached reflectively in the nested runtime.
--keep,allowoptimization class io.github.that1tg.nmpf.core.NmpfRuntime {
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.core.NmpfRuntime {
     public <init>(java.nio.file.Path,java.util.function.BiConsumer,java.lang.Object);
     public void start();
     public void stop();
 }
 
--keep,allowoptimization class io.github.that1tg.nmpf.core.NmpfClientOptions {
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.core.NmpfClientOptions {
     public static volatile boolean hideWanIp;
     public static synchronized void load(java.nio.file.Path);
     public static synchronized void save();
 }
 
--keep,allowoptimization class io.github.that1tg.nmpf.core.NmpfConfigScreen {
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.core.NmpfConfigScreen {
     public static boolean available();
     public static java.lang.Object create(java.lang.Object,java.lang.String);
 }
 
--keep,allowoptimization class io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig {
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig {
     static boolean load(boolean);
     static net.minecraftforge.common.config.Configuration configuration(boolean);
     static boolean saveAndRead();
 }
 
 # Legacy Forge discovers its factory and screen through string-based metadata.
--keep,allowoptimization class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory {
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory {
     public <init>();
     public void initialize(net.minecraft.client.Minecraft);
     public java.lang.Class mainConfigGuiClass();
     public java.util.Set runtimeGuiCategories();
     public cpw.mods.fml.client.IModGuiFactory$RuntimeOptionGuiHandler getHandlerFor(cpw.mods.fml.client.IModGuiFactory$RuntimeOptionCategoryElement);
 }
--keep,allowoptimization class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeConfigScreen {
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeConfigScreen {
     public <init>(net.minecraft.client.gui.GuiScreen);
     public void initGui();
     protected void actionPerformed(net.minecraft.client.gui.GuiButton);
@@ -143,23 +144,23 @@
     public void drawScreen(int,int,float);
 }
 
--keep,allowoptimization class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen {
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen {
     public <init>(net.minecraft.client.gui.GuiScreen);
 }
 
 # Nested handlers are loaded by class name. Keep their constructors and the
 # methods invoked by loader event buses; shrink everything else.
--keep,allowoptimization class io.github.that1tg.nmpf.platform.forge.ForgeNmpfHandler {
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.forge.ForgeNmpfHandler {
     public <init>();
     @com.google.common.eventbus.Subscribe public void onLegacyFmlEvent(java.lang.Object);
 }
--keep,allowoptimization class io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpfHandler {
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpfHandler {
     public <init>(net.neoforged.fml.ModContainer);
 }
--keep,allowoptimization class io.github.that1tg.nmpf.platform.fabric.FabricNmpfHandler {
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.fabric.FabricNmpfHandler {
     public <init>();
 }
--keep,allowoptimization class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactoryHandler {
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactoryHandler {
     public <init>();
     public void initialize(net.minecraft.client.Minecraft);
     public java.lang.Class mainConfigGuiClass();
