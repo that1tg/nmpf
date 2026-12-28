@@ -146,6 +146,9 @@ forge_handler_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$forge_handl
 grep -Fq 'com.google.common.eventbus.Subscribe' <<< "$forge_handler_code"
 grep -Fq 'FMLServerStartedEvent' <<< "$forge_handler_code"
 grep -Fq 'FMLServerStoppingEvent' <<< "$forge_handler_code"
+grep -Fq 'findContainerFor' <<< "$forge_handler_code"
+grep -Fq 'eventBus' <<< "$forge_handler_code"
+grep -Fq 'getDeclaredField' <<< "$forge_handler_code"
 test -f "$packed_dir/$(class_path "$forge_handler")"
 forge_gui_code="$(javap -p -s -v -classpath "$jar" "$forge_gui")"
 for required in 'mainConfigGuiClass' 'getHandlerFor' 'hasConfigGui' 'createConfigGui'; do

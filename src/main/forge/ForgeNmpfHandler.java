@@ -38,8 +38,21 @@ public final class ForgeNmpfHandler {
                             NmpfBootstrap.getBoolean("io.github.that1tg.nmpf.core.NmpfRuntime", "hideWanIp"))));
             Class<?> commonHandler=Class.forName("net.minecraftforge.fml.common.FMLCommonHandler");
             Object common=commonHandler.getMethod("instance").invoke(null);
-            Object bus=commonHandler.getMethod("bus").invoke(common);
-            bus.getClass().getMethod("register",Object.class).invoke(bus,this);
+            // FMLEvents are dispatched on each mod container's event bus, not
+            // FMLCommonHandler's global bus. Resolve NMPF by mod id so this is
+            // also safe during the mod instance's constructor.
+            Object container=commonHandler.getMethod("findContainerFor",Object.class)
+                    .invoke(common,"nmpf");
+            if (container==null) {
+                throw new IllegalStateException("Forge could not resolve NMPF's mod container.");
+            }
+            java.lang.reflect.Field eventBusField=container.getClass().getDeclaredField("eventBus");
+            eventBusField.setAccessible(true);
+            Object modEventBus=eventBusField.get(container);
+            if (modEventBus==null) {
+                throw new IllegalStateException("Forge has not initialized NMPF's lifecycle event bus.");
+            }
+            modEventBus.getClass().getMethod("register",Object.class).invoke(modEventBus,this);
             legacyFml=true;
             return true;
         } catch (ReflectiveOperationException error) {
