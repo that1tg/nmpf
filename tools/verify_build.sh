@@ -219,7 +219,10 @@ grep -Fq 'public static volatile boolean hideWanIp;' <<< "$runtime_options_code"
   echo "The reflected NmpfRuntime.hideWanIp field is not public."
   exit 1
 }
-grep -Eq '^[[:space:]]+public static volatile boolean hideWanIp -> hideWanIp
+grep -Fq 'hideWanIp -> hideWanIp' "$mapping" || {
+  echo "The reflected NmpfRuntime.hideWanIp field name was changed by ProGuard."
+  exit 1
+}
 
 bukkit_code="$(javap -p -s -v -classpath "$jar" "$bukkit")"
 grep -Fq 'onEnable' <<< "$bukkit_code"
