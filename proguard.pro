@@ -169,3 +169,5 @@
     public void onConfigChanged(net.minecraftforge.fml.client.event.ConfigChangedEvent$OnConfigChangedEvent);
 }
 
+# Permit package flattening and access adjustment during whole-program shrinking.
+-allowaccessmodification
