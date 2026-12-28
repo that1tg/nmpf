@@ -34,7 +34,6 @@ adapters=(
   io.github.that1tg.nmpf.bootstrap.NmpfBootstrap
   io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf
   io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory
-  io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeConfigScreen
   io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf
   io.github.that1tg.nmpf.platform.velocity.VelocityNmpf
   io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf
@@ -76,7 +75,7 @@ while IFS= read -r class_file; do
     exit 1
   fi
 done < <(find "$packed_dir" -type f -name '*.class' -print)
-for source in io.github.that1tg.nmpf.core.NmpfConfigScreen io.github.that1tg.nmpf.core.NmpfClientOptions io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory\$ForgeConfigScreen; do
+for source in io.github.that1tg.nmpf.core.NmpfConfigScreen io.github.that1tg.nmpf.core.NmpfClientOptions io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory\$ForgeConfigScreen io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeConfigScreen; do
   target="$(mapped_class "$source")"
   test -n "$target" || { echo "Missing ProGuard mapping for packed class $source"; exit 1; }
 done
@@ -86,6 +85,7 @@ forge_legacy_config="$(mapped_class io.github.that1tg.nmpf.platform.forge.ForgeL
 forge_gui_screen="$(mapped_class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory\$ForgeConfigScreen)"
 legacy="${mapped[io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf]}"
 legacy_gui="${mapped[io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory]}"
+legacy_screen="$(mapped_class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeConfigScreen)"
 legacy_screen="${mapped[io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeConfigScreen]}"
 neo="${mapped[io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf]}"
 velocity="${mapped[io.github.that1tg.nmpf.platform.velocity.VelocityNmpf]}"
@@ -123,7 +123,7 @@ grep -Fq 'FMLServerStoppingEvent' <<< "$legacy_code"
 legacy_gui_code="$(javap -p -s -v -classpath "$jar" "$legacy_gui")"
 grep -Fq 'cpw.mods.fml.client.IModGuiFactory' <<< "$legacy_gui_code"
 grep -Fq 'mainConfigGuiClass' <<< "$legacy_gui_code"
-legacy_screen_code="$(javap -p -s -v -classpath "$jar" "$legacy_screen")"
+legacy_screen_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$legacy_screen")"
 grep -Fq 'net.minecraft.client.gui.GuiScreen' <<< "$legacy_screen_code"
 grep -Fq 'NmpfBootstrap.hideWanIp' <<< "$legacy_screen_code"
 grep -Fq 'NmpfBootstrap.saveClientOptions' <<< "$legacy_screen_code"

@@ -184,6 +184,7 @@ jobs:
                   return name.equals("io.github.that1tg.nmpf.core.NmpfConfigScreen")
                       || name.equals("io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig")
                       || name.equals("io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen")
+                      || name.equals("io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeConfigScreen")
                       || name.startsWith("io.github.that1tg.nmpf.platform.forge.ForgeNmpfHandler")
                       || name.startsWith("io.github.that1tg.nmpf.platform.forge.ForgeGuiFactoryHandler")
                       || name.startsWith("io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpfHandler")

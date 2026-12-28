@@ -14,8 +14,10 @@ public final class LegacyForgeGuiFactory implements IModGuiFactory {
         NmpfBootstrap.loadClientOptions(new File("config", "nmpf").toPath());
     }
 
+    @SuppressWarnings("unchecked")
     public Class<? extends GuiScreen> mainConfigGuiClass() {
-        return LegacyForgeConfigScreen.class;
+        return (Class<? extends GuiScreen>) NmpfBootstrap.nestedClass(
+                "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeConfigScreen");
     }
 
     public Set<RuntimeOptionCategoryElement> runtimeGuiCategories() {

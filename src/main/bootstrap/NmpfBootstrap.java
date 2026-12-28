@@ -144,6 +144,15 @@ public final class NmpfBootstrap implements InvocationHandler {
         }
     }
 
+    /** Resolve a class that is shipped in the nested runtime archive. */
+    public static Class<?> nestedClass(String name) {
+        try {
+            return type(name);
+        } catch (Exception error) {
+            throw failure("load nested class", error);
+        }
+    }
+
     private static Class<?> type(String name) throws ClassNotFoundException, IOException {
         return runtimeLoader().loadClass(name);
     }

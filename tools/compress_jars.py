@@ -26,7 +26,6 @@ OUTER_CLASS_ORIGINALS = (
     "io.github.that1tg.nmpf.platform.forge.ForgeNmpf",
     "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf",
     "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory",
-    "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeConfigScreen",
     "io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf",
     "io.github.that1tg.nmpf.platform.sponge.SpongeNmpf",
     "io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf",
