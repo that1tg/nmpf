@@ -2,10 +2,9 @@
 -keepattributes RuntimeVisibleAnnotations,Signature,LocalVariableTable,LocalVariableTypeTable
 -adaptresourcefilecontents fabric.mod.json,plugin.yml,bungee.yml,velocity-plugin.json,META-INF/sponge_plugins.json
 
-# Forge 1.7.2 ships ASM 4.1, which cannot read Java 8 class files. ProGuard
-# backports Java 8 lambdas/method references and emits Java 7 bytecode (51),
-# keeping the single universal JAR scannable by this oldest Forge generation.
--target 1.7
+# The universal JAR targets Java 8. Legacy Forge 1.7.2 needs a dedicated
+# reduced artifact if its ASM scanner cannot parse the universal bytecode.
+-target 1.8
 
 # Repackage into a short, non-empty package. Velocity 3.4's legacy lambda
 # generator defines helper classes in the plugin package and rejects the default package.
