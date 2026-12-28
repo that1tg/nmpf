@@ -67,10 +67,9 @@ coreProject.tasks.named('jar') { enabled = false }
 def coreOutput = coreProject.sourceSets.main.output
 def coreClasses = coreProject.tasks.named('classes')
 
-def modules = ['bukkit', 'fabric', 'forge', 'forgelegacy', 'forgemid', 'neoforge', 'velocity', 'bungeecord', 'sponge', 'spongelegacy']
+def modules = ['bukkit', 'fabric', 'forge', 'forgelegacy', 'neoforge', 'velocity', 'bungeecord', 'sponge', 'spongelegacy']
 def metadataFiles = [
     bukkit: 'plugin.yml', fabric: 'fabric.mod.json', forge: 'META-INF/mods.toml',
-    forgemid: 'mcmod.info',
     neoforge: 'META-INF/neoforge.mods.toml', velocity: 'velocity-plugin.json',
     bungeecord: 'bungee.yml', sponge: 'META-INF/sponge_plugins.json'
 ]
@@ -83,7 +82,7 @@ modules.each { moduleName ->
             main.java.setSrcDirs([rootProject.file("src/main/${moduleName}")])
             if (moduleName == 'forge') {
                 main.resources.setSrcDirs([rootProject.file('src/main/resources')])
-                main.resources.include('META-INF/**')
+                main.resources.include('META-INF/**', 'mcmod.info')
             } else if (moduleName == 'spongelegacy') {
                 main.resources.setSrcDirs([])
             } else {
@@ -121,7 +120,6 @@ modules.each { moduleName ->
                 break
             case 'forge':
             case 'forgelegacy':
-            case 'forgemid':
                 dependencies.add('compileOnly', files(forgeStubsJar.flatMap { it.archiveFile }))
                 tasks.named('compileJava') { dependsOn forgeStubsJar }
                 break
@@ -147,6 +145,12 @@ modules.each { moduleName ->
             tasks.named('processResources') {
                 inputs.property 'version', project.version
                 filesMatching(metadataFiles[moduleName]) { expand(version: project.version) }
+            }
+        }
+        if (moduleName == 'forge') {
+            tasks.named('processResources') {
+                inputs.property 'version', project.version
+                filesMatching('mcmod.info') { expand(version: project.version) }
             }
         }
         tasks.named('jar') { enabled = false }

@@ -54,7 +54,7 @@ Minecraft version identifiers are discovered dynamically, including future numer
 - Detailed protocol, gateway, and mapping logs.
 - Integrated-server owner report with LAN IP, WAN IP, and public reachability state.
 - Client-side privacy preference to hide the WAN IP in the integrated-server report (default: off).
-- Optional Fabric Mod Menu settings through Cloth Config; native client config screens on modern Forge and NeoForge.
+- Optional Fabric Mod Menu settings through Cloth Config; a native client config screen on NeoForge.
 - No separate NMPF library JAR; the embedded library is included in the universal JAR.
 
 By default, NMPF tries UPnP IGD first, then PCP, then NAT-PMP. NAT-PMP is IPv4-only; PCP supports IPv4 and IPv6 addressing.
@@ -93,7 +93,7 @@ Existing `config.txt` settings in the previous `UPnP` data directory are copied 
 
 ## Client settings and status report
 
-Fabric / Quilt exposes a client settings screen through Mod Menu when **both Mod Menu and Cloth Config** are installed. Without those optional mods, NMPF still runs normally but does not add a Mod Menu screen. Fabric API / QFAPI is not required for NMPF's integrated-server lifecycle hook. Legacy Forge 1.7.x exposes its client setting through a dedicated Forge Mods-menu config screen; modern Forge and NeoForge expose native config UIs. Forge 1.8-1.12 reads the shared preference from `config/nmpf/client.cfg`.
+Fabric / Quilt exposes a client settings screen through Mod Menu when **both Mod Menu and Cloth Config** are installed. Without those optional mods, NMPF still runs normally but does not add a Mod Menu screen. Fabric API / QFAPI is not required for NMPF's integrated-server lifecycle hook. Legacy Forge 1.7.x exposes its client setting through a dedicated Forge Mods-menu config screen. Forge 1.8+ reads the shared preference from `config/nmpf/client.cfg`; NeoForge exposes its native config UI.
 
 - The LAN address is always included in the report.
 - The WAN address is included unless `hideWanIp` is enabled (default: `false`).
@@ -101,7 +101,7 @@ Fabric / Quilt exposes a client settings screen through Mod Menu when **both Mod
 
 The report is sent only to the integrated-server owner in chat; it is never broadcast to other players. NAT-PMP, PCP, and UPnP each supply the WAN address from their gateway mapping response. Dedicated servers and proxy platforms (Velocity, BungeeCord, and Waterfall) write the report to the local console. Java TCP endpoints are checked through mcstatus.io's Java status API, and UDP endpoints through its Bedrock status API. `SERVER STATE: SUCCESS` requires every configured mapping to succeed and every mapped endpoint to report online. A successful router mapping alone does not prove public reachability.
 
-Fabric / Quilt and Forge 1.7.x-1.12 store the shared client preference in `config/nmpf/client.cfg`. Legacy Forge 1.7.x exposes the preference in its Mods-menu config screen. Modern Forge and NeoForge use their native client config systems. Fabric detects integrated servers directly, so Fabric API / QFAPI is not required for NMPF's lifecycle hook.
+Fabric / Quilt and Forge 1.7.2+ store the shared client preference in `config/nmpf/client.cfg`. Legacy Forge 1.7.x exposes the preference in its Mods-menu config screen. NeoForge uses its native config system. Fabric detects integrated servers directly, so Fabric API / QFAPI is not required for NMPF's lifecycle hook.
 
 ## Project layout
 
@@ -115,9 +115,8 @@ src/
     common/            # Shared runtime and embedded library
     bukkit/            # Bukkit / Paper / Folia adapter
     fabric/            # Fabric / Quilt adapter
-    forge/             # Shared Forge 1.8+ entrypoint
+    forge/             # Shared Forge 1.8+ entrypoint and event registration
     forgelegacy/       # Forge 1.7.x adapter
-    forgemid/          # Forge 1.8-1.12 adapter
     neoforge/          # NeoForge adapter
     velocity/          # Velocity adapter
     bungeecord/        # BungeeCord and Waterfall proxy adapter
@@ -128,7 +127,7 @@ src/
 tools/                 # Build and integration-test utilities
 ```
 
-The Gradle `:core` project compiles the shared runtime once; each platform project compiles only its adapter against that output. Forge 1.8+ uses one shared annotated entrypoint with a reflective FML 1.8-1.12 lifecycle bridge; Forge 1.7.x retains its separate legacy entrypoint. The build merges the shared output and all platform adapters into one universal JAR. Forge 1.7.2 compatibility is achieved by emitting Java 7-compatible class files in that same artifact; BungeeCord builds before #821 are not supported.
+The Gradle `:core` project compiles the shared runtime once; each platform project compiles only its adapter against that output. Forge 1.8+ uses one shared annotated entrypoint with an FML 1.8-1.12 lifecycle-event subscriber; Forge 1.7.x retains its separate legacy entrypoint. The build merges the shared output and all platform adapters into one universal JAR. Forge 1.7.2 compatibility is achieved by emitting Java 7-compatible class files in that same artifact; BungeeCord builds before #821 are not supported.
 
 ## Build
 

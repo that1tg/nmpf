@@ -1,7 +1,6 @@
 # Keep loader metadata annotations, but allow adapter classes to use compact names.
 -keepattributes RuntimeVisibleAnnotations,Signature,LocalVariableTable,LocalVariableTypeTable
 -adaptresourcefilecontents fabric.mod.json,plugin.yml,bungee.yml,mcmod.info,velocity-plugin.json,META-INF/sponge_plugins.json
--keeppackagenames io.github.that1tg.nmpf.platform.forgemid
 
 # Keep the Java 8 runtime bytecode compact, then the deterministic JAR
 # compressor changes only the class-file major version 52 -> 51. ASM 4.1
@@ -37,6 +36,7 @@
 -keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.forge.ForgeNmpf
 -keepclassmembers class io.github.that1tg.nmpf.platform.forge.ForgeNmpf {
     public <init>();
+    @com.google.common.eventbus.Subscribe public void onLegacyFmlEvent(java.lang.Object);
 }
 
 -keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf
@@ -44,12 +44,6 @@
     public <init>();
     public void onServerStarted(cpw.mods.fml.common.event.FMLServerStartedEvent);
     public void onServerStopping(cpw.mods.fml.common.event.FMLServerStoppingEvent);
-}
-
--keep class io.github.that1tg.nmpf.platform.forgemid.ForgeMidNmpf {
-    public <init>(java.util.function.Consumer,java.lang.Runnable);
-    public void onServerStarted(net.minecraftforge.fml.common.event.FMLServerStartedEvent);
-    public void onServerStopping(net.minecraftforge.fml.common.event.FMLServerStoppingEvent);
 }
 
 -keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf
