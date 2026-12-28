@@ -150,14 +150,15 @@
 -keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.fabric.FabricNmpfHandler {
     public <init>();
 }
--keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactoryHandler {
+-keep,allowobfuscation class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactoryHandler {
     public <init>();
     public void initialize(net.minecraft.client.Minecraft);
     public java.lang.Class mainConfigGuiClass();
     public net.minecraft.client.gui.GuiScreen createConfigGui(net.minecraft.client.gui.GuiScreen);
+}
+-keepclassmembers class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactoryHandler {
     @net.minecraftforge.fml.common.eventhandler.SubscribeEvent
     public void onConfigChanged(net.minecraftforge.fml.client.event.ConfigChangedEvent$OnConfigChangedEvent);
 }
-
 # Permit package flattening and access adjustment during whole-program shrinking.
 -allowaccessmodification

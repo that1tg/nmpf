@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-set -x
 version="${1:?Usage: verify_build.sh VERSION [MAX_SIZE_BYTES]}"
 max_size="${2:-50000}"
 [[ "$max_size" =~ ^[0-9]+$ ]] || { echo "MAX_SIZE_BYTES must be an integer"; exit 2; }
