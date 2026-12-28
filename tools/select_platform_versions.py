@@ -777,7 +777,7 @@ def bungee_records() -> tuple[list[dict], dict | None]:
         # Jenkins no longer serves the archived binary reliably. Pin the
         # exact upstream source revision used to reproduce this build.
         "bungee_commit": "e7887fbbb49e81cd1700a24988ffc9e7f371652e",
-        "image": "itzg/mc-proxy:java17",
+        "image": "itzg/mc-proxy:java8",
         "directory": "plugins",
         "_published": "2013-03-03T02:40:12Z",
     })
