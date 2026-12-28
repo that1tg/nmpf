@@ -10,7 +10,9 @@ test "${#jars[@]}" -eq 1
 test "${jars[0]#./}" = "$jar"
 
 entries="$(jar tf "$jar")"
-major="$(javap -verbose -classpath "$jar" "$(jar tf "$jar" | grep '\\.class$' | head -n 1 | sed 's#/#.#g;s#\\.class$##')" | sed -n 's/.*major version: //p' | head -n 1)"
+first_class="$(jar tf "$jar" | awk '/[.]class$/ { sub(/[.]class$/, ""); gsub("/", "."); print; exit }')"
+test -n "$first_class" || { echo "Universal JAR contains no class files."; exit 1; }
+major="$(javap -verbose -classpath "$jar" "$first_class" | sed -n 's/.*major version: //p' | head -n 1)"
 test "$major" = 52 || { echo "Wrong universal JAR bytecode version: $major"; exit 1; }
 
 mapping="build/reports/proguard/universal.map"
