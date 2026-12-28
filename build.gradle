@@ -121,6 +121,7 @@ modules.each { moduleName ->
                 break
             case 'forge':
             case 'forgelegacy':
+            case 'forgemid':
                 dependencies.add('compileOnly', files(forgeStubsJar.flatMap { it.archiveFile }))
                 tasks.named('compileJava') { dependsOn forgeStubsJar }
                 break
