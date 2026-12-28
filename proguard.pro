@@ -50,7 +50,7 @@
     public void onServerStopping(cpw.mods.fml.common.event.FMLServerStoppingEvent);
 }
 
--keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf {
+-keep,allowobfuscation class io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf {
     public <init>(net.neoforged.fml.ModContainer);
 }
 
