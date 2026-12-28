@@ -9,6 +9,7 @@ import zipfile
 import zlib
 
 RESOURCE = "META-INF/nmpf-runtime.jar.z"
+BOOTSTRAP_ORIGINAL = "io.github.that1tg.nmpf.bootstrap.NmpfBootstrap"
 MANIFEST_ORIGINALS = (
     "io.github.that1tg.nmpf.core.NmpfRuntime",
     "io.github.that1tg.nmpf.core.NmpfConfigScreen",
@@ -28,22 +29,35 @@ def read_mapping(path: pathlib.Path) -> dict[str, str]:
 
 def verify(jar_path: pathlib.Path, mapping_path: pathlib.Path, output: pathlib.Path) -> int:
     mapping = read_mapping(mapping_path)
+    mapped_names = {}
     required = set()
     for original in MANIFEST_ORIGINALS:
         mapped = mapping.get(original)
         if mapped is None:
             raise ValueError("Missing ProGuard mapping for " + original)
-        if mapped != original:
-            raise ValueError(
-                "Reflectively loaded class was renamed by ProGuard: {} -> {}".format(original, mapped)
-            )
+        mapped_names[original] = mapped
         required.add(mapped.replace(".", "/") + ".class")
+
+    bootstrap_name = mapping.get(BOOTSTRAP_ORIGINAL)
+    if bootstrap_name is None:
+        raise ValueError("Missing ProGuard mapping for " + BOOTSTRAP_ORIGINAL)
+    bootstrap_path = bootstrap_name.replace(".", "/") + ".class"
 
     with zipfile.ZipFile(jar_path) as outer:
         try:
             compressed = outer.read(RESOURCE)
+            bootstrap_class = outer.read(bootstrap_path)
+            outer_class_data = b"".join(
+                outer.read(name) for name in outer.namelist() if name.endswith(".class")
+            )
         except KeyError as error:
-            raise ValueError("Missing " + RESOURCE) from error
+            raise ValueError("Missing outer JAR entry: " + str(error)) from error
+
+    runtime_name = mapped_names[MANIFEST_ORIGINALS[0]]
+    if runtime_name.encode("utf-8") not in bootstrap_class:
+        raise ValueError(
+            "Bootstrap does not reference the mapped runtime class name: " + runtime_name
+        )
 
     nested_bytes = zlib.decompress(compressed)
     output.mkdir(parents=True, exist_ok=True)
@@ -59,6 +73,7 @@ def verify(jar_path: pathlib.Path, mapping_path: pathlib.Path, output: pathlib.P
         if len(names) < 10:
             raise ValueError("Nested runtime JAR contains too few classes")
 
+        class_data = {}
         for name in names:
             class_bytes = nested.read(name)
             if len(class_bytes) < 10 or class_bytes[:4] != b"\xca\xfe\xba\xbe":
@@ -66,9 +81,19 @@ def verify(jar_path: pathlib.Path, mapping_path: pathlib.Path, output: pathlib.P
             major = int.from_bytes(class_bytes[6:8], "big")
             if major != 51:
                 raise ValueError("{} has class-file major {}; expected 51".format(name, major))
+            class_data[name] = class_bytes
             destination = output / name
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(class_bytes)
+
+    references = outer_class_data + b"".join(class_data.values())
+    for original, mapped in mapped_names.items():
+        if mapped.encode("utf-8") not in references:
+            raise ValueError(
+                "Adapted reflective class-name reference is missing: {} -> {}".format(
+                    original, mapped
+                )
+            )
 
     print("Verified {} packed runtime classes (all Java 7 class-file headers).".format(len(names)))
     return len(names)

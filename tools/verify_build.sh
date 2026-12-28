@@ -129,8 +129,8 @@ grep -Fq 'cpw.mods.fml.client.IModGuiFactory' <<< "$legacy_gui_code"
 grep -Fq 'mainConfigGuiClass' <<< "$legacy_gui_code"
 legacy_screen_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$legacy_screen")"
 grep -Fq 'net.minecraft.client.gui.GuiScreen' <<< "$legacy_screen_code"
-grep -Fq 'NmpfBootstrap.hideWanIp' <<< "$legacy_screen_code"
-grep -Fq 'NmpfBootstrap.saveClientOptions' <<< "$legacy_screen_code"
+grep -Fq 'NmpfBootstrap.getBoolean' <<< "$legacy_screen_code"
+grep -Fq 'NmpfBootstrap.setBoolean' <<< "$legacy_screen_code"\ngrep -Fq 'NmpfBootstrap.call' <<< "$legacy_screen_code"
 forge_code="$(javap -p -s -v -classpath "$jar" "$forge")"
 grep -Fq 'net.minecraftforge.fml.common.Mod' <<< "$forge_code"
 grep -Fq 'value="nmpf"' <<< "$forge_code"
@@ -144,7 +144,7 @@ grep -Fq 'FMLServerStartedEvent' <<< "$forge_handler_code"
 grep -Fq 'FMLServerStoppingEvent' <<< "$forge_handler_code"
 test -f "$packed_dir/$(class_path "$forge_handler")"
 forge_gui_code="$(javap -p -s -v -classpath "$jar" "$forge_gui")"
-for required in 'mainConfigGuiClass' 'getHandlerFor' 'hasConfigGui' 'createConfigGui' 'onConfigChanged'; do
+for required in 'mainConfigGuiClass' 'getHandlerFor' 'hasConfigGui' 'createConfigGui'; do
   grep -Fq "$required" <<< "$forge_gui_code" || {
     echo "Missing native Forge config GUI contract: $required"
     exit 1

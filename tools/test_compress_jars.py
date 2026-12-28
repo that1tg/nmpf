@@ -6,9 +6,12 @@ import io
 import unittest
 import zipfile
 import zlib
+import pathlib
+import tempfile
 from types import SimpleNamespace
 
 import compress_jars as compressor
+import verify_runtime_bundle as runtime_verifier
 
 
 class CompressionTests(unittest.TestCase):
@@ -65,6 +68,38 @@ class CompressionTests(unittest.TestCase):
         )
         flags = [entry[0].filename in stored for entry in ordered]
         self.assertEqual(flags, sorted(flags))
+
+    def test_runtime_bundle_verifier_accepts_adapted_class_names(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            mapping = {
+                original: "packed.C{}".format(index)
+                for index, original in enumerate(runtime_verifier.MANIFEST_ORIGINALS)
+            }
+            mapping[runtime_verifier.BOOTSTRAP_ORIGINAL] = "outer.Bootstrap"
+
+            references = " ".join(mapping.values()).encode("utf-8")
+            class_header = bytes((0xCA, 0xFE, 0xBA, 0xBE, 0, 0, 0, 51))
+            nested = io.BytesIO()
+            with zipfile.ZipFile(nested, "w", compression=zipfile.ZIP_STORED) as archive:
+                for original in runtime_verifier.MANIFEST_ORIGINALS:
+                    name = mapping[original].replace(".", "/") + ".class"
+                    archive.writestr(name, class_header + b"nested" + references)
+
+            jar_path = root / "universal.jar"
+            with zipfile.ZipFile(jar_path, "w", compression=zipfile.ZIP_STORED) as archive:
+                archive.writestr(runtime_verifier.RESOURCE, zlib.compress(nested.getvalue()))
+                bootstrap_path = mapping[runtime_verifier.BOOTSTRAP_ORIGINAL].replace(".", "/") + ".class"
+                archive.writestr(bootstrap_path, class_header + b"bootstrap" + references)
+
+            mapping_path = root / "mapping.txt"
+            mapping_path.write_text(
+                "".join("{} -> {}:\n".format(original, mapped)
+                        for original, mapped in mapping.items()),
+                encoding="utf-8"
+            )
+            count = runtime_verifier.verify(jar_path, mapping_path, root / "extracted")
+            self.assertEqual(count, len(runtime_verifier.MANIFEST_ORIGINALS))
 
     def test_nested_runtime_jar_round_trips_and_has_manifest(self):
         originals = compressor.RUNTIME_MANIFEST_ORIGINALS
