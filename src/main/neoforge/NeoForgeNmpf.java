@@ -1,7 +1,6 @@
 package io.github.that1tg.nmpf.platform.neoforge;
 
-import io.github.that1tg.nmpf.core.NmpfClientOptions;
-import io.github.that1tg.nmpf.core.NmpfRuntime;
+import io.github.that1tg.nmpf.bootstrap.NmpfBootstrap;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
@@ -23,7 +22,7 @@ public final class NeoForgeNmpf {
         CLIENT_SPEC=builder.build();
     }
     private final Path directory=FMLPaths.CONFIGDIR.get().resolve("nmpf");
-    private NmpfRuntime runtime;
+    private Object runtime;
 
     public NeoForgeNmpf(ModContainer container) {
         registerClientConfig(container);
@@ -80,12 +79,12 @@ public final class NeoForgeNmpf {
 
     private void startServer(Object event) {
         if (isClient())
-            NmpfClientOptions.hideWanIp=HIDE_WAN_IP.get();
-        else NmpfClientOptions.hideWanIp=false;
-        if (runtime!=null) runtime.stop();
-        runtime=NmpfRuntime.start(directory,serverFrom(event));
+            NmpfBootstrap.setHideWanIp(HIDE_WAN_IP.get());
+        else NmpfBootstrap.setHideWanIp(false);
+        if (runtime!=null) NmpfBootstrap.stop(runtime);
+        runtime=NmpfBootstrap.start(directory,serverFrom(event),null);
     }
-    private void stopServer() { if (runtime!=null) { runtime.stop(); runtime=null; } }
+    private void stopServer() { if (runtime!=null) { NmpfBootstrap.stop(runtime); runtime=null; } }
     private static boolean isClient() {
         try { return "CLIENT".equals(String.valueOf(Class.forName(
                 "net.neoforged.fml.loading.FMLEnvironment").getField("dist").get(null))); }

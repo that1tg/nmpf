@@ -1,7 +1,7 @@
 package io.github.that1tg.nmpf.platform.spongelegacy;
 
 import com.google.inject.Inject;
-import io.github.that1tg.nmpf.core.NmpfRuntime;
+import io.github.that1tg.nmpf.bootstrap.NmpfBootstrap;
 import java.nio.file.Path;
 import org.slf4j.Logger;
 import org.spongepowered.api.config.ConfigDir;
@@ -15,22 +15,24 @@ import org.spongepowered.api.plugin.Plugin;
 public final class SpongeLegacyNmpf {
     @Inject private Logger logger;
     @Inject @ConfigDir(sharedRoot = false) private Path directory;
-    private NmpfRuntime runtime;
+    private Object runtime;
 
     @Listener
     public void onServerStart(GameStartedServerEvent event) {
         if (runtime == null) {
-            runtime = new NmpfRuntime(directory, (level, message) -> {
+            runtime = NmpfBootstrap.start(directory, null, (level, message) -> {
                 if (level == 0) logger.info(message);
                 else if (level == 1) logger.warn(message);
                 else logger.error(message);
             });
-            runtime.start();
         }
     }
 
     @Listener
     public void onServerStop(GameStoppingServerEvent event) {
-        if (runtime != null) runtime.stop();
+        if (runtime != null) {
+            NmpfBootstrap.stop(runtime);
+            runtime = null;
+        }
     }
 }
