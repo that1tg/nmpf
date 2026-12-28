@@ -127,7 +127,7 @@ src/
 tools/                 # Build and integration-test utilities
 ```
 
-The Gradle `:core` project compiles the shared runtime once; each platform project compiles only its adapter against that output. Forge has separate entrypoints for its pre-1.8 and 1.8+ annotation namespaces. The build merges the shared output and platform adapters, then runs ProGuard once on the combined archive. **Only one distributable JAR is produced.**
+The Gradle `:core` project compiles the shared runtime once; each platform project compiles only its adapter against that output. Forge has separate entrypoints for its pre-1.8 and 1.8+ annotation namespaces. The build merges the shared output and platform adapters for the universal JAR, and produces separate minimized compatibility JARs for Forge 1.7.2 and BungeeCord builds #219–820.
 
 ## Build
 
