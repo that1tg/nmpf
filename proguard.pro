@@ -34,7 +34,7 @@
     public <init>();
 }
 
--keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory {
+-keep,allowoptimization class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory {
     public <init>();
     public void initialize(net.minecraft.client.Minecraft);
     public java.lang.Class mainConfigGuiClass();

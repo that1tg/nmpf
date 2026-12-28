@@ -52,9 +52,13 @@ class CompressionTests(unittest.TestCase):
             compressor.mapped_class_path(name, mapping)
             for name in compressor.STORED_CLASS_ORIGINALS
         }
-        self.assertEqual(len(compressor.STORED_CLASS_ORIGINALS), 12)
+        self.assertEqual(len(compressor.STORED_CLASS_ORIGINALS), 11)
         self.assertTrue(set(compressor.STORED_CLASS_ORIGINALS).issubset(
             set(compressor.OUTER_CLASS_ORIGINALS)))
+        self.assertNotIn(
+            "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory",
+            compressor.STORED_CLASS_ORIGINALS
+        )
         self.assertTrue(expected_classes.issubset(stored))
         self.assertTrue(compressor.STORED_RESOURCE_ENTRIES.issubset(stored))
 
