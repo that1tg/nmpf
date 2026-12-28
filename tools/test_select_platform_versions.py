@@ -152,7 +152,7 @@ class SelectPlatformTests(unittest.TestCase):
         self.assertEqual(rows[3]["selection"], "earliest")
         self.assertEqual(rows[4]["selection"], "generation-1.8-1.12")
         self.assertEqual(rows[4]["version"], pinned["version"])
-        self.assertNotIn(pinned["identity"], [row["identity"] for row in rows[:2]])
+        self.assertNotIn(pinned["version"], [row["version"] for row in rows[:2]])
 
     def test_omits_snapshot_when_platform_has_none(self):
         records = release_records()
