@@ -56,8 +56,12 @@
 
 -keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.velocity.VelocityNmpf {
     public <init>();
-    @com.velocitypowered.api.event.Subscribe public void onProxyInitialize(com.velocitypowered.api.event.proxy.ProxyInitializeEvent);
-    @com.velocitypowered.api.event.Subscribe public void onProxyShutdown(com.velocitypowered.api.event.proxy.ProxyShutdownEvent);
+}
+-keepclassmembers class io.github.that1tg.nmpf.platform.velocity.VelocityNmpf {
+    @com.velocitypowered.api.event.Subscribe
+    public void onProxyInitialize(com.velocitypowered.api.event.proxy.ProxyInitializeEvent);
+    @com.velocitypowered.api.event.Subscribe
+    public void onProxyShutdown(com.velocitypowered.api.event.proxy.ProxyShutdownEvent);
     @com.google.inject.Inject <fields>;
     @com.velocitypowered.api.plugin.annotation.DataDirectory <fields>;
 }
