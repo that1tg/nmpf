@@ -176,7 +176,6 @@ if (( size >= max_size )); then
   echo "::error::Universal JAR is $size bytes; the $max_size-byte size limit is exceeded."
   exit 1
 fi
-)
 
 mapping="build/reports/proguard/universal.map"
 mapped_class() {
