@@ -34,7 +34,7 @@
     public <init>();
 }
 
--keep,allowoptimization class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory {
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory {
     public <init>();
     public void initialize(net.minecraft.client.Minecraft);
     public java.lang.Class mainConfigGuiClass();
@@ -50,7 +50,7 @@
     public void onServerStopping(cpw.mods.fml.common.event.FMLServerStoppingEvent);
 }
 
--keep,allowoptimization class io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf {
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf {
     public <init>(net.neoforged.fml.ModContainer);
 }
 
@@ -86,7 +86,7 @@
 
 # The bootstrap is directly referenced by the outer adapters, with additional
 # entrypoints selected reflectively by Forge and legacy GUI factories.
--keep,allowoptimization class io.github.that1tg.nmpf.bootstrap.NmpfBootstrap {
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.bootstrap.NmpfBootstrap {
     public static void start(java.nio.file.Path,java.lang.Object);
     public static void stop();
     public static java.lang.Object call(java.lang.String,java.lang.String,java.lang.Class[],java.lang.Object[]);

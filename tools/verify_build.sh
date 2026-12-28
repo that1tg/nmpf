@@ -138,7 +138,7 @@ grep -Fq 'value="nmpf"' <<< "$forge_code"
 grep -Fq 'modid="nmpf"' <<< "$forge_code"
 
 
-grep -Fq 'ForgeGuiFactory' <<< "$forge_code"
+grep -Fq "$forge_gui" <<< "$forge_code"
 forge_handler_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$forge_handler")"
 grep -Fq 'com.google.common.eventbus.Subscribe' <<< "$forge_handler_code"
 grep -Fq 'FMLServerStartedEvent' <<< "$forge_handler_code"
