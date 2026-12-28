@@ -49,4 +49,17 @@ public final class ForgeGuiFactory implements IModGuiFactory {
     public Set<RuntimeOptionCategoryElement> runtimeGuiCategories() {
         return Collections.emptySet();
     }
+
+    /** Implemented in the nested runtime so Forge can load its native GuiConfig. */
+    public static final class ForgeConfigScreen extends net.minecraftforge.fml.client.config.GuiConfig {
+        public ForgeConfigScreen(GuiScreen parentScreen) {
+            super(parentScreen,
+                    new net.minecraftforge.common.config.ConfigElement(
+                            ((net.minecraftforge.common.config.Configuration)
+                                    NmpfBootstrap.forgeClientConfiguration(NmpfBootstrap.hideWanIp()))
+                                    .getCategory(net.minecraftforge.common.config.Configuration.CATEGORY_CLIENT))
+                            .getChildElements(),
+                    "nmpf", false, false, "NMPF");
+        }
+    }
 }
