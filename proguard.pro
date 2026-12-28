@@ -1,5 +1,5 @@
 # Keep loader metadata annotations, but allow adapter classes to use compact names.
--keepattributes RuntimeVisibleAnnotations,Signature,LocalVariableTypeTable
+-keepattributes RuntimeVisibleAnnotations,LocalVariableTypeTable
 -adaptresourcefilecontents fabric.mod.json,plugin.yml,bungee.yml,mcmod.info,velocity-plugin.json,META-INF/sponge_plugins.json
 
 # Keep the Java 8 runtime bytecode compact, then the deterministic JAR
