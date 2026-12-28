@@ -41,6 +41,8 @@ STORED_ENTRIES = {
     "a/f.class",
     "a/z.class",
     "a/r.class",
+    "io/github/that1tg/nmpf/platform/forgemid/ForgeMidNmpf.class",
+    "mcmod.info",
 }
 ENTRY_ORDER = (
     "a/c.class",
@@ -76,6 +78,8 @@ ENTRY_ORDER = (
     "a/f.class",
     "a/z.class",
     "a/r.class",
+    "io/github/that1tg/nmpf/platform/forgemid/ForgeMidNmpf.class",
+    "mcmod.info",
 )
 def patch_classfile_version(filename, data):
     """Set Java 8 class files to major 51 for Forge 1.7.2's ASM 4.1 scanner.
