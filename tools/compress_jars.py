@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a deterministic universal JAR with one compressed shared-runtime bundle."""
+"""Build a deterministic universal JAR with a compressed nested runtime JAR."""
 import binascii
 import io
 import os
@@ -15,8 +15,7 @@ ITERATIONS = 50
 MAX_JAR_SIZE = 49500
 MAX_OUTER_DEFLATE_SIZE = 39750
 OUTER_COMPRESSION_LEVEL = 9
-RUNTIME_RESOURCE = "META-INF/nmpf-runtime.bin"
-RUNTIME_MAGIC = b"NMPFRT02"
+RUNTIME_RESOURCE = "META-INF/nmpf-runtime.jar.z"
 
 OUTER_CLASS_ORIGINALS = (
     "io.github.that1tg.nmpf.platform.bukkit.NmpfPlugin",
@@ -26,14 +25,11 @@ OUTER_CLASS_ORIGINALS = (
     "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory",
     "io.github.that1tg.nmpf.platform.forge.ForgeNmpf",
     "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf",
-    "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory",
-    "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeConfigScreen",
     "io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf",
     "io.github.that1tg.nmpf.platform.sponge.SpongeNmpf",
     "io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf",
     "io.github.that1tg.nmpf.platform.velocity.VelocityNmpf",
     "io.github.that1tg.nmpf.bootstrap.NmpfBootstrap",
-    "io.github.that1tg.nmpf.bootstrap.NmpfBootstrap$RuntimeClassLoader",
 )
 STORED_CLASS_ORIGINALS = (
     "io.github.that1tg.nmpf.platform.bukkit.NmpfPlugin",
@@ -41,8 +37,6 @@ STORED_CLASS_ORIGINALS = (
     "io.github.that1tg.nmpf.platform.fabric.FabricModMenu",
     "io.github.that1tg.nmpf.platform.fabric.FabricNmpf",
     "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf",
-    "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory",
-    "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeConfigScreen",
     "io.github.that1tg.nmpf.platform.sponge.SpongeNmpf",
     "io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf",
     "io.github.that1tg.nmpf.platform.velocity.VelocityNmpf",
@@ -112,38 +106,36 @@ def mapped_class_path(original, mapping):
     return value + ".class"
 
 
-def write_string(output, value):
-    data = value.encode("utf-8")
-    if len(data) > 0xFFFF:
-        raise RuntimeError("Runtime bundle name is too long: " + value)
-    output.write(struct.pack(">H", len(data)))
-    output.write(data)
-
-
 def build_runtime_bundle(class_entries, mapping):
-    output = io.BytesIO()
-    output.write(RUNTIME_MAGIC)
-    output.write(struct.pack(">H", len(RUNTIME_MANIFEST_ORIGINALS)))
-    for original in RUNTIME_MANIFEST_ORIGINALS:
-        mapped = mapped_class_path(original, mapping)[:-6].replace("/", ".")
-        write_string(output, mapped)
+    """Create a normal nested JAR then compress it as one zlib stream.
 
-    classes = sorted(class_entries)
-    if not classes or len(classes) > 0xFFFF:
-        raise RuntimeError("Invalid packed runtime class count: {}".format(len(classes)))
-    output.write(struct.pack(">H", len(classes)))
-    for path in classes:
-        write_string(output, path[:-6].replace("/", "."))
-        data = class_entries[path]
-        if len(data) > 0xFFFFFFFF:
-            raise RuntimeError("Runtime class is too large: " + path)
-        output.write(struct.pack(">I", len(data)))
-        output.write(data)
-    raw = output.getvalue()
+    A nested ZIP gives the runtime a standard URLClassLoader while retaining
+    one highly compressible payload in the outer plugin JAR.
+    """
+    expected = {mapped_class_path(name, mapping) for name in RUNTIME_MANIFEST_ORIGINALS}
+    missing = expected - set(class_entries)
+    if missing:
+        raise RuntimeError("Missing nested runtime classes: " + ", ".join(sorted(missing)))
+
+    nested = io.BytesIO()
+    with zipfile.ZipFile(nested, "w", compression=zipfile.ZIP_STORED) as archive:
+        for name in sorted(class_entries):
+            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_STORED
+            info.create_system = 3
+            info.external_attr = 0o100644 << 16
+            archive.writestr(info, class_entries[name], compress_type=zipfile.ZIP_STORED)
+
+    raw = nested.getvalue()
     compressed = zopfli.zlib.compress(raw, numiterations=ITERATIONS, blocksplitting=True)
     if zlib.decompress(compressed) != raw:
-        raise RuntimeError("Runtime bundle compression verification failed")
-    return compressed, len(raw), len(classes)
+        raise RuntimeError("Nested runtime JAR compression verification failed")
+    with zipfile.ZipFile(io.BytesIO(raw), "r") as check:
+        if set(check.namelist()) != set(class_entries):
+            raise RuntimeError("Nested runtime JAR entry list changed")
+        for name in expected:
+            check.read(name)
+    return compressed, len(raw), len(class_entries)
 
 
 def outer_deflate_size(data):
@@ -221,7 +213,7 @@ def compress_jar(path, mapping_path=None):
     manifest_classes = {mapped_class_path(name, mapping) for name in RUNTIME_MANIFEST_ORIGINALS}
     missing_manifest = manifest_classes - packed_classes
     if missing_manifest:
-        raise RuntimeError("Missing packed runtime classes: " + ", ".join(sorted(missing_manifest)))
+        raise RuntimeError("Missing nested runtime classes: " + ", ".join(sorted(missing_manifest)))
 
     original_resources = set(raw) - present_classes
     expected_resources = set(RESOURCE_ORDER) - {RUNTIME_RESOURCE}
@@ -294,9 +286,7 @@ def compress_jar(path, mapping_path=None):
         print("{}: {:,} -> {:,} bytes".format(path, original_size, len(jar_data)))
         print("Outer JAR entries: {}".format(len(entries)))
         print("Packed runtime classes: {}".format(packed_count))
-        print("Runtime bundle: {:,} raw -> {:,} compressed bytes".format(
-            runtime_raw_size, len(runtime_blob)
-        ))
+        print("Nested runtime JAR: {:,} -> {:,} bytes".format(runtime_raw_size, len(runtime_blob)))
         print("Stored entries: {}".format(len(stored_entries)))
         print("Estimated Actions ZIP payload: {:,} bytes (DEFLATE level {})".format(
             outer_size, OUTER_COMPRESSION_LEVEL

@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Regression tests for runtime-bundle compression and deterministic JAR ordering."""
+"""Regression tests for nested runtime JAR compression and deterministic ordering."""
 from __future__ import annotations
 
+import io
 import unittest
+import zipfile
 import zlib
 from types import SimpleNamespace
 
@@ -37,19 +39,22 @@ class CompressionTests(unittest.TestCase):
         flags = [name in stored for name in ordered_names]
         self.assertEqual(flags, sorted(flags))
 
-    def test_runtime_bundle_round_trips_and_has_manifest(self):
+    def test_nested_runtime_jar_round_trips_and_has_manifest(self):
         originals = compressor.RUNTIME_MANIFEST_ORIGINALS
-        mapping = {name: "x.C{}".format(index) for index, name in enumerate(originals)}
+        mapping = {name: name.replace(".", "/") for name in originals}
         classes = {}
-        for index, name in enumerate(originals):
-            path = mapping[name].replace(".", "/") + ".class"
-            classes[path] = b"\\xca\\xfe\\xba\\xbe\\x00\\x00\\x00\\x33"
+        for name in originals:
+            path = mapping[name] + ".class"
+            classes[path] = b"\xca\xfe\xba\xbe\x00\x00\x00\x33"
         compressed, raw_size, count = compressor.build_runtime_bundle(classes, mapping)
         raw = zlib.decompress(compressed)
-        self.assertEqual(raw[:8], b"NMPFRT02")
-        self.assertEqual(count, len(originals))
         self.assertEqual(raw_size, len(raw))
         self.assertGreater(len(raw), len(compressed))
+        with zipfile.ZipFile(io.BytesIO(raw)) as jar:
+            self.assertEqual(set(jar.namelist()), set(classes))
+            self.assertEqual(count, len(originals))
+            for name in originals:
+                self.assertIn(mapping[name] + ".class", jar.namelist())
 
 
 if __name__ == "__main__":
