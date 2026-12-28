@@ -133,6 +133,7 @@ def select_platform(
     latest: dict | None = None,
     earliest: dict | None = None,
     snapshot: dict | None = None,
+    pinned: list[tuple[str, dict]] | None = None,
     directory: str,
     proxy: bool = False,
 ) -> list[dict]:
@@ -152,12 +153,17 @@ def select_platform(
     latest_record = latest or releases[-1]
     earliest_record = earliest or releases[0]
     endpoint_ids = {record_identity(latest_record), record_identity(earliest_record)}
-    random_pool = [record for record in releases if record_identity(record) not in endpoint_ids]
+    pinned_slots = pinned or []
+    pinned_ids = {record_identity(record) for _, record in pinned_slots}
+    if endpoint_ids & pinned_ids:
+        raise RuntimeError(f"{platform} pinned generation release duplicates its latest or earliest release.")
+    reserved_ids = endpoint_ids | pinned_ids
+    random_pool = [record for record in releases if record_identity(record) not in reserved_ids]
     if len(random_pool) < 2:
         raise RuntimeError(
             f"{platform} has only {len(random_pool)} distinct recommended releases "
-            "after reserving its latest and earliest releases; two separate random "
-            "recommended selections cannot be made."
+            "after reserving its latest, earliest, and pinned generation releases; "
+            "two separate random recommended selections cannot be made."
         )
     random_picks = random.SystemRandom().sample(random_pool, 2)
 
@@ -167,6 +173,7 @@ def select_platform(
         ("latest", latest_record),
         ("earliest", earliest_record),
     ]
+    slots.extend(pinned_slots)
     if snapshot is not None:
         slots.append(("newest-snapshot", snapshot))
 
@@ -930,6 +937,7 @@ def main() -> int:
                 "latest": sum(row["selection"] == "latest" for row in rows),
                 "earliest": sum(row["selection"] == "earliest" for row in rows),
                 "snapshot": sum(row["selection"] == "newest-snapshot" for row in rows),
+                "pinned": sum(row["selection"].startswith("generation-") for row in rows),
             }
 
         spigot, spigot_snapshot = spigot_versions()
@@ -942,9 +950,19 @@ def main() -> int:
         add("quilt", "QUILT", quilt, snapshot=quilt_snapshot, directory="mods")
 
         forge, forge_latest, forge_snapshot = forge_versions()
+        intermediate_forge = [
+            record for record in forge
+            if version_at_least(record["version"], "1.8")
+            and not version_at_least(record["version"], "1.13")
+        ]
+        if not intermediate_forge:
+            raise RuntimeError("Forge promotions metadata has no recommended 1.8-1.12 release for the legacy lifecycle bridge test.")
+        intermediate_forge.sort(key=lambda record: numeric_version(record["version"]))
         add(
             "forge", "FORGE", forge, latest=forge_latest,
-            snapshot=forge_snapshot, directory="mods",
+            snapshot=forge_snapshot,
+            pinned=[("generation-1.8-1.12", intermediate_forge[0])],
+            directory="mods",
         )
 
         neoforge, neoforge_snapshot = neoforge_versions()

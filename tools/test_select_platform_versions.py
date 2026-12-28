@@ -135,6 +135,25 @@ class SelectPlatformTests(unittest.TestCase):
         identities = [row["server"] for row in rows]
         self.assertEqual(len(identities), len(set(identities)))
 
+    def test_pinned_generation_release_is_reserved_from_random_slots(self):
+        records = release_records()
+        pinned = records[2]
+        fake_random = FixedRandom()
+        with patch.object(selector.random, "SystemRandom", return_value=fake_random):
+            rows = selector.select_platform(
+                "forge",
+                "FORGE",
+                records,
+                pinned=[("generation-1.8-1.12", pinned)],
+                directory="mods",
+            )
+
+        self.assertEqual(rows[2]["selection"], "latest")
+        self.assertEqual(rows[3]["selection"], "earliest")
+        self.assertEqual(rows[4]["selection"], "generation-1.8-1.12")
+        self.assertEqual(rows[4]["version"], pinned["version"])
+        self.assertNotIn(pinned["identity"], [row["identity"] for row in rows[:2]])
+
     def test_omits_snapshot_when_platform_has_none(self):
         records = release_records()
         with patch.object(

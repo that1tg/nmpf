@@ -2,26 +2,23 @@ package io.github.that1tg.nmpf.platform.forge;
 
 import io.github.that1tg.nmpf.core.NmpfClientOptions;
 import io.github.that1tg.nmpf.core.NmpfRuntime;
-import net.minecraftforge.common.ForgeConfigSpec;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.config.ModConfig;
 import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.function.Consumer;
 
-@Mod("nmpf")
+/*
+ * Forge 1.8-1.12 exposes modid/name/version annotation members, while 1.13+
+ * exposes value(). Emit both sets: each loader reads its own members and
+ * ignores the members it does not define. Keep this as the only Forge @Mod
+ * entrypoint so the universal JAR never presents duplicate mod IDs.
+ */
+@Mod(value="nmpf",modid="nmpf",name="NMPF",version="1.0.0")
 public final class ForgeNmpf {
-    private static final ForgeConfigSpec CLIENT_SPEC;
-    private static final ForgeConfigSpec.BooleanValue HIDE_WAN_IP;
-    static {
-        ForgeConfigSpec.Builder builder=new ForgeConfigSpec.Builder();
-        HIDE_WAN_IP=builder.define("hideWanIp",false);
-        CLIENT_SPEC=builder.build();
-    }
     private NmpfRuntime runtime;
+    private Object hideWanIpValue;
+
     private static final String[] SERVER_EVENT_CLASS_PREFIXES={
             "net.minecraftforge.event.server.",
             "net.minecraftforge.fmlserverevents.FML",
@@ -29,17 +26,78 @@ public final class ForgeNmpf {
     };
 
     public ForgeNmpf() {
-        registerClientConfig();
-        registerServerLifecycle();
+        NmpfClientOptions.load(new File("config","nmpf").toPath());
+        if (!registerLegacyLifecycle()) {
+            registerClientConfig();
+            registerServerLifecycle();
+        }
     }
 
     /*
-     * Forge 1.17 used FMLServer* events from fmlserverevents; 1.13-1.16
-     * used fml.event.server, while newer releases use Server* events.
-     * Forge 26.4 moved to EventBus 7, where each event owns a BUS field.
-     * Resolve both the event class and its bus reflectively so the universal
-     * JAR never links against a loader-specific field or event descriptor.
+     * Forge 1.8-1.12 posts FML lifecycle events on FMLCommonHandler's Guava
+     * EventBus. Keep its event-typed @Subscribe methods in a helper class that
+     * is loaded only on those versions; this avoids linking old event classes
+     * while modern Forge scans the universal JAR.
      */
+    private boolean registerLegacyLifecycle() {
+        try {
+            Class.forName("net.minecraftforge.fml.common.event.FMLServerStartedEvent");
+        } catch (ClassNotFoundException unavailable) {
+            return false;
+        }
+        try {
+            Class<?> commonHandler=Class.forName("net.minecraftforge.fml.common.FMLCommonHandler");
+            Object common=commonHandler.getMethod("instance").invoke(null);
+            Object bus=commonHandler.getMethod("bus").invoke(common);
+            Class<?> bridgeType=Class.forName("io.github.that1tg.nmpf.platform.forgemid.ForgeMidNmpf");
+            Object bridge=bridgeType.getConstructor(Consumer.class,Runnable.class)
+                    .newInstance((Consumer<Object>)this::startServer,(Runnable)this::stopServer);
+            bus.getClass().getMethod("register",Object.class).invoke(bus,bridge);
+            return true;
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("Could not register the Forge 1.8-1.12 lifecycle bridge.",error);
+        }
+    }
+
+    /*
+     * Modern Forge config classes are resolved reflectively so the same
+     * annotated entrypoint can also load on Forge 1.8-1.12, where those classes
+     * do not exist.
+     */
+    private void registerClientConfig() {
+        try {
+            Class<?> builderType=Class.forName("net.minecraftforge.common.ForgeConfigSpec$Builder");
+            Object builder=builderType.getConstructor().newInstance();
+            hideWanIpValue=builderType.getMethod("define",String.class,boolean.class)
+                    .invoke(builder,"hideWanIp",false);
+            Object clientSpec=builderType.getMethod("build").invoke(builder);
+
+            Object context=null;
+            String[] contextClasses={
+                    "net.minecraftforge.fml.ModLoadingContext",
+                    "net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext"
+            };
+            for (String contextName:contextClasses) {
+                try {
+                    Class<?> contextType=Class.forName(contextName);
+                    context=contextType.getMethod("get").invoke(null);
+                    if (context!=null) break;
+                } catch (ReflectiveOperationException ignored) {}
+            }
+            if (context==null) return;
+
+            Class<?> configType=Class.forName("net.minecraftforge.fml.config.ModConfig$Type");
+            Object clientType=Enum.valueOf((Class)configType,"CLIENT");
+            for (Method method:context.getClass().getMethods()) {
+                if (!"registerConfig".equals(method.getName()) || method.getParameterTypes().length!=2) continue;
+                try {
+                    method.invoke(context,clientType,clientSpec);
+                    return;
+                } catch (ReflectiveOperationException ignored) {}
+            }
+        } catch (ReflectiveOperationException | LinkageError ignored) {}
+    }
+
     private void registerServerLifecycle() {
         registerServerEvent("ServerStartedEvent",event -> startServer(event));
         registerServerEvent("ServerStoppingEvent",event -> stopServer());
@@ -78,7 +136,6 @@ public final class ForgeNmpf {
         }
 
         if (eventSpecificBus) {
-            // EventBus 7's per-event bus already knows its concrete event type.
             for (Method method:bus.getClass().getMethods()) {
                 Class<?>[] parameters=method.getParameterTypes();
                 if (!"addListener".equals(method.getName()) || parameters.length!=1
@@ -89,12 +146,6 @@ public final class ForgeNmpf {
             throw new IllegalStateException("No compatible addListener(Consumer) method on Forge event bus for "+eventType.getName());
         }
 
-        /*
-         * EventBus 6's shared bus cannot infer the event type from a
-         * Consumer<Object>. Supply the actual event Class explicitly. Without
-         * this overload, 1.13/1.21 try to register Object as an event and fail
-         * during listener-list construction.
-         */
         for (Method method:bus.getClass().getMethods()) {
             Class<?>[] parameters=method.getParameterTypes();
             if (!"addListener".equals(method.getName()) || parameters.length!=4
@@ -119,46 +170,32 @@ public final class ForgeNmpf {
         }
     }
 
-    /*
-     * Forge changed config registration from ModLoadingContext.get() to the
-     * injected FMLJavaModLoadingContext in newer releases. Resolve the
-     * available context and method at runtime so the universal JAR can load
-     * on both API generations without linking to a removed method descriptor.
-     */
-    private static void registerClientConfig() {
-        Object context=null;
-        try {
-            Class<?> loadingContext=Class.forName("net.minecraftforge.fml.ModLoadingContext");
-            try { context=loadingContext.getMethod("get").invoke(null); }
-            catch (NoSuchMethodException ignored) {}
-        } catch (Throwable ignored) {}
-        if (context==null) {
-            try {
-                Class<?> javaContext=Class.forName("net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext");
-                try { context=javaContext.getMethod("get").invoke(null); }
-                catch (NoSuchMethodException ignored) {}
-            } catch (Throwable ignored) {}
-        }
-        if (context==null) return;
-        for (Method method:context.getClass().getMethods()) {
-            if (!"registerConfig".equals(method.getName()) || method.getParameterTypes().length!=2) continue;
-            try {
-                method.invoke(context,ModConfig.Type.CLIENT,CLIENT_SPEC);
-                return;
-            } catch (Throwable ignored) {}
-        }
-    }
-
     private void startServer(Object event) {
-        if (FMLEnvironment.dist==Dist.CLIENT)
-            NmpfClientOptions.hideWanIp=HIDE_WAN_IP.get();
-        else NmpfClientOptions.hideWanIp=false;
+        if (hideWanIpValue!=null) {
+            if (isClientDist()) {
+                try {
+                    NmpfClientOptions.hideWanIp=Boolean.TRUE.equals(
+                            hideWanIpValue.getClass().getMethod("get").invoke(hideWanIpValue));
+                } catch (ReflectiveOperationException ignored) {}
+            } else {
+                NmpfClientOptions.hideWanIp=false;
+            }
+        }
         if (runtime!=null) runtime.stop();
         runtime=NmpfRuntime.start(new File("config","nmpf").toPath(),serverFrom(event));
     }
 
     private void stopServer() {
         if (runtime!=null) { runtime.stop(); runtime=null; }
+    }
+
+    private static boolean isClientDist() {
+        try {
+            Object dist=Class.forName("net.minecraftforge.fml.loading.FMLEnvironment").getField("dist").get(null);
+            return "CLIENT".equals(String.valueOf(dist));
+        } catch (ReflectiveOperationException | LinkageError ignored) {
+            return false;
+        }
     }
 
     private static Object serverFrom(Object event) {

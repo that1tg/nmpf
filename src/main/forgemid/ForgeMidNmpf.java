@@ -1,33 +1,30 @@
 package io.github.that1tg.nmpf.platform.forgemid;
 
-import io.github.that1tg.nmpf.core.NmpfClientOptions;
-import io.github.that1tg.nmpf.core.NmpfRuntime;
-import net.minecraftforge.fml.common.Mod;
+import com.google.common.eventbus.Subscribe;
 import net.minecraftforge.fml.common.event.FMLServerStartedEvent;
 import net.minecraftforge.fml.common.event.FMLServerStoppingEvent;
-import java.io.File;
+import java.util.function.Consumer;
 
-/** Forge 1.8-1.12 adapter, using the pre-1.13 FML lifecycle API. */
-@Mod(modid="nmpf",name="NMPF",version="1.0.0")
+/**
+ * Forge 1.8-1.12 FML event-bus bridge. This class intentionally has no @Mod
+ * annotation; ForgeNmpf is the single cross-generation mod entrypoint.
+ */
 public final class ForgeMidNmpf {
-    private NmpfRuntime runtime;
-    private final File directory=new File("config","nmpf");
+    private final Consumer<Object> started;
+    private final Runnable stopping;
 
-    public ForgeMidNmpf() {
-        NmpfClientOptions.load(directory.toPath());
+    public ForgeMidNmpf(Consumer<Object> started,Runnable stopping) {
+        this.started=started;
+        this.stopping=stopping;
     }
 
-    @Mod.EventHandler
+    @Subscribe
     public void onServerStarted(FMLServerStartedEvent event) {
-        NmpfClientOptions.load(directory.toPath());
-        Object server=null;
-        try { server=event.getClass().getMethod("getServer").invoke(event); }
-        catch (Exception ignored) {}
-        runtime=NmpfRuntime.start(directory.toPath(),server);
+        started.accept(event);
     }
 
-    @Mod.EventHandler
+    @Subscribe
     public void onServerStopping(FMLServerStoppingEvent event) {
-        if (runtime!=null) { runtime.stop(); runtime=null; }
+        stopping.run();
     }
 }

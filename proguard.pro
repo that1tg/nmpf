@@ -45,9 +45,8 @@
     public void onServerStopping(cpw.mods.fml.common.event.FMLServerStoppingEvent);
 }
 
--keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.forgemid.ForgeMidNmpf
--keepclassmembers class io.github.that1tg.nmpf.platform.forgemid.ForgeMidNmpf {
-    public <init>();
+-keep class io.github.that1tg.nmpf.platform.forgemid.ForgeMidNmpf {
+    public <init>(java.util.function.Consumer,java.lang.Runnable);
     public void onServerStarted(net.minecraftforge.fml.common.event.FMLServerStartedEvent);
     public void onServerStopping(net.minecraftforge.fml.common.event.FMLServerStoppingEvent);
 }
