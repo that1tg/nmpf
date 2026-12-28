@@ -10,7 +10,7 @@ import compress_jars as compressor
 
 class CompressionOrderingTests(unittest.TestCase):
     def test_java8_class_headers_are_patched_to_major_51(self):
-        original = b"\\xca\\xfe\\xba\\xbe\\x00\\x00\\x00\\x34" + b"payload"
+        original = bytes((0xCA, 0xFE, 0xBA, 0xBE, 0, 0, 0, 52)) + b"payload"
         patched = compressor.patch_classfile_version("a/Example.class", original)
         self.assertEqual(patched[:6], original[:6])
         self.assertEqual(patched[6:8], b"\\x00\\x33")
@@ -24,7 +24,7 @@ class CompressionOrderingTests(unittest.TestCase):
         )
 
     def test_unsupported_class_versions_are_rejected(self):
-        original = b"\\xca\\xfe\\xba\\xbe\\x00\\x00\\x00\\x37" + b"payload"
+        original = bytes((0xCA, 0xFE, 0xBA, 0xBE, 0, 0, 0, 55)) + b"payload"
         with self.assertRaisesRegex(RuntimeError, "Unsupported class-file version 55"):
             compressor.patch_classfile_version("a/Example.class", original)
 
