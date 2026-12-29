@@ -43,7 +43,6 @@ RUNTIME_MANIFEST_ORIGINALS = (
 # GitHub Actions ZIP compressor can share a dictionary across those classes.
 STORED_CLASS_ORIGINALS = (
     "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf",
-    "io.github.that1tg.nmpf.platform.fabric.FabricModMenu",
     "io.github.that1tg.nmpf.platform.fabric.FabricNmpf",
     "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory",
     "io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf",
