@@ -141,7 +141,7 @@ CI verifies the universal runtime on Java 8, 11, 17, 21, 25, and 27, checks clas
 gradle build
 ```
 
-The workflow shrinks and compresses one universal JAR, verifies platform descriptors and entrypoints, checks Folia support and loader listener signatures, and enforces a JAR limit below **50,000 bytes** and a downloadable ZIP artifact limit below **40,000 bytes**.
+The workflow builds one universal JAR using the standard zlib/DEFLATE implementation (without the Zopfli dependency), verifies platform descriptors and entrypoints, checks Folia support and loader listener signatures, and enforces a JAR limit below **54,000 bytes** and a downloadable ZIP artifact limit below **45,000 bytes**.
 
 The primary distributable is the versioned universal JAR:
 

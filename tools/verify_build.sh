@@ -2,7 +2,7 @@
 set -euo pipefail
 trap 'status=$?; printf "::error::verify_build.sh failed at line %s: %s (exit %s)\\n" "$LINENO" "$BASH_COMMAND" "$status"; exit "$status"' ERR
 version="${1:?Usage: verify_build.sh VERSION [MAX_SIZE_BYTES]}"
-max_size="${2:-50000}"
+max_size="${2:-54000}"
 [[ "$max_size" =~ ^[0-9]+$ ]] || { echo "MAX_SIZE_BYTES must be an integer"; exit 2; }
 jar="build/libs/NMPF-$version.jar"
 test -f "$jar"

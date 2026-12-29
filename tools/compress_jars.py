@@ -9,11 +9,9 @@ import tempfile
 import zipfile
 import zlib
 
-import zopfli.zlib
 
-ITERATIONS = 5
-MAX_JAR_SIZE = 49500
-MAX_OUTER_DEFLATE_SIZE = 39750
+MAX_JAR_SIZE = 54000
+MAX_OUTER_DEFLATE_SIZE = 45000
 OUTER_COMPRESSION_LEVEL = 9
 RUNTIME_RESOURCE = "META-INF/nmpf-runtime.jar.z"
 
@@ -279,7 +277,7 @@ def build_runtime_bundle(class_entries, mapping):
             archive.writestr(info, class_entries[name], compress_type=zipfile.ZIP_STORED)
 
     raw = nested.getvalue()
-    compressed = zopfli.zlib.compress(raw, numiterations=ITERATIONS, blocksplitting=True, blocksplittinglast=True)
+    compressed = zlib.compress(raw, level=9)
     if zlib.decompress(compressed) != raw:
         raise RuntimeError("Nested runtime JAR compression verification failed")
     with zipfile.ZipFile(io.BytesIO(raw), "r") as check:
@@ -413,7 +411,7 @@ def compress_jar(path, mapping_path=None):
         stored = info.filename in stored_entries
         compressed = None
         if not stored:
-            wrapped = zopfli.zlib.compress(data, numiterations=ITERATIONS, blocksplitting=True)
+            wrapped = zlib.compress(data, level=9)
             compressed = wrapped[2:-4]
             if zlib.decompress(compressed, -15) != data:
                 raise RuntimeError("Compression verification failed: " + info.filename)
