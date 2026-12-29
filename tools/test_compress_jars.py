@@ -68,7 +68,7 @@ class CompressionTests(unittest.TestCase):
             compressor.mapped_class_path(name, mapping)
             for name in compressor.STORED_CLASS_ORIGINALS
         }
-        self.assertEqual(len(compressor.STORED_CLASS_ORIGINALS), 12)
+        self.assertEqual(len(compressor.STORED_CLASS_ORIGINALS), 11)
         self.assertTrue(set(compressor.STORED_CLASS_ORIGINALS).issubset(
             set(compressor.OUTER_CLASS_ORIGINALS)))
         self.assertIn(
