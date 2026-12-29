@@ -162,7 +162,7 @@
 
 # Nested handlers are loaded by class name. Keep their constructors and the
 # methods invoked by loader event buses; shrink everything else.
--keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.forge.ForgeNmpfHandler {
+-keep,allowobfuscation class io.github.that1tg.nmpf.platform.forge.ForgeNmpfHandler {
     public <init>();
     @net.minecraftforge.fml.common.eventhandler.SubscribeEvent
     public void onServerStarted(net.minecraftforge.fml.common.event.FMLServerStartedEvent);
