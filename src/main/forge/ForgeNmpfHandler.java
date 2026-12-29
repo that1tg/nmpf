@@ -31,20 +31,16 @@ public final class ForgeNmpfHandler {
         } catch (ClassNotFoundException unavailable) {
             return false;
         }
-        try {
-            NmpfBootstrap.setBoolean("io.github.that1tg.nmpf.core.NmpfRuntime", "hideWanIp", Boolean.TRUE.equals(
-                    NmpfBootstrap.call("io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig", "load", new Class<?>[] { boolean.class },
-                            NmpfBootstrap.getBoolean("io.github.that1tg.nmpf.core.NmpfRuntime", "hideWanIp"))));
-            // FMLServerStartedEvent and FMLServerStoppingEvent are posted to
-            // the mod-specific Guava event channel. Forge creates that channel
-            // in ModContainer.registerBus(), after this mod's constructor.
-            // ForgeNmpf receives the lifecycle through @Mod.EventHandler and
-            // delegates to this handler once the channel is ready.
-            legacyFml=true;
-            return true;
-        } catch (ReflectiveOperationException error) {
-            throw new IllegalStateException("Could not register the Forge 1.8-1.12 lifecycle listener.",error);
-        }
+        NmpfBootstrap.setBoolean("io.github.that1tg.nmpf.core.NmpfRuntime", "hideWanIp", Boolean.TRUE.equals(
+                NmpfBootstrap.call("io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig", "load", new Class<?>[] { boolean.class },
+                        NmpfBootstrap.getBoolean("io.github.that1tg.nmpf.core.NmpfRuntime", "hideWanIp"))));
+        // FMLServerStartedEvent and FMLServerStoppingEvent are posted to
+        // the mod-specific Guava event channel. Forge creates that channel
+        // in ModContainer.registerBus(), after this mod's constructor.
+        // ForgeNmpf receives the lifecycle through @Mod.EventHandler and
+        // delegates to this handler once the channel is ready.
+        legacyFml=true;
+        return true;
     }
 
     public void startLegacyServer(Object event) {
