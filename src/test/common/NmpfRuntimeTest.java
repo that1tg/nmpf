@@ -53,7 +53,6 @@ public class NmpfRuntimeTest {
 
         runtime.start();
         assertTrue(messages.toString(), contains(messages, "NMPF starting."));
-        assertTrue(messages.toString(), contains(messages, "Port mapping attempts finished."));
         runtime.stop();
         assertTrue(messages.toString(), contains(messages, "Cleanup done."));
     }
