@@ -231,14 +231,70 @@ public final class NmpfRuntime {
 
     private void mapConfiguredPorts() {
         try {
-            if (stopped) return;
-            if (tcp.length + udp.length == 0) return;
-            for (int port : tcp) map(port, TransportProtocol.TCP);
-            for (int port : udp) map(port, TransportProtocol.UDP);
+            if (stopped || tcp.length + udp.length == 0) return;
+            if (isIntegratedServer()) {
+                int port = openIntegratedServer(tcp.length == 0 ? 25565 : tcp[0]);
+                if (port < 1) return;
+                tcp = new int[] { port };
+                udp = new int[0];
+                map(port, TransportProtocol.TCP);
+            } else {
+                for (int port : tcp) map(port, TransportProtocol.TCP);
+                for (int port : udp) map(port, TransportProtocol.UDP);
+            }
         } finally {
             writeLog(0, "Port mapping attempts finished.");
             startStatusReport();
         }
+    }
+
+    private boolean isIntegratedServer() {
+        String name = reportServer == null ? "" : reportServer.getClass().getName();
+        return name.contains("IntegratedServer") || name.endsWith(".class_1132");
+    }
+
+    private int openIntegratedServer(int preferredPort) {
+        try {
+            if (Boolean.TRUE.equals(invokeNoArgs(reportServer, "isPublished", "method_3860")))
+                return ((Number) invokeNoArgs(reportServer, "getPort", "method_3756")).intValue();
+            FutureTask<Boolean> task = new FutureTask<>(() -> publishIntegratedServer(preferredPort));
+            reportServer.getClass().getMethod("execute", Runnable.class).invoke(reportServer, task);
+            if (!task.get(10, TimeUnit.SECONDS)) {
+                writeLog(2, "Integrated server could not open its TCP listener.");
+                return -1;
+            }
+            return ((Number) invokeNoArgs(reportServer, "getPort", "method_3756")).intValue();
+        } catch (Exception error) {
+            writeLog(2, "Integrated server listener: " + message(error));
+            return -1;
+        }
+    }
+
+    private boolean publishIntegratedServer(int port) throws Exception {
+        for (java.lang.reflect.Method method : reportServer.getClass().getMethods()) {
+            Class<?>[] types = method.getParameterTypes();
+            if (!(method.getName().equals("publishServer") || method.getName().equals("method_3763"))
+                    || types.length != 3 || types[1] != boolean.class || types[2] != int.class
+                    || !types[0].isEnum()) continue;
+            Object scope = null;
+            for (Object value : types[0].getEnumConstants())
+                if ("LAN".equals(((Enum<?>) value).name())) scope = value;
+            if (scope == null) continue;
+            boolean commands = false;
+            try {
+                commands = Boolean.TRUE.equals(invokeNoArgs(reportServer,
+                        "getGuestCommandAccess", "method_1_9195"));
+            } catch (Exception ignored) {}
+            return Boolean.TRUE.equals(method.invoke(reportServer, scope, commands, port));
+        }
+        throw new NoSuchMethodException("LAN publish API");
+    }
+
+    private static Object invokeNoArgs(Object target, String... names) throws Exception {
+        for (String name : names) try {
+            return target.getClass().getMethod(name).invoke(target);
+        } catch (NoSuchMethodException ignored) {}
+        throw new NoSuchMethodException(names[0]);
     }
 
     private void startStatusReport() {
