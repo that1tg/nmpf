@@ -7,6 +7,7 @@ import unittest
 import zipfile
 import zlib
 import pathlib
+import struct
 import tempfile
 from types import SimpleNamespace
 
@@ -21,6 +22,33 @@ class CompressionTests(unittest.TestCase):
         self.assertEqual(patched[:6], original[:6])
         self.assertEqual(patched[6:8], bytes((0, 51)))
         self.assertEqual(patched[8:], original[8:])
+
+    def test_nested_runtime_signature_attributes_are_stripped(self):
+        def utf8(value):
+            encoded = value.encode("ascii")
+            return b"\x01" + struct.pack(">H", len(encoded)) + encoded
+
+        constant_pool = (
+            utf8("Example")
+            + b"\x07" + struct.pack(">H", 1)
+            + utf8("java/lang/Object")
+            + b"\x07" + struct.pack(">H", 3)
+            + utf8("method")
+            + utf8("()V")
+            + utf8("Signature")
+            + utf8("()Ljava/lang/Object;")
+        )
+        class_file = (
+            b"\xCA\xFE\xBA\xBE" + struct.pack(">HHH", 0, 51, 9)
+            + constant_pool
+            + struct.pack(">HHHHH", 0x0021, 2, 4, 0, 0)
+            + struct.pack(">HHHHI", 1, 0x0001, 5, 6, 1)
+            + struct.pack(">HIH", 7, 2, 8)
+            + struct.pack(">H", 0)
+        )
+        stripped = compressor.strip_signature_attributes(class_file)
+        self.assertEqual(len(class_file) - len(stripped), 8)
+        self.assertNotIn(b"Signature", stripped)
 
     def test_non_class_resources_are_unchanged(self):
         original = b"not-a-class-file"
