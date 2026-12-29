@@ -124,7 +124,7 @@ def patch_classfile_version(filename, data):
     )
 
 
-def strip_signature_attributes(data):
+def strip_private_runtime_attributes(data):
     """Remove generic Signature attributes from classes loaded only by the private runtime."""
     if len(data) < 10 or data[:4] != bytes((0xCA, 0xFE, 0xBA, 0xBE)):
         raise RuntimeError("Invalid class file while stripping signatures")
@@ -171,7 +171,7 @@ def strip_signature_attributes(data):
             for _ in range(attribute_count):
                 name_index, length = struct.unpack_from(">HI", data, cursor)
                 end = cursor + 6 + length
-                if utf8.get(name_index) != "Signature":
+                if utf8.get(name_index) not in ("Signature", "LocalVariableTable", "LocalVariableTypeTable"):
                     attributes.append(data[cursor:end])
                 cursor = end
             output.extend(data[start:start + 6])
@@ -398,7 +398,7 @@ def compress_jar(path, mapping_path=None):
     # Generic signatures are required on loader-visible adapters, but the
     # private nested runtime does not expose generic reflection contracts.
     for name in packed_classes:
-        raw[name] = strip_signature_attributes(raw[name])
+        raw[name] = strip_private_runtime_attributes(raw[name])
 
     original_resources = set(raw) - present_classes
     expected_resources = set(RESOURCE_ORDER) - {RUNTIME_RESOURCE}
