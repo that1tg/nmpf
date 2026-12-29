@@ -6,7 +6,8 @@ import cpw.mods.fml.common.event.FMLServerStoppingEvent;
 import io.github.that1tg.nmpf.bootstrap.NmpfBootstrap;
 import java.io.File;
 
-@Mod(modid = "nmpf", name = "NMPF", version = "1.0.0")
+@Mod(modid = "nmpf", name = "NMPF", version = "1.0.0",
+        guiFactory = "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory")
 public final class LegacyForgeNmpf {
     private final File directory = new File("config", "nmpf");
 

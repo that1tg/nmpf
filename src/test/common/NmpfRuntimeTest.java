@@ -40,6 +40,24 @@ public class NmpfRuntimeTest {
         assertTrue(messages.toString(), contains(messages, "Cleanup done."));
     }
 
+    @Test public void readsYamlStyleConfigWithCaseInsensitiveKeysQuotesAndInlineComments() throws Exception {
+        Path directory = temporary.newFolder().toPath();
+        Files.write(directory.resolve("config.txt"), java.util.Arrays.asList(
+                "# Existing user config",
+                "Protocol: \"pcp\" # force PCP",
+                "TCP: '' # no TCP mappings",
+                "UDP: \"\" # no UDP mappings",
+                "close-ports-on-stop: 'true'"), StandardCharsets.UTF_8);
+        List<String> messages = Collections.synchronizedList(new ArrayList<String>());
+        NmpfRuntime runtime = new NmpfRuntime(directory, logger(messages::add));
+
+        runtime.start();
+        assertTrue(messages.toString(), contains(messages, "NMPF starting."));
+        assertTrue(messages.toString(), contains(messages, "Port mapping attempts finished."));
+        runtime.stop();
+        assertTrue(messages.toString(), contains(messages, "Cleanup done."));
+    }
+
     @Test public void stopsWhenConfigurationDirectoryCannotBeCreated() throws Exception {
         Path notDirectory = temporary.newFile().toPath();
         List<String> messages = Collections.synchronizedList(new ArrayList<String>());

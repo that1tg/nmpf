@@ -193,5 +193,16 @@
     @net.minecraftforge.fml.common.eventhandler.SubscribeEvent
     public void onConfigChanged(net.minecraftforge.fml.client.event.ConfigChangedEvent$OnConfigChangedEvent);
 }
+# Runtime method names used as string literals by platform adapters.
+-keepclassmembers class io.github.that1tg.nmpf.core.NmpfConfigScreen {
+    public static boolean available();
+    public static java.lang.Object create(java.lang.Object,java.lang.String);
+}
+-keepclassmembers class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactoryHandler {
+    public void initialize(net.minecraft.client.Minecraft);
+    public java.lang.Class mainConfigGuiClass();
+    public net.minecraft.client.gui.GuiScreen createConfigGui(net.minecraft.client.gui.GuiScreen);
+}
+
 # Permit package flattening and access adjustment during whole-program shrinking.
 -allowaccessmodification

@@ -127,6 +127,8 @@ public final class NmpfRuntime {
                     if (!service.awaitTermination(5, TimeUnit.SECONDS)) {
                         shutdownLog("Network worker exceeded the shutdown window; interrupting it.");
                         service.shutdownNow();
+                        if (!service.awaitTermination(10, TimeUnit.SECONDS))
+                            shutdownLog("Network worker did not terminate after interruption; late mapping results remain guarded by the shutdown path.");
                     }
                 } catch (InterruptedException e) {
                     interrupted = true;
@@ -165,21 +167,17 @@ public final class NmpfRuntime {
         if (!Files.exists(config)) Files.write(config,
                 ("close-ports-on-stop: true\ngateway: automatic\nprotocol: automatic\nports:\n"
                 + "  tcp: '25565'\n  udp: '19132'\n").getBytes(StandardCharsets.UTF_8));
-        Properties settings = new Properties();
-        try (java.io.InputStream input = Files.newInputStream(config)) {
-            settings.load(input);
-        }
-        String value = settings.getProperty("close-ports-on-stop");
+        Map<String, String> settings = readSettings(config);
+        String value = settings.get("close-ports-on-stop");
         if (value != null) {
-            value = value.replace("'", "").trim();
             if ("true".equalsIgnoreCase(value)) closeOnStop = true;
             else if ("false".equalsIgnoreCase(value)) closeOnStop = false;
             else throw new IOException("close-ports-on-stop must be true or false");
         }
-        value = settings.getProperty("gateway", "automatic").replace("'", "").trim();
+        value = settings.containsKey("gateway") ? settings.get("gateway") : "automatic";
         if (!value.isEmpty() && !"automatic".equalsIgnoreCase(value) && !"auto".equalsIgnoreCase(value))
             client = NmpfClient.forGateway(value);
-        value = settings.getProperty("protocol", "automatic").replace("'", "").trim();
+        value = settings.containsKey("protocol") ? settings.get("protocol") : "automatic";
         if (value.isEmpty() || "automatic".equalsIgnoreCase(value) || "auto".equalsIgnoreCase(value)) {
             mappingProtocol = null;
         } else if ("upnp".equalsIgnoreCase(value) || "upnp-igd".equalsIgnoreCase(value)) {
@@ -191,11 +189,56 @@ public final class NmpfRuntime {
         } else {
             throw new IOException("Unknown protocol " + value);
         }
-        value = settings.getProperty("tcp");
-        if (value != null) tcp = parsePorts(value.replace("'", "").trim());
-        value = settings.getProperty("udp");
-        if (value != null) udp = parsePorts(value.replace("'", "").trim());
+        value = settings.get("tcp");
+        if (value != null) tcp = parsePorts(value);
+        value = settings.get("udp");
+        if (value != null) udp = parsePorts(value);
         writeLog(0, "Config: " + config.toAbsolutePath());
+    }
+
+    private Map<String, String> readSettings(Path config) throws IOException {
+        Map<String, String> settings = new HashMap<String, String>();
+        for (String line : Files.readAllLines(config, StandardCharsets.UTF_8)) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.startsWith("!")) continue;
+            int delimiter = -1;
+            char quote = 0;
+            for (int i = 0; i < trimmed.length(); i++) {
+                char current = trimmed.charAt(i);
+                if (quote != 0) {
+                    if (current == quote && (i == 0 || trimmed.charAt(i - 1) != '\\\\')) quote = 0;
+                } else if (current == '\\'' || current == '"') {
+                    quote = current;
+                } else if (current == ':' || current == '=') {
+                    delimiter = i;
+                    break;
+                }
+            }
+            if (delimiter < 1) continue;
+            String key = trimmed.substring(0, delimiter).trim().toLowerCase(Locale.ROOT);
+            String value = trimmed.substring(delimiter + 1).trim();
+            quote = 0;
+            int comment = -1;
+            for (int i = 0; i < value.length(); i++) {
+                char current = value.charAt(i);
+                if (quote != 0) {
+                    if (current == quote && (i == 0 || value.charAt(i - 1) != '\\\\')) quote = 0;
+                } else if (current == '\\'' || current == '"') {
+                    quote = current;
+                } else if (current == '#' || current == '!') {
+                    comment = i;
+                    break;
+                }
+            }
+            if (comment >= 0) value = value.substring(0, comment).trim();
+            if (value.length() >= 2) {
+                char first = value.charAt(0);
+                if ((first == '\\'' || first == '"') && value.charAt(value.length() - 1) == first)
+                    value = value.substring(1, value.length() - 1).trim();
+            }
+            settings.put(key, value);
+        }
+        return settings;
     }
 
     private int[] parsePorts(String value) {
