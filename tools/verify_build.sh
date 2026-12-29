@@ -143,12 +143,19 @@ grep -Fq 'modid="nmpf"' <<< "$forge_code"
 
 grep -Fq "$forge_gui" <<< "$forge_code"
 forge_handler_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$forge_handler")"
-grep -Fq 'com.google.common.eventbus.Subscribe' <<< "$forge_handler_code"
+grep -Fq 'net.minecraftforge.fml.common.eventhandler.SubscribeEvent' <<< "$forge_handler_code"
 grep -Fq 'FMLServerStartedEvent' <<< "$forge_handler_code"
 grep -Fq 'FMLServerStoppingEvent' <<< "$forge_handler_code"
-grep -Fq 'findContainerFor' <<< "$forge_handler_code"
-grep -Fq 'eventBus' <<< "$forge_handler_code"
-grep -Fq 'getDeclaredField' <<< "$forge_handler_code"
+grep -Fq 'onServerStarted' <<< "$forge_handler_code"
+grep -Fq 'onServerStopping' <<< "$forge_handler_code"
+grep -Fq 'FMLCommonHandler' <<< "$forge_handler_code"
+grep -Fq 'bus' <<< "$forge_handler_code"
+grep -Fq 'register' <<< "$forge_handler_code"
+if grep -Fq 'findContainerFor' <<< "$forge_handler_code" ||
+   grep -Fq 'getDeclaredField' <<< "$forge_handler_code"; then
+  echo "Legacy Forge lifecycle must register on FMLCommonHandler.bus(), not a mod-container field."
+  exit 1
+fi
 test -f "$packed_dir/$(class_path "$forge_handler")"
 forge_gui_code="$(javap -p -s -v -classpath "$jar" "$forge_gui")"
 for required in 'mainConfigGuiClass' 'getHandlerFor' 'hasConfigGui' 'createConfigGui'; do
