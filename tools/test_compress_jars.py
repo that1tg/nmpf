@@ -23,7 +23,7 @@ class CompressionTests(unittest.TestCase):
         self.assertEqual(patched[6:8], bytes((0, 51)))
         self.assertEqual(patched[8:], original[8:])
 
-    def test_nested_runtime_signature_attributes_are_stripped(self):
+    def test_nested_runtime_debug_attributes_are_stripped(self):
         def utf8(value):
             encoded = value.encode("ascii")
             return b"\x01" + struct.pack(">H", len(encoded)) + encoded
@@ -37,18 +37,24 @@ class CompressionTests(unittest.TestCase):
             + utf8("()V")
             + utf8("Signature")
             + utf8("()Ljava/lang/Object;")
+            + utf8("LocalVariableTable")
+            + utf8("LocalVariableTypeTable")
         )
         class_file = (
-            b"\xCA\xFE\xBA\xBE" + struct.pack(">HHH", 0, 51, 9)
+            b"\xCA\xFE\xBA\xBE" + struct.pack(">HHH", 0, 51, 11)
             + constant_pool
             + struct.pack(">HHHHH", 0x0021, 2, 4, 0, 0)
-            + struct.pack(">HHHHH", 1, 0x0001, 5, 6, 1)
+            + struct.pack(">HHHHH", 1, 0x0001, 5, 6, 3)
             + struct.pack(">HIH", 7, 2, 8)
+            + struct.pack(">HIH", 9, 2, 0)
+            + struct.pack(">HIH", 10, 2, 0)
             + struct.pack(">H", 0)
         )
-        stripped = compressor.strip_signature_attributes(class_file)
-        self.assertEqual(len(class_file) - len(stripped), 8)
-        self.assertIn(b"Signature", stripped)  # Unused constant-pool UTF8 entries are retained.
+        stripped = compressor.strip_private_runtime_attributes(class_file)
+        self.assertEqual(len(class_file) - len(stripped), 24)
+        self.assertIn(b"Signature", stripped)  # Unused constant-pool UTF8 entries remain.
+        self.assertIn(b"LocalVariableTable", stripped)
+        self.assertIn(b"LocalVariableTypeTable", stripped)
         self.assertEqual(stripped[-4:], b"\x00\x00\x00\x00")
 
     def test_non_class_resources_are_unchanged(self):
