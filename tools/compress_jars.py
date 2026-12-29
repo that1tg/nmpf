@@ -246,10 +246,7 @@ def optimize_entry_order(entries):
     """Deterministically improve outer ZIP compression without changing entries."""
     current = list(entries)
     current_size = outer_deflate_size(build_jar(current))
-    groups = (
-        [i for i, entry in enumerate(current) if not entry[4]],
-        [i for i, entry in enumerate(current) if entry[4]],
-    )
+    groups = (list(range(len(current))),)
     # Best-improvement pair swaps preserve the compressed/stored grouping.
     # A fixed pass limit keeps build time bounded and output reproducible.
     for _ in range(6):
@@ -270,15 +267,15 @@ def optimize_entry_order(entries):
         left, right = best_pair
         current[left], current[right] = current[right], current[left]
         current_size = best_size
-    # Escape local minima with a fixed-seed annealing pass over stored entries.
+    # Escape local minima with a fixed-seed annealing pass over all entries.
     # The same input always produces the same JAR ordering and byte-for-byte output.
     rng = random.Random(0x4E4D5046)
     best = current[:]
     best_size = current_size
-    stored_group = groups[1]
-    if len(stored_group) > 1:
+    search_group = groups[0]
+    if len(search_group) > 1:
         for iteration in range(25000):
-            left, right = rng.sample(stored_group, 2)
+            left, right = rng.sample(search_group, 2)
             candidate = current[:]
             candidate[left], candidate[right] = candidate[right], candidate[left]
             candidate_size = outer_deflate_size(build_jar(candidate))
