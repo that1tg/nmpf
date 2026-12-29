@@ -44,8 +44,7 @@ final class NmpfHostReport {
 
     private static void sendToHost(Object server,String report,Logger log) {
         try {
-            Object profile=call(server,new String[]{"getSingleplayerProfile","getHostProfile","method_43824"});
-            UUID id=(UUID)profile.getClass().getMethod("getId").invoke(profile);
+            UUID id=localPlayerId(server);
             Object players=call(server,new String[]{"getPlayerList","getPlayerManager","method_3760"});
             Object player=call(players,new String[]{"getPlayer","method_14602"},UUID.class,id);
             if (player==null || !sendChat(player,report)) throw new IllegalStateException();
@@ -53,8 +52,8 @@ final class NmpfHostReport {
     }
 
     private static boolean sendChat(Object player,String message) {
-        for (String name:new String[]{"net.minecraft.network.chat.Component","net.minecraft.text.Text",
-                "net.minecraft.class_2561"}) try {
+        for (String name:new String[]{"net.minecraft.class_2561","net.minecraft.network.chat.Component",
+                "net.minecraft.text.Text"}) try {
             Class<?> type=Class.forName(name);
             Object text=literal(type,message);
             if (name.endsWith(".class_2561")) {
