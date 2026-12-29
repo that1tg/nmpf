@@ -246,6 +246,11 @@ grep -Fq 'org.spongepowered.api.event.lifecycle.StartedEngineEvent' <<< "$sponge
 grep -Fq 'org.spongepowered.api.event.lifecycle.StoppingEngineEvent' <<< "$sponge_code"
 grep -Fq 'org.spongepowered.api.config.ConfigDir' <<< "$sponge_code"
 grep -Fq 'org.spongepowered.api.Server' <<< "$sponge_code"
+# Sponge's event scanner reads generic listener types from the local-variable
+# generic table, so ensure ProGuard preserves that metadata on the entrypoint.
+grep -Fq 'LocalVariableTypeTable:' <<< "$sponge_code"
+grep -Fq 'StartedEngineEvent<Lorg/spongepowered/api/Server;>;' <<< "$sponge_code"
+grep -Fq 'StoppingEngineEvent<Lorg/spongepowered/api/Server;>;' <<< "$sponge_code"
 sponge_legacy_code="$(javap -p -s -v -classpath "$jar" "$sponge_legacy")"
 grep -Fq 'org.spongepowered.api.plugin.Plugin' <<< "$sponge_legacy_code"
 grep -Fq 'org.spongepowered.api.event.Listener' <<< "$sponge_legacy_code"
