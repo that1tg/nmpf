@@ -128,7 +128,7 @@ class CompressionTests(unittest.TestCase):
             count = runtime_verifier.verify(jar_path, mapping_path, root / "extracted")
             self.assertGreaterEqual(count, 10)
 
-    def test_deterministic_outer_entry_order_sorts_largest_first_by_method(self):
+    def test_deterministic_outer_entry_order_preserves_tuned_method_order(self):
         entries = {
             "compressed-small.class": b"x",
             "stored-small.yml": b"yy",
@@ -145,10 +145,10 @@ class CompressionTests(unittest.TestCase):
         self.assertEqual(
             compressor.deterministic_entry_order(entries, preferred, stored),
             (
-                "compressed-large.class",
                 "compressed-small.class",
-                "stored-large.json",
+                "compressed-large.class",
                 "stored-small.yml",
+                "stored-large.json",
             )
         )
 
@@ -206,6 +206,43 @@ class CompressionTests(unittest.TestCase):
             self.assertEqual(count, len(originals))
             for name in originals:
                 self.assertIn(mapping[name] + ".class", jar.namelist())
+
+
+
+    def test_outer_entry_order_is_size_tuned_and_covers_every_entry(self):
+        expected = (
+            "io.github.that1tg.nmpf.bootstrap.NmpfBootstrap",
+            compressor.RUNTIME_RESOURCE,
+            "io.github.that1tg.nmpf.platform.bukkit.NmpfPlugin",
+            "io.github.that1tg.nmpf.platform.velocity.VelocityNmpf",
+            "io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf",
+            "io.github.that1tg.nmpf.platform.sponge.SpongeNmpf",
+            "io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf",
+            "io.github.that1tg.nmpf.platform.fabric.FabricModMenu",
+            "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf",
+            "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory",
+            "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory",
+            "io.github.that1tg.nmpf.platform.forge.ForgeNmpf",
+            "io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf",
+            "io.github.that1tg.nmpf.platform.fabric.FabricNmpf",
+            "bungee.yml",
+            "plugin.yml",
+            "mcmod.info",
+            "velocity-plugin.json",
+            "fabric.mod.json",
+            "META-INF/sponge_plugins.json",
+            "META-INF/neoforge.mods.toml",
+            "META-INF/mods.toml",
+        )
+        self.assertEqual(compressor.OUTER_ENTRY_ORDER, expected)
+        self.assertEqual(
+            {name for name in expected if name not in compressor.RESOURCE_ORDER},
+            set(compressor.OUTER_CLASS_ORIGINALS),
+        )
+        self.assertEqual(
+            {name for name in expected if name in compressor.RESOURCE_ORDER},
+            set(compressor.RESOURCE_ORDER),
+        )
 
 
 if __name__ == "__main__":

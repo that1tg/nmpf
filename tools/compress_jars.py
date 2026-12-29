@@ -66,6 +66,33 @@ RESOURCE_ORDER = (
     "META-INF/mods.toml",
     "bungee.yml",
 )
+
+# Preserve the empirically tuned order for GitHub's outer ZIP compressor.
+# NmpfBootstrap is the only compressed outer class; the remaining entries are stored.
+OUTER_ENTRY_ORDER = (
+    "io.github.that1tg.nmpf.bootstrap.NmpfBootstrap",
+    RUNTIME_RESOURCE,
+    "io.github.that1tg.nmpf.platform.bukkit.NmpfPlugin",
+    "io.github.that1tg.nmpf.platform.velocity.VelocityNmpf",
+    "io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf",
+    "io.github.that1tg.nmpf.platform.sponge.SpongeNmpf",
+    "io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf",
+    "io.github.that1tg.nmpf.platform.fabric.FabricModMenu",
+    "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf",
+    "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory",
+    "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory",
+    "io.github.that1tg.nmpf.platform.forge.ForgeNmpf",
+    "io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf",
+    "io.github.that1tg.nmpf.platform.fabric.FabricNmpf",
+    "bungee.yml",
+    "plugin.yml",
+    "mcmod.info",
+    "velocity-plugin.json",
+    "fabric.mod.json",
+    "META-INF/sponge_plugins.json",
+    "META-INF/neoforge.mods.toml",
+    "META-INF/mods.toml",
+)
 STORED_RESOURCE_ENTRIES = {
     RUNTIME_RESOURCE,
     "mcmod.info",
@@ -163,9 +190,10 @@ def deterministic_entry_order(entries, preferred_order, stored_entries):
         raise RuntimeError("Duplicate names in deterministic JAR order")
     if set(entries) != set(preferred):
         raise RuntimeError("Outer entry set changed before deterministic ordering")
-    return tuple(sorted(preferred_order, key=lambda name: (
-        name in stored_entries, -len(entries[name]), name
-    )))
+    return tuple(
+        [name for name in preferred_order if name not in stored_entries]
+        + [name for name in preferred_order if name in stored_entries]
+    )
 
 
 def order_entries(entries, entry_order, stored_entries):
@@ -257,7 +285,11 @@ def compress_jar(path, mapping_path=None):
     outer[RUNTIME_RESOURCE] = runtime_blob
 
     stored_entries = stored_entry_names(mapping)
-    preferred_order = tuple(mapped_class_path(name, mapping) for name in OUTER_CLASS_ORIGINALS) + RESOURCE_ORDER
+    class_names = set(OUTER_CLASS_ORIGINALS)
+    preferred_order = tuple(
+        mapped_class_path(name, mapping) if name in class_names else name
+        for name in OUTER_ENTRY_ORDER
+    )
     entry_order = deterministic_entry_order(outer, preferred_order, stored_entries)
     if set(outer) != set(entry_order):
         raise RuntimeError(
