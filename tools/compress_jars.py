@@ -2,9 +2,7 @@
 """Build a deterministic universal JAR with a compressed nested runtime JAR."""
 import binascii
 import io
-import math
 import os
-import random
 import struct
 import sys
 import tempfile
@@ -13,7 +11,7 @@ import zlib
 
 import zopfli.zlib
 
-ITERATIONS = 500
+ITERATIONS = 5
 MAX_JAR_SIZE = 49500
 MAX_OUTER_DEFLATE_SIZE = 39750
 OUTER_COMPRESSION_LEVEL = 9
@@ -69,6 +67,11 @@ RUNTIME_MANIFEST_ORIGINALS = (
     "io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig",
     "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen",
 )
+
+OUTER_METADATA_PRESERVE_ORIGINALS = (
+    "io.github.that1tg.nmpf.platform.sponge.SpongeNmpf",
+    "io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf",
+)
 # Keep selected outer adapter classes uncompressed in the inner JAR so the
 # GitHub Actions ZIP compressor can share a dictionary across those classes.
 STORED_CLASS_ORIGINALS = (
@@ -98,30 +101,6 @@ RESOURCE_ORDER = (
 
 # Preserve the empirically tuned order for GitHub's outer ZIP compressor.
 # NmpfBootstrap is the only compressed outer class; the remaining entries are stored.
-OUTER_ENTRY_ORDER = (
-    "io.github.that1tg.nmpf.bootstrap.NmpfBootstrap",
-    RUNTIME_RESOURCE,
-    "io.github.that1tg.nmpf.platform.bukkit.NmpfPlugin",
-    "io.github.that1tg.nmpf.platform.velocity.VelocityNmpf",
-    "io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf",
-    "io.github.that1tg.nmpf.platform.sponge.SpongeNmpf",
-    "io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf",
-    "io.github.that1tg.nmpf.platform.fabric.FabricModMenu",
-    "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf",
-    "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory",
-    "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory",
-    "io.github.that1tg.nmpf.platform.forge.ForgeNmpf",
-    "io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf",
-    "io.github.that1tg.nmpf.platform.fabric.FabricNmpf",
-    "bungee.yml",
-    "plugin.yml",
-    "mcmod.info",
-    "velocity-plugin.json",
-    "fabric.mod.json",
-    "META-INF/sponge_plugins.json",
-    "META-INF/neoforge.mods.toml",
-    "META-INF/mods.toml",
-)
 STORED_RESOURCE_ENTRIES = {
     RUNTIME_RESOURCE,
     "mcmod.info",
@@ -153,7 +132,7 @@ def patch_classfile_version(filename, data):
 
 
 def strip_private_runtime_attributes(data):
-    """Remove generic Signature attributes from classes loaded only by the private runtime."""
+    """Remove generic and debug metadata not required by loader-facing classes."""
     if len(data) < 10 or data[:4] != bytes((0xCA, 0xFE, 0xBA, 0xBE)):
         raise RuntimeError("Invalid class file while stripping signatures")
     cp_count = struct.unpack_from(">H", data, 8)[0]
@@ -296,28 +275,6 @@ def outer_deflate_size(data):
     return len(compressor.compress(data) + compressor.flush())
 
 
-def deterministic_entry_order(entries, preferred_order, stored_entries):
-    """Order same-method entries largest-first to improve the outer ZIP stream."""
-    preferred = {name: index for index, name in enumerate(preferred_order)}
-    if len(preferred) != len(preferred_order):
-        raise RuntimeError("Duplicate names in deterministic JAR order")
-    if set(entries) != set(preferred):
-        raise RuntimeError("Outer entry set changed before deterministic ordering")
-    return tuple(
-        [name for name in preferred_order if name not in stored_entries]
-        + [name for name in preferred_order if name in stored_entries]
-    )
-
-
-def order_entries(entries, entry_order, stored_entries):
-    order = {name: index for index, name in enumerate(entry_order)}
-    if len(order) != len(entry_order):
-        raise RuntimeError("Duplicate names in deterministic JAR order")
-    return sorted(entries, key=lambda entry: (
-        entry[0].filename in stored_entries, order[entry[0].filename]
-    ))
-
-
 def build_jar(entries):
     output = io.BytesIO()
     central_entries = []
@@ -354,53 +311,9 @@ def build_jar(entries):
     return output.getvalue()
 
 
-def optimize_entry_order(entries):
-    """Deterministically improve outer ZIP compression without changing entries."""
-    current = list(entries)
-    current_size = outer_deflate_size(build_jar(current))
-    groups = (list(range(len(current))),)
-    # Best-improvement pair swaps preserve the compressed/stored grouping.
-    # A fixed pass limit keeps build time bounded and output reproducible.
-    for _ in range(6):
-        best_size = current_size
-        best_pair = None
-        for group in groups:
-            for left_index in range(len(group)):
-                left = group[left_index]
-                for right in group[left_index + 1:]:
-                    candidate = current[:]
-                    candidate[left], candidate[right] = candidate[right], candidate[left]
-                    candidate_size = outer_deflate_size(build_jar(candidate))
-                    if candidate_size < best_size:
-                        best_size = candidate_size
-                        best_pair = (left, right)
-        if best_pair is None:
-            break
-        left, right = best_pair
-        current[left], current[right] = current[right], current[left]
-        current_size = best_size
-    # Escape local minima with a fixed-seed annealing pass over all entries.
-    # The same input always produces the same JAR ordering and byte-for-byte output.
-    rng = random.Random(0x4E4D5046)
-    best = current[:]
-    best_size = current_size
-    search_group = groups[0]
-    if len(search_group) > 1:
-        for iteration in range(100000):
-            left, right = rng.sample(search_group, 2)
-            candidate = current[:]
-            candidate[left], candidate[right] = candidate[right], candidate[left]
-            candidate_size = outer_deflate_size(build_jar(candidate))
-            temperature = 16.0 * (1.0 - iteration / 100000.0) + 0.2
-            if candidate_size <= current_size or rng.random() < math.exp(
-                (current_size - candidate_size) / temperature
-            ):
-                current = candidate
-                current_size = candidate_size
-            if current_size < best_size:
-                best = current[:]
-                best_size = current_size
-    return best
+def order_outer_entries(entries):
+    """Order entries largest-first once; avoid repeated whole-JAR compression trials."""
+    return sorted(entries, key=lambda entry: (-len(entry[2]), entry[0].filename))
 
 
 def compress_jar(path, mapping_path=None):
@@ -411,12 +324,11 @@ def compress_jar(path, mapping_path=None):
     mapping = read_mapping(mapping_path)
 
     with zipfile.ZipFile(path, "r") as source:
-        raw, infos = {}, {}
+        raw = {}
         for info in source.infolist():
             if info.is_dir() or info.filename == "META-INF/MANIFEST.MF":
                 continue
             raw[info.filename] = patch_classfile_version(info.filename, source.read(info.filename))
-            infos[info.filename] = info
 
     present_classes = {name for name in raw if name.endswith(".class")}
     outer_class_paths = {mapped_class_path(name, mapping) for name in OUTER_CLASS_ORIGINALS}
@@ -433,6 +345,15 @@ def compress_jar(path, mapping_path=None):
     # Generic signatures are required on loader-visible adapters, but the
     # private nested runtime does not expose generic reflection contracts.
     for name in packed_classes:
+        raw[name] = strip_private_runtime_attributes(raw[name])
+
+    # Sponge scans generic listener types at runtime. Other adapters use erased
+    # method descriptors, so their optional Signature/debug tables can be dropped.
+    preserve = {
+        mapped_class_path(name, mapping)
+        for name in OUTER_METADATA_PRESERVE_ORIGINALS
+    }
+    for name in outer_class_paths - preserve:
         raw[name] = strip_private_runtime_attributes(raw[name])
 
     original_resources = set(raw) - present_classes
@@ -452,24 +373,11 @@ def compress_jar(path, mapping_path=None):
     outer[RUNTIME_RESOURCE] = runtime_blob
 
     stored_entries = stored_entry_names(mapping)
-    class_names = set(OUTER_CLASS_ORIGINALS)
-    preferred_order = tuple(
-        mapped_class_path(name, mapping) if name in class_names else name
-        for name in OUTER_ENTRY_ORDER
-    )
-    entry_order = deterministic_entry_order(outer, preferred_order, stored_entries)
-    if set(outer) != set(entry_order):
-        raise RuntimeError(
-            "Outer JAR entry set changed. Missing: "
-            + ", ".join(sorted(set(entry_order) - set(outer)))
-            + "; unexpected: " + ", ".join(sorted(set(outer) - set(entry_order)))
-        )
 
     raw_entries = []
     for name, data in outer.items():
-        info = infos.get(name, zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0)))
+        info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
         raw_entries.append((info, name.encode("utf-8"), data))
-    raw_entries = order_entries(raw_entries, entry_order, stored_entries)
 
     entries = []
     for info, name, data in raw_entries:
@@ -482,7 +390,7 @@ def compress_jar(path, mapping_path=None):
                 raise RuntimeError("Compression verification failed: " + info.filename)
         entries.append((info, name, data, compressed, stored))
 
-    entries = optimize_entry_order(entries)
+    entries = order_outer_entries(entries)
     jar_data = build_jar(entries)
     if len(jar_data) >= MAX_JAR_SIZE:
         raise RuntimeError("Optimized JAR is {:,} bytes; safe limit is {:,}".format(

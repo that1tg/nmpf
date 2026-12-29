@@ -66,16 +66,22 @@ class CompressionTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Unsupported class-file version 55"):
             compressor.patch_classfile_version("a/Example.class", original)
 
-    def test_compressed_entries_precede_stored_entries(self):
-        names = ["a/b.class", "plugin.yml", "a/a.class", "velocity-plugin.json"]
-        entries = [(SimpleNamespace(filename=name), name.encode(), b"x") for name in names]
-        order = ["a/a.class", "a/b.class", "plugin.yml", "velocity-plugin.json"]
-        stored = {"plugin.yml", "velocity-plugin.json"}
-        ordered = compressor.order_entries(entries, order, stored)
-        ordered_names = [entry[0].filename for entry in ordered]
-        self.assertEqual(ordered_names, order)
-        flags = [name in stored for name in ordered_names]
-        self.assertEqual(flags, sorted(flags))
+    def test_outer_entries_are_largest_first_and_deterministic(self):
+        entries = [
+            (SimpleNamespace(filename="tie-b.class"), b"tie-b.class", b"bbb", None, False),
+            (SimpleNamespace(filename="small.class"), b"small.class", b"x", None, False),
+            (SimpleNamespace(filename="largest.class"), b"largest.class", b"l" * 8, None, False),
+            (SimpleNamespace(filename="tie-a.class"), b"tie-a.class", b"aaa", None, False),
+        ]
+        expected = ["largest.class", "tie-a.class", "tie-b.class", "small.class"]
+        self.assertEqual(
+            [entry[0].filename for entry in compressor.order_outer_entries(entries)],
+            expected,
+        )
+        self.assertEqual(
+            [entry[0].filename for entry in compressor.order_outer_entries(list(reversed(entries)))],
+            expected,
+        )
 
     def test_unmapped_loader_class_uses_its_original_outer_path(self):
         name = "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory"
@@ -91,7 +97,7 @@ class CompressionTests(unittest.TestCase):
         self.assertIn(name, compressor.OUTER_CLASS_ORIGINALS)
         self.assertIn(name, compressor.STORED_CLASS_ORIGINALS)
 
-    def test_selected_outer_classes_are_stored_and_sorted_after_compressed_entries(self):
+    def test_selected_outer_classes_are_stored(self):
         unmapped = "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory"
         mapping = {
             name: "a/" + str(index)
@@ -106,28 +112,13 @@ class CompressionTests(unittest.TestCase):
         self.assertEqual(len(compressor.STORED_CLASS_ORIGINALS), 11)
         self.assertTrue(set(compressor.STORED_CLASS_ORIGINALS).issubset(
             set(compressor.OUTER_CLASS_ORIGINALS)))
-        self.assertIn(
-            "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory",
-            compressor.STORED_CLASS_ORIGINALS
-        )
+        self.assertIn(unmapped, compressor.STORED_CLASS_ORIGINALS)
         self.assertNotIn(
             "io.github.that1tg.nmpf.bootstrap.NmpfBootstrap",
             compressor.STORED_CLASS_ORIGINALS
         )
         self.assertTrue(expected_classes.issubset(stored))
         self.assertTrue(compressor.STORED_RESOURCE_ENTRIES.issubset(stored))
-        self.assertIn("mcmod.info", compressor.STORED_RESOURCE_ENTRIES)
-
-        names = ["a/compressed.class"] + sorted(expected_classes)
-        entries = [
-            (SimpleNamespace(filename=name), name.encode(), b"class")
-            for name in reversed(names)
-        ]
-        ordered = compressor.order_entries(
-            entries, names, stored
-        )
-        flags = [entry[0].filename in stored for entry in ordered]
-        self.assertEqual(flags, sorted(flags))
 
     def test_runtime_bundle_verifier_accepts_adapted_class_names(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -162,30 +153,6 @@ class CompressionTests(unittest.TestCase):
             )
             count = runtime_verifier.verify(jar_path, mapping_path, root / "extracted")
             self.assertGreaterEqual(count, 10)
-
-    def test_deterministic_outer_entry_order_preserves_tuned_method_order(self):
-        entries = {
-            "compressed-small.class": b"x",
-            "stored-small.yml": b"yy",
-            "compressed-large.class": b"z" * 12,
-            "stored-large.json": b"w" * 20,
-        }
-        preferred = (
-            "compressed-small.class",
-            "stored-small.yml",
-            "compressed-large.class",
-            "stored-large.json",
-        )
-        stored = {"stored-small.yml", "stored-large.json"}
-        self.assertEqual(
-            compressor.deterministic_entry_order(entries, preferred, stored),
-            (
-                "compressed-small.class",
-                "compressed-large.class",
-                "stored-small.yml",
-                "stored-large.json",
-            )
-        )
 
     def test_size_critical_outer_entry_order_is_stable(self):
         self.assertEqual(
@@ -243,41 +210,6 @@ class CompressionTests(unittest.TestCase):
                 self.assertIn(mapping[name] + ".class", jar.namelist())
 
 
-
-    def test_outer_entry_order_is_size_tuned_and_covers_every_entry(self):
-        expected = (
-            "io.github.that1tg.nmpf.bootstrap.NmpfBootstrap",
-            compressor.RUNTIME_RESOURCE,
-            "io.github.that1tg.nmpf.platform.bukkit.NmpfPlugin",
-            "io.github.that1tg.nmpf.platform.velocity.VelocityNmpf",
-            "io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf",
-            "io.github.that1tg.nmpf.platform.sponge.SpongeNmpf",
-            "io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf",
-            "io.github.that1tg.nmpf.platform.fabric.FabricModMenu",
-            "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf",
-            "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory",
-            "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory",
-            "io.github.that1tg.nmpf.platform.forge.ForgeNmpf",
-            "io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf",
-            "io.github.that1tg.nmpf.platform.fabric.FabricNmpf",
-            "bungee.yml",
-            "plugin.yml",
-            "mcmod.info",
-            "velocity-plugin.json",
-            "fabric.mod.json",
-            "META-INF/sponge_plugins.json",
-            "META-INF/neoforge.mods.toml",
-            "META-INF/mods.toml",
-        )
-        self.assertEqual(compressor.OUTER_ENTRY_ORDER, expected)
-        self.assertEqual(
-            {name for name in expected if name not in compressor.RESOURCE_ORDER},
-            set(compressor.OUTER_CLASS_ORIGINALS),
-        )
-        self.assertEqual(
-            {name for name in expected if name in compressor.RESOURCE_ORDER},
-            set(compressor.RESOURCE_ORDER),
-        )
 
 
 if __name__ == "__main__":
