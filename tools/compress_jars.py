@@ -124,6 +124,81 @@ def patch_classfile_version(filename, data):
     )
 
 
+def strip_signature_attributes(data):
+    """Remove generic Signature attributes from classes loaded only by the private runtime."""
+    if len(data) < 10 or data[:4] != bytes((0xCA, 0xFE, 0xBA, 0xBE)):
+        raise RuntimeError("Invalid class file while stripping signatures")
+    cp_count = struct.unpack_from(">H", data, 8)[0]
+    offset = 10
+    utf8 = {}
+    index = 1
+    while index < cp_count:
+        tag = data[offset]
+        offset += 1
+        if tag == 1:
+            length = struct.unpack_from(">H", data, offset)[0]
+            offset += 2
+            utf8[index] = data[offset:offset + length].decode("ascii", "replace")
+            offset += length
+        elif tag in (3, 4, 9, 10, 11, 12, 17, 18):
+            offset += 4
+        elif tag in (5, 6):
+            offset += 8
+            index += 1
+        elif tag in (7, 8, 16, 19, 20):
+            offset += 2
+        elif tag == 15:
+            offset += 3
+        else:
+            raise RuntimeError("Unknown constant-pool tag while stripping signatures")
+        index += 1
+
+    output = bytearray(data[:offset])
+    cursor = offset + 6
+    interfaces = struct.unpack_from(">H", data, cursor)[0]
+    cursor += 2 + interfaces * 2
+
+    def copy_members(cursor, count):
+        output.extend(data[cursor:cursor + 2])
+        cursor += 2
+        for _ in range(count):
+            start = cursor
+            attribute_count = struct.unpack_from(">H", data, cursor + 6)[0]
+            cursor += 8
+            attributes = []
+            for _ in range(attribute_count):
+                name_index, length = struct.unpack_from(">HI", data, cursor)
+                end = cursor + 6 + length
+                if utf8.get(name_index) != "Signature":
+                    attributes.append(data[cursor:end])
+                cursor = end
+            output.extend(data[start:start + 6])
+            output.extend(struct.pack(">H", len(attributes)))
+            for attribute in attributes:
+                output.extend(attribute)
+        return cursor
+
+    fields = struct.unpack_from(">H", data, cursor)[0]
+    cursor = copy_members(cursor, fields)
+    methods = struct.unpack_from(">H", data, cursor)[0]
+    cursor = copy_members(cursor, methods)
+    class_attribute_count = struct.unpack_from(">H", data, cursor)[0]
+    cursor += 2
+    attributes = []
+    for _ in range(class_attribute_count):
+        name_index, length = struct.unpack_from(">HI", data, cursor)
+        end = cursor + 6 + length
+        if utf8.get(name_index) != "Signature":
+            attributes.append(data[cursor:end])
+        cursor = end
+    output.extend(struct.pack(">H", len(attributes)))
+    for attribute in attributes:
+        output.extend(attribute)
+    if cursor != len(data):
+        raise RuntimeError("Unexpected trailing bytes while stripping signatures")
+    return bytes(output)
+
+
 def read_mapping(path):
     mapping = {}
     with open(path, "r", encoding="utf-8") as source:
@@ -317,6 +392,11 @@ def compress_jar(path, mapping_path=None):
     missing_manifest = manifest_classes - packed_classes
     if missing_manifest:
         raise RuntimeError("Missing nested runtime classes: " + ", ".join(sorted(missing_manifest)))
+
+    # Generic signatures are required on loader-visible adapters, but the
+    # private nested runtime does not expose generic reflection contracts.
+    for name in packed_classes:
+        raw[name] = strip_signature_attributes(raw[name])
 
     original_resources = set(raw) - present_classes
     expected_resources = set(RESOURCE_ORDER) - {RUNTIME_RESOURCE}
