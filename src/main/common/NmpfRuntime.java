@@ -197,46 +197,24 @@ public final class NmpfRuntime {
     }
 
     private Map<String, String> readSettings(Path config) throws IOException {
+        Properties properties = new Properties();
+        try (java.io.Reader reader = Files.newBufferedReader(config, StandardCharsets.UTF_8)) {
+            properties.load(reader);
+        }
         Map<String, String> settings = new HashMap<String, String>();
-        for (String line : Files.readAllLines(config, StandardCharsets.UTF_8)) {
-            String trimmed = line.trim();
-            if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.startsWith("!")) continue;
-            int delimiter = -1;
+        for (String name : properties.stringPropertyNames()) {
+            String value = properties.getProperty(name).trim();
             char quote = 0;
-            for (int i = 0; i < trimmed.length(); i++) {
-                char current = trimmed.charAt(i);
-                if (quote != 0) {
-                    if (current == quote && (i == 0 || trimmed.charAt(i - 1) != 92)) quote = 0;
-                } else if (current == 39 || current == 34) {
-                    quote = current;
-                } else if (current == ':' || current == '=') {
-                    delimiter = i;
-                    break;
-                }
-            }
-            if (delimiter < 1) continue;
-            String key = trimmed.substring(0, delimiter).trim().toLowerCase(Locale.ROOT);
-            String value = trimmed.substring(delimiter + 1).trim();
-            quote = 0;
-            int comment = -1;
             for (int i = 0; i < value.length(); i++) {
-                char current = value.charAt(i);
-                if (quote != 0) {
-                    if (current == quote && (i == 0 || value.charAt(i - 1) != 92)) quote = 0;
-                } else if (current == 39 || current == 34) {
-                    quote = current;
-                } else if (current == '#' || current == '!') {
-                    comment = i;
-                    break;
-                }
+                char c = value.charAt(i);
+                if (quote != 0) { if (c == quote) quote = 0; }
+                else if (c == 39 || c == 34) quote = c;
+                else if (c == '#' || c == '!') { value = value.substring(0, i).trim(); break; }
             }
-            if (comment >= 0) value = value.substring(0, comment).trim();
-            if (value.length() >= 2) {
-                char first = value.charAt(0);
-                if ((first == 39 || first == 34) && value.charAt(value.length() - 1) == first)
-                    value = value.substring(1, value.length() - 1).trim();
-            }
-            settings.put(key, value);
+            if (value.length() > 1 && (value.charAt(0) == 39 || value.charAt(0) == 34)
+                    && value.charAt(value.length() - 1) == value.charAt(0))
+                value = value.substring(1, value.length() - 1).trim();
+            settings.put(name.trim().toLowerCase(Locale.ROOT), value);
         }
         return settings;
     }
