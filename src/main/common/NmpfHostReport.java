@@ -51,6 +51,18 @@ final class NmpfHostReport {
         } catch (Exception error) { log.warning("NMPF could not deliver its private host report."); }
     }
 
+    private static UUID localPlayerId(Object server) throws Exception {
+        for (Class<?> type=server.getClass();type!=null;type=type.getSuperclass()) {
+            for (String name:new String[]{"field_5521","localPlayerUuid","uuid"}) try {
+                java.lang.reflect.Field field=type.getDeclaredField(name);
+                field.setAccessible(true);
+                Object value=field.get(server);
+                if (value instanceof UUID) return (UUID)value;
+            } catch (NoSuchFieldException ignored) {}
+        }
+        throw new NoSuchFieldException("integrated-server host UUID");
+    }
+
     private static boolean sendChat(Object player,String message) {
         for (String name:new String[]{"net.minecraft.class_2561","net.minecraft.network.chat.Component",
                 "net.minecraft.text.Text"}) try {

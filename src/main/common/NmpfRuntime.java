@@ -231,7 +231,7 @@ public final class NmpfRuntime {
 
     private void mapConfiguredPorts() {
         try {
-            if (stopped || tcp.length + udp.length == 0) return;
+            if (stopped || tcp.length + udp.length == 0 || (isIntegratedServer() && tcp.length == 0)) return;
             if (isIntegratedServer()) {
                 int port = openIntegratedServer(tcp.length == 0 ? 25565 : tcp[0]);
                 if (port < 1) return;
