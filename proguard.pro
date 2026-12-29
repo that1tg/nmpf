@@ -33,6 +33,13 @@
 -keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.forge.ForgeNmpf {
     public <init>();
 }
+# FML discovers these callbacks through @Mod.EventHandler at runtime.
+-keepclassmembers class io.github.that1tg.nmpf.platform.forge.ForgeNmpf {
+    @net.minecraftforge.fml.common.Mod$EventHandler
+    public void onLegacyServerStarted(net.minecraftforge.fml.common.event.FMLServerStartedEvent);
+    @net.minecraftforge.fml.common.Mod$EventHandler
+    public void onLegacyServerStopping(net.minecraftforge.fml.common.event.FMLServerStoppingEvent);
+}
 
 -keep,allowoptimization class io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory {
     public <init>();
@@ -164,10 +171,11 @@
 # methods invoked by loader event buses; shrink everything else.
 -keep,allowobfuscation class io.github.that1tg.nmpf.platform.forge.ForgeNmpfHandler {
     public <init>();
-    @com.google.common.eventbus.Subscribe
-    public void onServerStarted(net.minecraftforge.fml.common.event.FMLServerStartedEvent);
-    @com.google.common.eventbus.Subscribe
-    public void onServerStopping(net.minecraftforge.fml.common.event.FMLServerStoppingEvent);
+}
+# Invoked reflectively by the Forge @Mod.EventHandler methods above.
+-keepclassmembers class io.github.that1tg.nmpf.platform.forge.ForgeNmpfHandler {
+    public void startLegacyServer(java.lang.Object);
+    public void stopLegacyServer();
 }
 -keep,allowobfuscation class io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpfHandler {
     public <init>(net.neoforged.fml.ModContainer);

@@ -259,19 +259,28 @@ grep -Fq 'StartedEngineEvent<Lorg/spongepowered/api/Server;>;' <<< "$sponge_code
 grep -Fq 'StoppingEngineEvent<Lorg/spongepowered/api/Server;>;' <<< "$sponge_code"
 # Forge 1.8-1.12 lifecycle events use Guava's FMLCommonHandler event bus.
 forge_handler_source="src/main/forge/ForgeNmpfHandler.java"
-grep -Fq 'FMLCommonHandler' "$forge_handler_source"
-grep -Fq 'commonHandler.getMethod("bus")' "$forge_handler_source"
-grep -Fq '@Subscribe' "$forge_handler_source"
-if grep -Fq '@SubscribeEvent' "$forge_handler_source"; then
-  echo "FML lifecycle handlers must use Guava @Subscribe on FMLCommonHandler.bus()."
+forge_entry_source="src/main/forge/ForgeNmpf.java"
+grep -Fq 'Mod.EventHandler' "$forge_entry_source"
+grep -Fq 'onLegacyServerStarted(FMLServerStartedEvent event)' "$forge_entry_source"
+grep -Fq 'onLegacyServerStopping(FMLServerStoppingEvent event)' "$forge_entry_source"
+grep -Fq 'invokeNested(lifecycleHandler, "startLegacyServer"' "$forge_entry_source"
+grep -Fq 'invokeNested(lifecycleHandler, "stopLegacyServer"' "$forge_entry_source"
+grep -Fq 'startLegacyServer(Object event)' "$forge_handler_source"
+grep -Fq 'stopLegacyServer()' "$forge_handler_source"
+if grep -Fq 'FMLCommonHandler' "$forge_handler_source" ||
+   grep -Fq 'commonHandler.getMethod("bus")' "$forge_handler_source" ||
+   grep -Fq 'getDeclaredField("eventBus")' "$forge_handler_source"; then
+  echo "Legacy Forge callbacks must use Forge's mod-owned @Mod.EventHandler dispatch."
   exit 1
 fi
-grep -Fq 'onServerStarted(FMLServerStartedEvent event)' "$forge_handler_source"
-grep -Fq 'onServerStopping(FMLServerStoppingEvent event)' "$forge_handler_source"
-if grep -Fq 'onLegacyFmlEvent(Object event)' "$forge_handler_source"; then
-  echo "Forge's FML lifecycle bridge must not use a generic Object subscriber."
-  exit 1
-fi
+
+forge_entry_code="$(javap -p -s -v -classpath "$jar" "$forge_entry")"
+grep -Fq 'net.minecraftforge.fml.common.Mod$EventHandler' <<< "$forge_entry_code"
+grep -Fq 'net.minecraftforge.fml.common.event.FMLServerStartedEvent' <<< "$forge_entry_code"
+grep -Fq 'net.minecraftforge.fml.common.event.FMLServerStoppingEvent' <<< "$forge_entry_code"
+forge_handler_code="$(javap -p -s -classpath "$packed_dir:$jar" "$forge_handler")"
+grep -Fq 'startLegacyServer(java.lang.Object)' <<< "$forge_handler_code"
+grep -Fq 'stopLegacyServer()' <<< "$forge_handler_code"
 
 sponge_legacy_code="$(javap -p -s -v -classpath "$jar" "$sponge_legacy")"
 grep -Fq 'org.spongepowered.api.plugin.Plugin' <<< "$sponge_legacy_code"

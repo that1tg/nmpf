@@ -1,9 +1,6 @@
 package io.github.that1tg.nmpf.platform.forge;
 
 import io.github.that1tg.nmpf.bootstrap.NmpfBootstrap;
-import net.minecraftforge.fml.common.event.FMLServerStartedEvent;
-import net.minecraftforge.fml.common.event.FMLServerStoppingEvent;
-import com.google.common.eventbus.Subscribe;
 import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -38,17 +35,11 @@ public final class ForgeNmpfHandler {
             NmpfBootstrap.setBoolean("io.github.that1tg.nmpf.core.NmpfRuntime", "hideWanIp", Boolean.TRUE.equals(
                     NmpfBootstrap.call("io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig", "load", new Class<?>[] { boolean.class },
                             NmpfBootstrap.getBoolean("io.github.that1tg.nmpf.core.NmpfRuntime", "hideWanIp"))));
-            Class<?> commonHandler=Class.forName("net.minecraftforge.fml.common.FMLCommonHandler");
-            Object common=commonHandler.getMethod("instance").invoke(null);
-            // The FML lifecycle events are posted to FMLCommonHandler's
-            // global Guava event bus. Its subscriber scanner requires Guava's
-            // @Subscribe annotation and the concrete lifecycle event parameter
-            // types declared below.
-            Object eventBus=commonHandler.getMethod("bus").invoke(common);
-            if (eventBus==null) {
-                throw new IllegalStateException("Forge has not initialized the FML lifecycle event bus.");
-            }
-            eventBus.getClass().getMethod("register",Object.class).invoke(eventBus,this);
+            // FMLServerStartedEvent and FMLServerStoppingEvent are posted to
+            // the mod-specific Guava event channel. Forge creates that channel
+            // in ModContainer.registerBus(), after this mod's constructor.
+            // ForgeNmpf receives the lifecycle through @Mod.EventHandler and
+            // delegates to this handler once the channel is ready.
             legacyFml=true;
             return true;
         } catch (ReflectiveOperationException error) {
@@ -56,14 +47,12 @@ public final class ForgeNmpfHandler {
         }
     }
 
-    @Subscribe
-    public void onServerStarted(FMLServerStartedEvent event) {
-        startServer(event);
+    public void startLegacyServer(Object event) {
+        if (legacyFml) startServer(event);
     }
 
-    @Subscribe
-    public void onServerStopping(FMLServerStoppingEvent event) {
-        stopServer();
+    public void stopLegacyServer() {
+        if (legacyFml) stopServer();
     }
 
     private void registerModernClientConfig() {
