@@ -177,7 +177,7 @@ public final class NmpfRuntime {
             int colon = raw.indexOf(':');
             if (colon < 0) continue;
             String key = raw.substring(0, colon).trim();
-            String value = raw.substring(colon + 1).replace("'", "").replace("\\"", "").trim();
+            String value = raw.substring(colon + 1).replace("'", "").replace("\"", "").trim();
             if ("close-ports-on-stop".equalsIgnoreCase(key)) {
                 if ("true".equalsIgnoreCase(value)) closeOnStop = true;
                 else if ("false".equalsIgnoreCase(value)) closeOnStop = false;
