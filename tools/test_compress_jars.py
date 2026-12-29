@@ -66,22 +66,32 @@ class CompressionTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Unsupported class-file version 55"):
             compressor.patch_classfile_version("a/Example.class", original)
 
-    def test_outer_entries_are_largest_first_and_deterministic(self):
+    def test_outer_entry_order_is_deterministic_and_covers_every_entry(self):
         entries = [
-            (SimpleNamespace(filename="tie-b.class"), b"tie-b.class", b"bbb", None, False),
-            (SimpleNamespace(filename="small.class"), b"small.class", b"x", None, False),
-            (SimpleNamespace(filename="largest.class"), b"largest.class", b"l" * 8, None, False),
-            (SimpleNamespace(filename="tie-a.class"), b"tie-a.class", b"aaa", None, False),
+            (SimpleNamespace(filename="b.class"), b"b.class", b"bbb", None, False),
+            (SimpleNamespace(filename="a.class"), b"a.class", b"x", None, False),
+            (SimpleNamespace(filename="c.class"), b"c.class", b"l" * 8, None, False),
         ]
-        expected = ["largest.class", "tie-a.class", "tie-b.class", "small.class"]
+        preferred = ("b.class", "a.class", "c.class")
+        expected = list(preferred)
         self.assertEqual(
-            [entry[0].filename for entry in compressor.order_outer_entries(entries)],
+            [entry[0].filename for entry in compressor.order_outer_entries(entries, preferred)],
             expected,
         )
         self.assertEqual(
-            [entry[0].filename for entry in compressor.order_outer_entries(list(reversed(entries)))],
+            [entry[0].filename for entry in compressor.order_outer_entries(list(reversed(entries)), preferred)],
             expected,
         )
+        with self.assertRaisesRegex(RuntimeError, "entry set changed"):
+            compressor.order_outer_entries(entries, ("b.class", "a.class"))
+
+    def test_measured_outer_entry_order_contains_all_classes_and_resources(self):
+        self.assertEqual(
+            set(compressor.OUTER_ENTRY_ORDER_ORIGINALS),
+            set(compressor.OUTER_CLASS_ORIGINALS) | set(compressor.RESOURCE_ORDER),
+        )
+        self.assertEqual(len(compressor.OUTER_ENTRY_ORDER_ORIGINALS),
+                         len(set(compressor.OUTER_ENTRY_ORDER_ORIGINALS)))
 
     def test_unmapped_loader_class_uses_its_original_outer_path(self):
         name = "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory"

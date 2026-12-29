@@ -165,58 +165,47 @@ public final class NmpfRuntime {
             if (Files.isRegularFile(previous)) Files.copy(previous, config);
         }
         if (!Files.exists(config)) Files.write(config,
-                ("close-ports-on-stop: true\ngateway: automatic\nprotocol: automatic\nports:\n"
-                + "  tcp: '25565'\n  udp: '19132'\n").getBytes(StandardCharsets.UTF_8));
-        Map<String, String> settings = readSettings(config);
-        String value = settings.get("close-ports-on-stop");
-        if (value != null) {
-            if ("true".equalsIgnoreCase(value)) closeOnStop = true;
-            else if ("false".equalsIgnoreCase(value)) closeOnStop = false;
-            else throw new IOException("close-ports-on-stop must be true or false");
-        }
-        value = settings.containsKey("gateway") ? settings.get("gateway") : "automatic";
-        if (!value.isEmpty() && !"automatic".equalsIgnoreCase(value) && !"auto".equalsIgnoreCase(value))
-            client = NmpfClient.forGateway(value);
-        value = settings.containsKey("protocol") ? settings.get("protocol") : "automatic";
-        if (value.isEmpty() || "automatic".equalsIgnoreCase(value) || "auto".equalsIgnoreCase(value)) {
-            mappingProtocol = null;
-        } else if ("upnp".equalsIgnoreCase(value) || "upnp-igd".equalsIgnoreCase(value)) {
-            mappingProtocol = MappingProtocol.UPNP_IGD;
-        } else if ("natpmp".equalsIgnoreCase(value) || "nat-pmp".equalsIgnoreCase(value)) {
-            mappingProtocol = MappingProtocol.NAT_PMP;
-        } else if ("pcp".equalsIgnoreCase(value)) {
-            mappingProtocol = MappingProtocol.PCP;
-        } else {
-            throw new IOException("Unknown protocol " + value);
-        }
-        value = settings.get("tcp");
-        if (value != null) tcp = parsePorts(value);
-        value = settings.get("udp");
-        if (value != null) udp = parsePorts(value);
-        writeLog(0, "Config: " + config.toAbsolutePath());
-    }
+                ("close-ports-on-stop: true\\n"
+                + "gateway: automatic\\nprotocol: automatic\\nports:\\n"
+                + "  tcp: '25565'\\n  udp: '19132'\\n").getBytes(StandardCharsets.UTF_8));
 
-    private Map<String, String> readSettings(Path config) throws IOException {
-        Properties properties = new Properties();
-        try (java.io.Reader reader = Files.newBufferedReader(config, StandardCharsets.UTF_8)) {
-            properties.load(reader);
-        }
-        Map<String, String> settings = new HashMap<String, String>();
-        for (String name : properties.stringPropertyNames()) {
-            String value = properties.getProperty(name).trim();
-            char quote = 0;
-            for (int i = 0; i < value.length(); i++) {
-                char c = value.charAt(i);
-                if (quote != 0) { if (c == quote) quote = 0; }
-                else if (c == 39 || c == 34) quote = c;
-                else if (c == '#' || c == '!') { value = value.substring(0, i).trim(); break; }
+        String configuredGateway = null;
+        MappingProtocol configuredProtocol = null;
+        for (String line : Files.readAllLines(config, StandardCharsets.UTF_8)) {
+            int comment = line.indexOf('#');
+            String raw = (comment < 0 ? line : line.substring(0, comment)).trim();
+            int colon = raw.indexOf(':');
+            if (colon < 0) continue;
+            String key = raw.substring(0, colon).trim();
+            String value = raw.substring(colon + 1).replace("'", "").replace("\\"", "").trim();
+            if ("close-ports-on-stop".equalsIgnoreCase(key)) {
+                if ("true".equalsIgnoreCase(value)) closeOnStop = true;
+                else if ("false".equalsIgnoreCase(value)) closeOnStop = false;
+                else throw new IOException("close-ports-on-stop must be true or false");
+            } else if ("gateway".equalsIgnoreCase(key)) {
+                configuredGateway = value.isEmpty() || "automatic".equalsIgnoreCase(value)
+                        || "auto".equalsIgnoreCase(value) ? null : value;
+            } else if ("protocol".equalsIgnoreCase(key)) {
+                if (value.isEmpty() || "automatic".equalsIgnoreCase(value) || "auto".equalsIgnoreCase(value)) {
+                    configuredProtocol = null;
+                } else if ("upnp".equalsIgnoreCase(value) || "upnp-igd".equalsIgnoreCase(value)) {
+                    configuredProtocol = MappingProtocol.UPNP_IGD;
+                } else if ("natpmp".equalsIgnoreCase(value) || "nat-pmp".equalsIgnoreCase(value)) {
+                    configuredProtocol = MappingProtocol.NAT_PMP;
+                } else if ("pcp".equalsIgnoreCase(value)) {
+                    configuredProtocol = MappingProtocol.PCP;
+                } else {
+                    throw new IOException("Unknown protocol " + value);
+                }
+            } else if ("tcp".equalsIgnoreCase(key)) {
+                tcp = parsePorts(value);
+            } else if ("udp".equalsIgnoreCase(key)) {
+                udp = parsePorts(value);
             }
-            if (value.length() > 1 && (value.charAt(0) == 39 || value.charAt(0) == 34)
-                    && value.charAt(value.length() - 1) == value.charAt(0))
-                value = value.substring(1, value.length() - 1).trim();
-            settings.put(name.trim().toLowerCase(Locale.ROOT), value);
         }
-        return settings;
+        if (configuredGateway != null) client = NmpfClient.forGateway(configuredGateway);
+        mappingProtocol = configuredProtocol;
+        writeLog(0, "Config: " + config.toAbsolutePath());
     }
 
     private int[] parsePorts(String value) {

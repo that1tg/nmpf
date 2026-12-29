@@ -99,6 +99,32 @@ RESOURCE_ORDER = (
     "bungee.yml",
 )
 
+
+OUTER_ENTRY_ORDER_ORIGINALS = (
+    RUNTIME_RESOURCE,
+    "io.github.that1tg.nmpf.bootstrap.NmpfBootstrap",
+    "io.github.that1tg.nmpf.platform.fabric.FabricModMenu",
+    "io.github.that1tg.nmpf.platform.bukkit.NmpfPlugin",
+    "io.github.that1tg.nmpf.platform.velocity.VelocityNmpf",
+    "io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf",
+    "io.github.that1tg.nmpf.platform.sponge.SpongeNmpf",
+    "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory",
+    "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf",
+    "io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf",
+    "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory",
+    "io.github.that1tg.nmpf.platform.forge.ForgeNmpf",
+    "io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf",
+    "io.github.that1tg.nmpf.platform.fabric.FabricNmpf",
+    "bungee.yml",
+    "plugin.yml",
+    "mcmod.info",
+    "velocity-plugin.json",
+    "fabric.mod.json",
+    "META-INF/sponge_plugins.json",
+    "META-INF/neoforge.mods.toml",
+    "META-INF/mods.toml",
+)
+
 # Preserve the empirically tuned order for GitHub's outer ZIP compressor.
 # NmpfBootstrap is the only compressed outer class; the remaining entries are stored.
 STORED_RESOURCE_ENTRIES = {
@@ -311,9 +337,12 @@ def build_jar(entries):
     return output.getvalue()
 
 
-def order_outer_entries(entries):
-    """Order entries largest-first once; avoid repeated whole-JAR compression trials."""
-    return sorted(entries, key=lambda entry: (-len(entry[2]), entry[0].filename))
+def order_outer_entries(entries, preferred_order):
+    """Apply a measured deterministic order without repeated compression trials."""
+    by_name = {entry[0].filename: entry for entry in entries}
+    if len(by_name) != len(entries) or set(by_name) != set(preferred_order):
+        raise RuntimeError("Outer JAR entry set changed before deterministic ordering")
+    return [by_name[name] for name in preferred_order]
 
 
 def compress_jar(path, mapping_path=None):
@@ -390,7 +419,12 @@ def compress_jar(path, mapping_path=None):
                 raise RuntimeError("Compression verification failed: " + info.filename)
         entries.append((info, name, data, compressed, stored))
 
-    entries = order_outer_entries(entries)
+    class_names = set(OUTER_CLASS_ORIGINALS)
+    preferred_order = tuple(
+        mapped_class_path(name, mapping) if name in class_names else name
+        for name in OUTER_ENTRY_ORDER_ORIGINALS
+    )
+    entries = order_outer_entries(entries, preferred_order)
     jar_data = build_jar(entries)
     if len(jar_data) >= MAX_JAR_SIZE:
         raise RuntimeError("Optimized JAR is {:,} bytes; safe limit is {:,}".format(
