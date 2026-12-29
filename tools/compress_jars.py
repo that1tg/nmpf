@@ -25,7 +25,6 @@ OUTER_CLASS_ORIGINALS = (
     "io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf",
     "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf",
     "io.github.that1tg.nmpf.bootstrap.NmpfBootstrap",
-    "io.github.that1tg.nmpf.platform.fabric.FabricModMenu",
     "io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf",
     "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory",
     "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory",
@@ -241,6 +240,37 @@ def build_jar(entries):
     return output.getvalue()
 
 
+def optimize_entry_order(entries):
+    """Deterministically improve outer ZIP compression without changing entries."""
+    current = list(entries)
+    current_size = outer_deflate_size(build_jar(current))
+    groups = (
+        [i for i, entry in enumerate(current) if not entry[4]],
+        [i for i, entry in enumerate(current) if entry[4]],
+    )
+    # Best-improvement pair swaps preserve the compressed/stored grouping.
+    # A fixed pass limit keeps build time bounded and output reproducible.
+    for _ in range(6):
+        best_size = current_size
+        best_pair = None
+        for group in groups:
+            for left_index in range(len(group)):
+                left = group[left_index]
+                for right in group[left_index + 1:]:
+                    candidate = current[:]
+                    candidate[left], candidate[right] = candidate[right], candidate[left]
+                    candidate_size = outer_deflate_size(build_jar(candidate))
+                    if candidate_size < best_size:
+                        best_size = candidate_size
+                        best_pair = (left, right)
+        if best_pair is None:
+            break
+        left, right = best_pair
+        current[left], current[right] = current[right], current[left]
+        current_size = best_size
+    return current
+
+
 def compress_jar(path, mapping_path=None):
     original_size = os.path.getsize(path)
     if mapping_path is None:
@@ -315,6 +345,7 @@ def compress_jar(path, mapping_path=None):
                 raise RuntimeError("Compression verification failed: " + info.filename)
         entries.append((info, name, data, compressed, stored))
 
+    entries = optimize_entry_order(entries)
     jar_data = build_jar(entries)
     if len(jar_data) >= MAX_JAR_SIZE:
         raise RuntimeError("Optimized JAR is {:,} bytes; safe limit is {:,}".format(
