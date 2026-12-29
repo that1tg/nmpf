@@ -48,7 +48,8 @@ class CompressionTests(unittest.TestCase):
         )
         stripped = compressor.strip_signature_attributes(class_file)
         self.assertEqual(len(class_file) - len(stripped), 8)
-        self.assertNotIn(b"Signature", stripped)
+        self.assertIn(b"Signature", stripped)  # Unused constant-pool UTF8 entries are retained.
+        self.assertEqual(stripped[-4:], b"\x00\x00\x00\x00")
 
     def test_non_class_resources_are_unchanged(self):
         original = b"not-a-class-file"
