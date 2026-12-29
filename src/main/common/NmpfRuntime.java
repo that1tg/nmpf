@@ -165,9 +165,9 @@ public final class NmpfRuntime {
             if (Files.isRegularFile(previous)) Files.copy(previous, config);
         }
         if (!Files.exists(config)) Files.write(config,
-                ("close-ports-on-stop: true\\n"
-                + "gateway: automatic\\nprotocol: automatic\\nports:\\n"
-                + "  tcp: '25565'\\n  udp: '19132'\\n").getBytes(StandardCharsets.UTF_8));
+                ("close-ports-on-stop: true\n"
+                + "gateway: automatic\nprotocol: automatic\nports:\n"
+                + "  tcp: '25565'\n  udp: '19132'\n").getBytes(StandardCharsets.UTF_8));
 
         String configuredGateway = null;
         MappingProtocol configuredProtocol = null;
