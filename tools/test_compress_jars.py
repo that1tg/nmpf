@@ -42,7 +42,7 @@ class CompressionTests(unittest.TestCase):
             b"\xCA\xFE\xBA\xBE" + struct.pack(">HHH", 0, 51, 9)
             + constant_pool
             + struct.pack(">HHHHH", 0x0021, 2, 4, 0, 0)
-            + struct.pack(">HHHHI", 1, 0x0001, 5, 6, 1)
+            + struct.pack(">HHHHH", 1, 0x0001, 5, 6, 1)
             + struct.pack(">HIH", 7, 2, 8)
             + struct.pack(">H", 0)
         )
