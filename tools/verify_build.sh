@@ -251,6 +251,18 @@ grep -Fq 'org.spongepowered.api.Server' <<< "$sponge_code"
 grep -Fq 'LocalVariableTypeTable:' <<< "$sponge_code"
 grep -Fq 'StartedEngineEvent<Lorg/spongepowered/api/Server;>;' <<< "$sponge_code"
 grep -Fq 'StoppingEngineEvent<Lorg/spongepowered/api/Server;>;' <<< "$sponge_code"
+# Forge 1.8-1.12 lifecycle discovery requires typed Forge event subscribers.
+forge_handler_source="$root/src/main/forge/ForgeNmpfHandler.java"
+grep -Fq 'FMLCommonHandler' "$forge_handler_source"
+grep -Fq 'commonHandler.getMethod("bus")' "$forge_handler_source"
+grep -Fq '@SubscribeEvent' "$forge_handler_source"
+grep -Fq 'onServerStarted(FMLServerStartedEvent event)' "$forge_handler_source"
+grep -Fq 'onServerStopping(FMLServerStoppingEvent event)' "$forge_handler_source"
+if grep -Fq 'onLegacyFmlEvent(Object event)' "$forge_handler_source"; then
+  echo "Forge's FML lifecycle bridge must not use a generic Object subscriber."
+  exit 1
+fi
+
 sponge_legacy_code="$(javap -p -s -v -classpath "$jar" "$sponge_legacy")"
 grep -Fq 'org.spongepowered.api.plugin.Plugin' <<< "$sponge_legacy_code"
 grep -Fq 'org.spongepowered.api.event.Listener' <<< "$sponge_legacy_code"

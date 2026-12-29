@@ -125,6 +125,43 @@ def record_identity(record: dict) -> str:
     return str(record.get("identity") or record.get("version") or "")
 
 
+def integration_display_name(row: dict) -> str:
+    """Create the concise, human-readable GitHub Actions matrix job label."""
+    server_type = str(row["type"])
+    labels = {
+        "BUNGEECORD": "BungeeCord",
+        "FABRIC": "Fabric",
+        "FOLIA": "Folia",
+        "FORGE": "Forge",
+        "NEOFORGE": "NeoForge",
+        "PAPER": "Paper",
+        "PURPUR": "Purpur",
+        "QUILT": "Quilt",
+        "SPIGOT": "Spigot",
+        "SPONGE": "Sponge",
+        "SPONGECUSTOM": "Sponge",
+        "VELOCITY": "Velocity",
+        "WATERFALL": "Waterfall",
+    }
+    label = labels.get(server_type, server_type.title())
+    version = str(row["version"])
+    if server_type in {"BUNGEECORD", "VELOCITY", "WATERFALL"}:
+        return f"{label}, {version}"
+
+    parts = [label, version]
+    loader_versions = {
+        "FABRIC": "fabric_loader_version",
+        "FORGE": "forge_version",
+        "NEOFORGE": "neoforge_version",
+        "QUILT": "quilt_loader_version",
+    }
+    loader_key = loader_versions.get(server_type)
+    loader_version = row.get(loader_key) if loader_key else None
+    if loader_version not in (None, ""):
+        parts.append(str(loader_version))
+    return ", ".join(parts)
+
+
 def select_platform(
     platform: str,
     server_type: str,
@@ -201,6 +238,7 @@ def select_platform(
         ):
             if record.get(key) not in (None, ""):
                 row[key] = record[key]
+        row["display_name"] = integration_display_name(row)
         rows.append(row)
     return rows
 

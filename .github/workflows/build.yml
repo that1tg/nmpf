@@ -245,6 +245,7 @@ jobs:
 
 
   minecraft-integration:
+    name: "minecraft-integration: ${{ matrix.display_name }}"
     needs: [build, select-platform-versions]
     runs-on: ubuntu-latest
     timeout-minutes: 20

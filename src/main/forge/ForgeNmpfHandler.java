@@ -1,7 +1,9 @@
 package io.github.that1tg.nmpf.platform.forge;
 
 import io.github.that1tg.nmpf.bootstrap.NmpfBootstrap;
-import com.google.common.eventbus.Subscribe;
+import net.minecraftforge.fml.common.event.FMLServerStartedEvent;
+import net.minecraftforge.fml.common.event.FMLServerStoppingEvent;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -38,21 +40,15 @@ public final class ForgeNmpfHandler {
                             NmpfBootstrap.getBoolean("io.github.that1tg.nmpf.core.NmpfRuntime", "hideWanIp"))));
             Class<?> commonHandler=Class.forName("net.minecraftforge.fml.common.FMLCommonHandler");
             Object common=commonHandler.getMethod("instance").invoke(null);
-            // FMLEvents are dispatched on each mod container's event bus, not
-            // FMLCommonHandler's global bus. Resolve NMPF by mod id so this is
-            // also safe during the mod instance's constructor.
-            Object container=commonHandler.getMethod("findContainerFor",Object.class)
-                    .invoke(common,"nmpf");
-            if (container==null) {
-                throw new IllegalStateException("Forge could not resolve NMPF's mod container.");
+            // The FML lifecycle events are posted to FMLCommonHandler's
+            // global event bus. Its subscriber scanner requires Forge's
+            // @SubscribeEvent annotation and the concrete event parameter
+            // types declared below.
+            Object eventBus=commonHandler.getMethod("bus").invoke(common);
+            if (eventBus==null) {
+                throw new IllegalStateException("Forge has not initialized the FML lifecycle event bus.");
             }
-            java.lang.reflect.Field eventBusField=container.getClass().getDeclaredField("eventBus");
-            eventBusField.setAccessible(true);
-            Object modEventBus=eventBusField.get(container);
-            if (modEventBus==null) {
-                throw new IllegalStateException("Forge has not initialized NMPF's lifecycle event bus.");
-            }
-            modEventBus.getClass().getMethod("register",Object.class).invoke(modEventBus,this);
+            eventBus.getClass().getMethod("register",Object.class).invoke(eventBus,this);
             legacyFml=true;
             return true;
         } catch (ReflectiveOperationException error) {
@@ -60,11 +56,14 @@ public final class ForgeNmpfHandler {
         }
     }
 
-    @Subscribe
-    public void onLegacyFmlEvent(Object event) {
-        String name=event.getClass().getSimpleName();
-        if ("FMLServerStartedEvent".equals(name)) startServer(event);
-        else if ("FMLServerStoppingEvent".equals(name)) stopServer();
+    @SubscribeEvent
+    public void onServerStarted(FMLServerStartedEvent event) {
+        startServer(event);
+    }
+
+    @SubscribeEvent
+    public void onServerStopping(FMLServerStoppingEvent event) {
+        stopServer();
     }
 
     private void registerModernClientConfig() {

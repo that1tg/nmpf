@@ -29,6 +29,42 @@ def release_records():
 
 
 class SelectPlatformTests(unittest.TestCase):
+    def test_integration_display_names_show_only_relevant_versions(self):
+        cases = [
+            ({"type": "VELOCITY", "version": "3.4.0"}, "Velocity, 3.4.0"),
+            ({"type": "BUNGEECORD", "version": "821"}, "BungeeCord, 821"),
+            ({"type": "PAPER", "version": "1.20.4"}, "Paper, 1.20.4"),
+            ({"type": "FABRIC", "version": "26.4.1",
+              "fabric_loader_version": "0.20.1"}, "Fabric, 26.4.1, 0.20.1"),
+            ({"type": "FORGE", "version": "1.8.9",
+              "forge_version": "11.15.1.2318"}, "Forge, 1.8.9, 11.15.1.2318"),
+            ({"type": "QUILT", "version": "1.21.1",
+              "quilt_loader_version": "0.29.2"}, "Quilt, 1.21.1, 0.29.2"),
+            ({"type": "NEOFORGE", "version": "1.21.1",
+              "neoforge_version": "21.1.207"}, "NeoForge, 1.21.1, 21.1.207"),
+            ({"type": "SPONGECUSTOM", "version": "1.21.10"},
+             "Sponge, 1.21.10"),
+        ]
+        for row, expected in cases:
+            with self.subTest(row=row):
+                self.assertEqual(selector.integration_display_name(row), expected)
+
+    def test_selected_matrix_rows_include_display_name(self):
+        records = release_records()
+        with patch.object(
+            selector.random, "SystemRandom", return_value=FixedRandom()
+        ):
+            rows = selector.select_platform(
+                "fabric",
+                "FABRIC",
+                [
+                    {**record, "fabric_loader_version": "0.20.1"}
+                    for record in records
+                ],
+                directory="mods",
+            )
+        self.assertEqual(rows[0]["display_name"], "Fabric, 1.2, 0.20.1")
+
     def test_future_minecraft_version_families_are_not_rejected(self):
         self.assertEqual(
             selector.java_image("27.1"),
