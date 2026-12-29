@@ -2,7 +2,9 @@
 """Build a deterministic universal JAR with a compressed nested runtime JAR."""
 import binascii
 import io
+import math
 import os
+import random
 import struct
 import sys
 import tempfile
@@ -268,7 +270,28 @@ def optimize_entry_order(entries):
         left, right = best_pair
         current[left], current[right] = current[right], current[left]
         current_size = best_size
-    return current
+    # Escape local minima with a fixed-seed annealing pass over stored entries.
+    # The same input always produces the same JAR ordering and byte-for-byte output.
+    rng = random.Random(0x4E4D5046)
+    best = current[:]
+    best_size = current_size
+    stored_group = groups[1]
+    if len(stored_group) > 1:
+        for iteration in range(25000):
+            left, right = rng.sample(stored_group, 2)
+            candidate = current[:]
+            candidate[left], candidate[right] = candidate[right], candidate[left]
+            candidate_size = outer_deflate_size(build_jar(candidate))
+            temperature = 16.0 * (1.0 - iteration / 25000.0) + 0.2
+            if candidate_size <= current_size or rng.random() < math.exp(
+                (current_size - candidate_size) / temperature
+            ):
+                current = candidate
+                current_size = candidate_size
+            if current_size < best_size:
+                best = current[:]
+                best_size = current_size
+    return best
 
 
 def compress_jar(path, mapping_path=None):
