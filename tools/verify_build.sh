@@ -252,7 +252,7 @@ grep -Fq 'LocalVariableTypeTable:' <<< "$sponge_code"
 grep -Fq 'StartedEngineEvent<Lorg/spongepowered/api/Server;>;' <<< "$sponge_code"
 grep -Fq 'StoppingEngineEvent<Lorg/spongepowered/api/Server;>;' <<< "$sponge_code"
 # Forge 1.8-1.12 lifecycle discovery requires typed Forge event subscribers.
-forge_handler_source="$root/src/main/forge/ForgeNmpfHandler.java"
+forge_handler_source="src/main/forge/ForgeNmpfHandler.java"
 grep -Fq 'FMLCommonHandler' "$forge_handler_source"
 grep -Fq 'commonHandler.getMethod("bus")' "$forge_handler_source"
 grep -Fq '@SubscribeEvent' "$forge_handler_source"
