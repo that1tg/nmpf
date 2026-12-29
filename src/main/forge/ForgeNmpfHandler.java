@@ -3,7 +3,7 @@ package io.github.that1tg.nmpf.platform.forge;
 import io.github.that1tg.nmpf.bootstrap.NmpfBootstrap;
 import net.minecraftforge.fml.common.event.FMLServerStartedEvent;
 import net.minecraftforge.fml.common.event.FMLServerStoppingEvent;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import com.google.common.eventbus.Subscribe;
 import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -41,8 +41,8 @@ public final class ForgeNmpfHandler {
             Class<?> commonHandler=Class.forName("net.minecraftforge.fml.common.FMLCommonHandler");
             Object common=commonHandler.getMethod("instance").invoke(null);
             // The FML lifecycle events are posted to FMLCommonHandler's
-            // global event bus. Its subscriber scanner requires Forge's
-            // @SubscribeEvent annotation and the concrete event parameter
+            // global Guava event bus. Its subscriber scanner requires Guava's
+            // @Subscribe annotation and the concrete lifecycle event parameter
             // types declared below.
             Object eventBus=commonHandler.getMethod("bus").invoke(common);
             if (eventBus==null) {
@@ -56,12 +56,12 @@ public final class ForgeNmpfHandler {
         }
     }
 
-    @SubscribeEvent
+    @Subscribe
     public void onServerStarted(FMLServerStartedEvent event) {
         startServer(event);
     }
 
-    @SubscribeEvent
+    @Subscribe
     public void onServerStopping(FMLServerStoppingEvent event) {
         stopServer();
     }

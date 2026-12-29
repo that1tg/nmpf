@@ -164,9 +164,9 @@
 # methods invoked by loader event buses; shrink everything else.
 -keep,allowobfuscation class io.github.that1tg.nmpf.platform.forge.ForgeNmpfHandler {
     public <init>();
-    @net.minecraftforge.fml.common.eventhandler.SubscribeEvent
+    @com.google.common.eventbus.Subscribe
     public void onServerStarted(net.minecraftforge.fml.common.event.FMLServerStartedEvent);
-    @net.minecraftforge.fml.common.eventhandler.SubscribeEvent
+    @com.google.common.eventbus.Subscribe
     public void onServerStopping(net.minecraftforge.fml.common.event.FMLServerStoppingEvent);
 }
 -keep,allowobfuscation class io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpfHandler {

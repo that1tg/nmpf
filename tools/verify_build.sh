@@ -144,7 +144,7 @@ grep -Fq 'modid="nmpf"' <<< "$forge_code"
 
 grep -Fq "$forge_gui" <<< "$forge_code"
 forge_handler_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$forge_handler")"
-grep -Fq 'net.minecraftforge.fml.common.eventhandler.SubscribeEvent' <<< "$forge_handler_code"
+grep -Fq 'com.google.common.eventbus.Subscribe' <<< "$forge_handler_code"
 grep -Fq 'FMLServerStartedEvent' <<< "$forge_handler_code"
 grep -Fq 'FMLServerStoppingEvent' <<< "$forge_handler_code"
 grep -Fq 'FMLCommonHandler' <<< "$forge_handler_code"
@@ -257,11 +257,15 @@ grep -Fq 'org.spongepowered.api.Server' <<< "$sponge_code"
 grep -Fq 'LocalVariableTypeTable:' <<< "$sponge_code"
 grep -Fq 'StartedEngineEvent<Lorg/spongepowered/api/Server;>;' <<< "$sponge_code"
 grep -Fq 'StoppingEngineEvent<Lorg/spongepowered/api/Server;>;' <<< "$sponge_code"
-# Forge 1.8-1.12 lifecycle discovery requires typed Forge event subscribers.
+# Forge 1.8-1.12 lifecycle events use Guava's FMLCommonHandler event bus.
 forge_handler_source="src/main/forge/ForgeNmpfHandler.java"
 grep -Fq 'FMLCommonHandler' "$forge_handler_source"
 grep -Fq 'commonHandler.getMethod("bus")' "$forge_handler_source"
-grep -Fq '@SubscribeEvent' "$forge_handler_source"
+grep -Fq '@Subscribe' "$forge_handler_source"
+if grep -Fq '@SubscribeEvent' "$forge_handler_source"; then
+  echo "FML lifecycle handlers must use Guava @Subscribe on FMLCommonHandler.bus()."
+  exit 1
+fi
 grep -Fq 'onServerStarted(FMLServerStartedEvent event)' "$forge_handler_source"
 grep -Fq 'onServerStopping(FMLServerStoppingEvent event)' "$forge_handler_source"
 if grep -Fq 'onLegacyFmlEvent(Object event)' "$forge_handler_source"; then
