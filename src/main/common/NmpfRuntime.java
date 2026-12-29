@@ -206,8 +206,8 @@ public final class NmpfRuntime {
             for (int i = 0; i < trimmed.length(); i++) {
                 char current = trimmed.charAt(i);
                 if (quote != 0) {
-                    if (current == quote && (i == 0 || trimmed.charAt(i - 1) != '\\\\')) quote = 0;
-                } else if (current == '\\'' || current == '"') {
+                    if (current == quote && (i == 0 || trimmed.charAt(i - 1) != 92)) quote = 0;
+                } else if (current == 39 || current == 34) {
                     quote = current;
                 } else if (current == ':' || current == '=') {
                     delimiter = i;
@@ -222,8 +222,8 @@ public final class NmpfRuntime {
             for (int i = 0; i < value.length(); i++) {
                 char current = value.charAt(i);
                 if (quote != 0) {
-                    if (current == quote && (i == 0 || value.charAt(i - 1) != '\\\\')) quote = 0;
-                } else if (current == '\\'' || current == '"') {
+                    if (current == quote && (i == 0 || value.charAt(i - 1) != 92)) quote = 0;
+                } else if (current == 39 || current == 34) {
                     quote = current;
                 } else if (current == '#' || current == '!') {
                     comment = i;
@@ -233,7 +233,7 @@ public final class NmpfRuntime {
             if (comment >= 0) value = value.substring(0, comment).trim();
             if (value.length() >= 2) {
                 char first = value.charAt(0);
-                if ((first == '\\'' || first == '"') && value.charAt(value.length() - 1) == first)
+                if ((first == 39 || first == 34) && value.charAt(value.length() - 1) == first)
                     value = value.substring(1, value.length() - 1).trim();
             }
             settings.put(key, value);
