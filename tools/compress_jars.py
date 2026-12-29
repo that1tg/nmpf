@@ -351,12 +351,12 @@ def optimize_entry_order(entries):
     best_size = current_size
     search_group = groups[0]
     if len(search_group) > 1:
-        for iteration in range(25000):
+        for iteration in range(100000):
             left, right = rng.sample(search_group, 2)
             candidate = current[:]
             candidate[left], candidate[right] = candidate[right], candidate[left]
             candidate_size = outer_deflate_size(build_jar(candidate))
-            temperature = 16.0 * (1.0 - iteration / 25000.0) + 0.2
+            temperature = 16.0 * (1.0 - iteration / 100000.0) + 0.2
             if candidate_size <= current_size or rng.random() < math.exp(
                 (current_size - candidate_size) / temperature
             ):
