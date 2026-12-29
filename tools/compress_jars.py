@@ -31,7 +31,6 @@ OUTER_CLASS_ORIGINALS = (
     "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory",
     "io.github.that1tg.nmpf.platform.forge.ForgeNmpf",
     "io.github.that1tg.nmpf.platform.fabric.FabricNmpf",
-    "io.github.that1tg.nmpf.platform.fabric.FabricModMenu",
     "io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf",
 )
 RUNTIME_MANIFEST_ORIGINALS = (
@@ -45,6 +44,7 @@ RUNTIME_MANIFEST_ORIGINALS = (
 STORED_CLASS_ORIGINALS = (
     "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf",
     "io.github.that1tg.nmpf.platform.fabric.FabricNmpf",
+    "io.github.that1tg.nmpf.platform.fabric.FabricModMenu",
     "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory",
     "io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf",
     "io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf",
