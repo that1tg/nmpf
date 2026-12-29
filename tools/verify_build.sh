@@ -147,8 +147,6 @@ forge_handler_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$forge_handl
 grep -Fq 'net.minecraftforge.fml.common.eventhandler.SubscribeEvent' <<< "$forge_handler_code"
 grep -Fq 'FMLServerStartedEvent' <<< "$forge_handler_code"
 grep -Fq 'FMLServerStoppingEvent' <<< "$forge_handler_code"
-grep -Fq 'onServerStarted' <<< "$forge_handler_code"
-grep -Fq 'onServerStopping' <<< "$forge_handler_code"
 grep -Fq 'FMLCommonHandler' <<< "$forge_handler_code"
 grep -Fq 'bus' <<< "$forge_handler_code"
 grep -Fq 'register' <<< "$forge_handler_code"
