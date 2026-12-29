@@ -129,9 +129,9 @@ jobs:
           jars=(universal/NMPF-*.jar)
           test "${#jars[@]}" -eq 1
           size="$(stat -c %s "${jars[0]}")"
-          echo "Universal JAR size: $size bytes (limit <50,000)"
-          if (( size >= 50000 )); then
-            echo "::error::Universal JAR exceeds the 50,000-byte limit."
+          echo "Universal JAR size: $size bytes (limit <49,500)"
+          if (( size >= 49500 )); then
+            echo "::error::Universal JAR exceeds the 49,500-byte limit."
             exit 1
           fi
           artifact_size="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[] | select(.name == "NMPF-${{ needs.build.outputs.version }}.zip") | .size_in_bytes' | head -n 1)"
