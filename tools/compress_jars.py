@@ -35,6 +35,34 @@ OUTER_CLASS_ORIGINALS = (
     "io.github.that1tg.nmpf.platform.fabric.FabricNmpf",
     "io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf",
 )
+RUNTIME_CLASS_ORDER_ORIGINALS = (
+    "io.github.that1tg.nmpf.core.NmpfRuntime",
+    "io.github.that1tg.nmpflib.internal.UpnpIgdClient",
+    "io.github.that1tg.nmpflib.NmpfClient",
+    "io.github.that1tg.nmpflib.internal.GatewayDiscovery",
+    "io.github.that1tg.nmpflib.internal.DefaultGatewayResolver",
+    "io.github.that1tg.nmpf.core.NmpfHostReport",
+    "io.github.that1tg.nmpflib.internal.PcpClient",
+    "io.github.that1tg.nmpflib.internal.DatagramSupport",
+    "io.github.that1tg.nmpflib.NmpfException",
+    "io.github.that1tg.nmpflib.internal.DefaultGatewayResolver$GatewayRoute",
+    "io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig",
+    "io.github.that1tg.nmpflib.PortMappingRequest",
+    "io.github.that1tg.nmpflib.internal.UpnpIgdClient$Service",
+    "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeConfigScreen",
+    "io.github.that1tg.nmpflib.internal.NatPmpClient",
+    "io.github.that1tg.nmpflib.MappingProtocol",
+    "io.github.that1tg.nmpflib.TransportProtocol",
+    "io.github.that1tg.nmpf.core.NmpfRuntime$MappedPort",
+    "io.github.that1tg.nmpflib.GatewayInfo",
+    "io.github.that1tg.nmpf.platform.fabric.FabricNmpfHandler",
+    "io.github.that1tg.nmpf.core.NmpfConfigScreen",
+    "io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpfHandler",
+    "io.github.that1tg.nmpflib.PortMappingResult",
+    "io.github.that1tg.nmpf.platform.forge.ForgeNmpfHandler",
+    "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactoryHandler",
+    "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen",
+)
 RUNTIME_MANIFEST_ORIGINALS = (
     "io.github.that1tg.nmpf.core.NmpfRuntime",
     "io.github.that1tg.nmpf.core.NmpfConfigScreen",
@@ -230,8 +258,15 @@ def build_runtime_bundle(class_entries, mapping):
         raise RuntimeError("Missing nested runtime classes: " + ", ".join(sorted(missing)))
 
     nested = io.BytesIO()
+    runtime_order = tuple(
+        mapped_class_path(name, mapping) for name in RUNTIME_CLASS_ORDER_ORIGINALS
+    )
+    if len(runtime_order) != len(class_entries) or set(runtime_order) != set(class_entries):
+        runtime_order = tuple(sorted(
+            class_entries, key=lambda name: (-len(class_entries[name]), name)
+        ))
     with zipfile.ZipFile(nested, "w", compression=zipfile.ZIP_STORED) as archive:
-        for name in sorted(class_entries, key=lambda name: (-len(class_entries[name]), name)):
+        for name in runtime_order:
             info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
             info.compress_type = zipfile.ZIP_STORED
             info.create_system = 3
