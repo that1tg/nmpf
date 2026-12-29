@@ -154,8 +154,10 @@ def strip_signature_attributes(data):
         index += 1
 
     output = bytearray(data[:offset])
+    output.extend(data[offset:offset + 6])
     cursor = offset + 6
     interfaces = struct.unpack_from(">H", data, cursor)[0]
+    output.extend(data[cursor:cursor + 2 + interfaces * 2])
     cursor += 2 + interfaces * 2
 
     def copy_members(cursor, count):
