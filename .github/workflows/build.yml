@@ -243,8 +243,8 @@ jobs:
           java -Xverify:all -cp "$jar:." CompatibilitySmoke "$jar"
 
 
-  minecraft-integration:
-    name: "${{ matrix.display_name }}"
+  server-test:
+    name: "Server: ${{ matrix.display_name }}"
     needs: [build, select-platform-versions]
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -307,37 +307,3 @@ jobs:
           QUILT_LOADER_VERSION: ${{ matrix.quilt_loader_version }}
           MODRINTH_PROJECTS: ${{ matrix.modrinth_projects }}
         run: bash tools/test_server_worker.sh
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, select-platform-versions, size-check, compatibility, minecraft-integration]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - name: Download all release JAR artifacts
-        uses: actions/download-artifact@v4
-        with:
-          pattern: NMPF-*.zip
-          path: release-artifacts
-          merge-multiple: true
-
-      - name: Publish versioned GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          shopt -s nullglob
-          assets=(release-artifacts/*.jar)
-          if (( ${#assets[@]} != 1 )); then
-            echo "::error::Expected exactly one universal NMPF JAR; found ${#assets[@]}."
-            printf '%s\n' "${assets[@]}"
-            exit 1
-          fi
-          tag="$GITHUB_REF_NAME"
-          title="NMPF $tag"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" "${assets[@]}" --clobber
-          else
-            gh release create "$tag" "${assets[@]}" --title "$title" --generate-notes
-          fi
-
