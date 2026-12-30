@@ -111,6 +111,8 @@
     public static java.lang.Object call(java.lang.String,java.lang.String,java.lang.Class[],java.lang.Object[]);
     public static boolean getBoolean(java.lang.String,java.lang.String);
     public static void setBoolean(java.lang.String,java.lang.String,boolean);
+    public static java.lang.String getString(java.lang.String,java.lang.String);
+    public static void setString(java.lang.String,java.lang.String,java.lang.String);
     public static java.lang.Object createNestedHandler(java.lang.String);
     public static java.lang.Object createNestedHandler(java.lang.String,java.lang.Class[],java.lang.Object[]);
     public static java.lang.Object invokeNested(java.lang.Object,java.lang.String,java.lang.Class[],java.lang.Object[]);
@@ -119,6 +121,12 @@
 # Preserve only methods reached reflectively in the nested runtime.
 -keep,allowobfuscation class io.github.that1tg.nmpf.core.NmpfRuntime {
     public static volatile boolean hideWanIp;
+    public static volatile java.lang.String javaPortOption;
+    public static volatile java.lang.String geyserPortOption;
+    public static volatile java.lang.String otherServicesOption;
+    public static volatile java.lang.String gatewayOption;
+    public static volatile java.lang.String protocolOption;
+    public static volatile boolean closePortsOnStopOption;
     public static synchronized void loadClientOptions(java.nio.file.Path);
     public static synchronized void saveClientOptions();
     public <init>(java.nio.file.Path,java.util.logging.Logger,java.lang.Object);

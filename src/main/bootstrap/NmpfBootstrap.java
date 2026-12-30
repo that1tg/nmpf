@@ -69,6 +69,23 @@ public final class NmpfBootstrap {
         }
     }
 
+    public static String getString(String className, String fieldName) {
+        try {
+            Object value = type(className).getField(fieldName).get(null);
+            return value == null ? "" : String.valueOf(value);
+        } catch (Exception error) {
+            throw failure("read " + fieldName, error);
+        }
+    }
+
+    public static void setString(String className, String fieldName, String value) {
+        try {
+            type(className).getField(fieldName).set(null, value == null ? "" : value);
+        } catch (Exception error) {
+            throw failure("update " + fieldName, error);
+        }
+    }
+
     public static Object createNestedHandler(String name) {
         return createNestedHandler(name, new Class<?>[0]);
     }

@@ -9,5 +9,6 @@ public class Configuration {
     public void save() {}
     public boolean hasChanged() { return false; }
     public Property get(String category,String key,boolean defaultValue,String comment) { return new Property(); }
+    public Property get(String category,String key,String defaultValue,String comment) { return new Property(); }
     public ConfigCategory getCategory(String category) { return new ConfigCategory(); }
 }

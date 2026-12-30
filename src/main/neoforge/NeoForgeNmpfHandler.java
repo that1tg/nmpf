@@ -13,37 +13,51 @@ import java.nio.file.Path;
 
 /** NeoForge config and server lifecycle implementation loaded from the nested runtime. */
 public final class NeoForgeNmpfHandler {
-    private static final ModConfigSpec CLIENT_SPEC;
-    private static final ModConfigSpec.BooleanValue HIDE_WAN_IP;
-    static {
-        ModConfigSpec.Builder builder=new ModConfigSpec.Builder();
-        HIDE_WAN_IP=builder.define("hideWanIp",false);
-        CLIENT_SPEC=builder.build();
-    }
+    private final Path directory = FMLPaths.CONFIGDIR.get().resolve("nmpf");
+    private final ModConfigSpec clientSpec;
+    private final ModConfigSpec.BooleanValue hideWanIp;
+    private final ModConfigSpec.BooleanValue closePortsOnStop;
+    private final ModConfigSpec.ConfigValue<String> gateway;
+    private final ModConfigSpec.ConfigValue<String> protocol;
+    private final ModConfigSpec.ConfigValue<String> javaPort;
+    private final ModConfigSpec.ConfigValue<String> geyserPort;
+    private final ModConfigSpec.ConfigValue<String> otherServices;
     private final Path directory=FMLPaths.CONFIGDIR.get().resolve("nmpf");
 
     public NeoForgeNmpfHandler(ModContainer container) {
-        registerClientConfig(container);
+        String runtime = "io.github.that1tg.nmpf.core.NmpfRuntime";
+        NmpfBootstrap.call(runtime, "loadClientOptions", new Class<?>[] { Path.class }, directory);
+        ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
+        hideWanIp = builder.define("hideWanIp", NmpfBootstrap.getBoolean(runtime, "hideWanIp"));
+        closePortsOnStop = builder.define("closePortsOnStop",
+                NmpfBootstrap.getBoolean(runtime, "closePortsOnStopOption"));
+        gateway = builder.define("gateway", NmpfBootstrap.getString(runtime, "gatewayOption"));
+        protocol = builder.define("protocol", NmpfBootstrap.getString(runtime, "protocolOption"));
+        javaPort = builder.define("javaPort", NmpfBootstrap.getString(runtime, "javaPortOption"));
+        geyserPort = builder.define("geyserPort", NmpfBootstrap.getString(runtime, "geyserPortOption"));
+        otherServices = builder.define("otherServices", NmpfBootstrap.getString(runtime, "otherServicesOption"));
+        clientSpec = builder.build();
+        registerClientConfig(container, clientSpec);
         registerClientScreen(container);
         NeoForge.EVENT_BUS.addListener((ServerStartedEvent event)->startServer(event));
         NeoForge.EVENT_BUS.addListener((ServerStoppingEvent event)->stopServer());
     }
 
-    private static void registerClientConfig(ModContainer container) {
-        if (invokeConfigRegistration(container)) return;
+    private static void registerClientConfig(ModContainer container, ModConfigSpec spec) {
+        if (invokeConfigRegistration(container, spec)) return;
         try {
-            Class<?> loadingContext=Class.forName("net.neoforged.fml.ModLoadingContext");
-            Object context=loadingContext.getMethod("get").invoke(null);
-            invokeConfigRegistration(context);
+            Class<?> loadingContext = Class.forName("net.neoforged.fml.ModLoadingContext");
+            Object context = loadingContext.getMethod("get").invoke(null);
+            invokeConfigRegistration(context, spec);
         } catch (Throwable ignored) {}
     }
 
-    private static boolean invokeConfigRegistration(Object target) {
-        if (target==null) return false;
-        for (Method method:target.getClass().getMethods()) {
-            if (!"registerConfig".equals(method.getName()) || method.getParameterTypes().length!=2) continue;
+    private static boolean invokeConfigRegistration(Object target, ModConfigSpec spec) {
+        if (target == null) return false;
+        for (Method method : target.getClass().getMethods()) {
+            if (!"registerConfig".equals(method.getName()) || method.getParameterTypes().length != 2) continue;
             try {
-                method.invoke(target,ModConfig.Type.CLIENT,CLIENT_SPEC);
+                method.invoke(target, ModConfig.Type.CLIENT, spec);
                 return true;
             } catch (Throwable ignored) {}
         }
@@ -70,9 +84,20 @@ public final class NeoForgeNmpfHandler {
     }
 
     private void startServer(Object event) {
-        if (isClient()) NmpfBootstrap.setBoolean("io.github.that1tg.nmpf.core.NmpfRuntime", "hideWanIp", HIDE_WAN_IP.get());
-        else NmpfBootstrap.setBoolean("io.github.that1tg.nmpf.core.NmpfRuntime", "hideWanIp", false);
-        NmpfBootstrap.start(directory,serverFrom(event));
+        if (isClient()) {
+            String runtime = "io.github.that1tg.nmpf.core.NmpfRuntime";
+            NmpfBootstrap.setBoolean(runtime, "hideWanIp", hideWanIp.get());
+            NmpfBootstrap.setBoolean(runtime, "closePortsOnStopOption", closePortsOnStop.get());
+            NmpfBootstrap.setString(runtime, "gatewayOption", gateway.get());
+            NmpfBootstrap.setString(runtime, "protocolOption", protocol.get());
+            NmpfBootstrap.setString(runtime, "javaPortOption", javaPort.get());
+            NmpfBootstrap.setString(runtime, "geyserPortOption", geyserPort.get());
+            NmpfBootstrap.setString(runtime, "otherServicesOption", otherServices.get());
+            NmpfBootstrap.call(runtime, "saveClientOptions", new Class<?>[0]);
+        } else {
+            NmpfBootstrap.setBoolean("io.github.that1tg.nmpf.core.NmpfRuntime", "hideWanIp", false);
+        }
+        NmpfBootstrap.start(directory, serverFrom(event));
     }
     private void stopServer() {
         NmpfBootstrap.stop();

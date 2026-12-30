@@ -9,6 +9,12 @@ import java.util.function.Consumer;
 /** Reflective lifecycle bridge for the Forge 1.8 through current Forge generations. */
 public final class ForgeNmpfHandler {
     private Object modernHideWanIpValue;
+    private Object modernClosePortsOnStopValue;
+    private Object modernGatewayValue;
+    private Object modernProtocolValue;
+    private Object modernJavaPortValue;
+    private Object modernGeyserPortValue;
+    private Object modernOtherServicesValue;
     private boolean legacyFml;
 
     private static final String[] SERVER_EVENT_CLASS_PREFIXES={
@@ -53,39 +59,95 @@ public final class ForgeNmpfHandler {
 
     private void registerModernClientConfig() {
         try {
-            Class<?> builderType=Class.forName("net.minecraftforge.common.ForgeConfigSpec$Builder");
-            Object builder=builderType.getConstructor().newInstance();
-            modernHideWanIpValue=builderType.getMethod("define",String.class,boolean.class)
-                    .invoke(builder,"hideWanIp",NmpfBootstrap.getBoolean("io.github.that1tg.nmpf.core.NmpfRuntime", "hideWanIp"));
-            Object clientSpec=builderType.getMethod("build").invoke(builder);
+            Class<?> builderType = Class.forName("net.minecraftforge.common.ForgeConfigSpec$Builder");
+            Object builder = builderType.getConstructor().newInstance();
+            Method defineBoolean = builderType.getMethod("define", String.class, boolean.class);
+            Method defineString = builderType.getMethod("define", String.class, String.class);
+            String runtime = "io.github.that1tg.nmpf.core.NmpfRuntime";
+            modernHideWanIpValue = defineBoolean.invoke(builder, "hideWanIp",
+                    NmpfBootstrap.getBoolean(runtime, "hideWanIp"));
+            modernClosePortsOnStopValue = defineBoolean.invoke(builder, "closePortsOnStop",
+                    NmpfBootstrap.getBoolean(runtime, "closePortsOnStopOption"));
+            modernGatewayValue = defineString.invoke(builder, "gateway",
+                    NmpfBootstrap.getString(runtime, "gatewayOption"));
+            modernProtocolValue = defineString.invoke(builder, "protocol",
+                    NmpfBootstrap.getString(runtime, "protocolOption"));
+            modernJavaPortValue = defineString.invoke(builder, "javaPort",
+                    NmpfBootstrap.getString(runtime, "javaPortOption"));
+            modernGeyserPortValue = defineString.invoke(builder, "geyserPort",
+                    NmpfBootstrap.getString(runtime, "geyserPortOption"));
+            modernOtherServicesValue = defineString.invoke(builder, "otherServices",
+                    NmpfBootstrap.getString(runtime, "otherServicesOption"));
+            Object clientSpec = builderType.getMethod("build").invoke(builder);
 
-            Object context=null;
-            String[] contextClasses={
+            Object context = null;
+            String[] contextClasses = {
                     "net.minecraftforge.fml.ModLoadingContext",
                     "net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext"
             };
-            for (String contextName:contextClasses) {
+            for (String contextName : contextClasses) {
                 try {
-                    Class<?> contextType=Class.forName(contextName);
-                    context=contextType.getMethod("get").invoke(null);
-                    if (context!=null) break;
+                    Class<?> contextType = Class.forName(contextName);
+                    context = contextType.getMethod("get").invoke(null);
+                    if (context != null) break;
                 } catch (ReflectiveOperationException ignored) {}
             }
-            if (context==null) return;
-
-            Class<?> configType=Class.forName("net.minecraftforge.fml.config.ModConfig$Type");
-            Object clientType=Enum.valueOf((Class)configType,"CLIENT");
-            for (Method method:context.getClass().getMethods()) {
-                Class<?>[] parameters=method.getParameterTypes();
-                if (!"registerConfig".equals(method.getName()) || parameters.length!=2
-                        || !parameters[0].isInstance(clientType)
-                        || !parameters[1].isInstance(clientSpec)) continue;
-                method.invoke(context,clientType,clientSpec);
+            if (context == null) {
+                clearModernConfigValues();
                 return;
             }
-            modernHideWanIpValue=null;
+
+            Class<?> configType = Class.forName("net.minecraftforge.fml.config.ModConfig$Type");
+            Object clientType = Enum.valueOf((Class) configType, "CLIENT");
+            for (Method method : context.getClass().getMethods()) {
+                Class<?>[] parameters = method.getParameterTypes();
+                if (!"registerConfig".equals(method.getName()) || parameters.length != 2
+                        || !parameters[0].isInstance(clientType)
+                        || !parameters[1].isInstance(clientSpec)) continue;
+                method.invoke(context, clientType, clientSpec);
+                return;
+            }
+            clearModernConfigValues();
         } catch (ReflectiveOperationException | LinkageError error) {
-            modernHideWanIpValue=null;
+            clearModernConfigValues();
+        }
+    }
+
+    private void clearModernConfigValues() {
+        modernHideWanIpValue = null;
+        modernClosePortsOnStopValue = null;
+        modernGatewayValue = null;
+        modernProtocolValue = null;
+        modernJavaPortValue = null;
+        modernGeyserPortValue = null;
+        modernOtherServicesValue = null;
+    }
+
+    private void applyModernClientConfig() {
+        String runtime = "io.github.that1tg.nmpf.core.NmpfRuntime";
+        NmpfBootstrap.setBoolean(runtime, "hideWanIp", readBooleanValue(modernHideWanIpValue));
+        NmpfBootstrap.setBoolean(runtime, "closePortsOnStopOption", readBooleanValue(modernClosePortsOnStopValue));
+        NmpfBootstrap.setString(runtime, "gatewayOption", readStringValue(modernGatewayValue));
+        NmpfBootstrap.setString(runtime, "protocolOption", readStringValue(modernProtocolValue));
+        NmpfBootstrap.setString(runtime, "javaPortOption", readStringValue(modernJavaPortValue));
+        NmpfBootstrap.setString(runtime, "geyserPortOption", readStringValue(modernGeyserPortValue));
+        NmpfBootstrap.setString(runtime, "otherServicesOption", readStringValue(modernOtherServicesValue));
+        NmpfBootstrap.call(runtime, "saveClientOptions", new Class<?>[0]);
+    }
+
+    private static boolean readBooleanValue(Object value) {
+        try { return Boolean.TRUE.equals(value.getClass().getMethod("get").invoke(value)); }
+        catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("Could not read Forge client setting.", error);
+        }
+    }
+
+    private static String readStringValue(Object value) {
+        try {
+            Object result = value.getClass().getMethod("get").invoke(value);
+            return result == null ? "" : String.valueOf(result);
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("Could not read Forge client setting.", error);
         }
     }
 
@@ -165,17 +227,11 @@ public final class ForgeNmpfHandler {
                     NmpfBootstrap.call("io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig", "load",
                             new Class<?>[] { boolean.class },
                             NmpfBootstrap.getBoolean("io.github.that1tg.nmpf.core.NmpfRuntime", "hideWanIp"))));
-        } else if (modernHideWanIpValue!=null) {
-            if (isClientDist()) {
-                try {
-                    NmpfBootstrap.setBoolean("io.github.that1tg.nmpf.core.NmpfRuntime", "hideWanIp", Boolean.TRUE.equals(
-                            modernHideWanIpValue.getClass().getMethod("get").invoke(modernHideWanIpValue)));
-                } catch (ReflectiveOperationException ignored) {}
-            } else {
-                NmpfBootstrap.setBoolean("io.github.that1tg.nmpf.core.NmpfRuntime", "hideWanIp", false);
-            }
+        } else if (modernHideWanIpValue != null) {
+            if (isClientDist()) applyModernClientConfig();
+            else NmpfBootstrap.setBoolean("io.github.that1tg.nmpf.core.NmpfRuntime", "hideWanIp", false);
         }
-        NmpfBootstrap.start(new File("config","nmpf").toPath(),serverFrom(event));
+        NmpfBootstrap.start(new File("config","nmpf").toPath(), serverFrom(event));
     }
 
     private static boolean isClientDist() {
