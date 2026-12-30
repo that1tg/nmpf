@@ -2,7 +2,7 @@ name: Build NMPF Universal JAR
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
     tags: ['v*']
   pull_request:
   workflow_dispatch:
@@ -25,6 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.select.outputs.matrix }}
+      client_matrix: ${{ steps.select.outputs.client_matrix }}
     steps:
       - uses: actions/checkout@v4
       - name: Test dynamic release-selection rules
@@ -307,3 +308,54 @@ jobs:
           QUILT_LOADER_VERSION: ${{ matrix.quilt_loader_version }}
           MODRINTH_PROJECTS: ${{ matrix.modrinth_projects }}
         run: bash tools/test_server_worker.sh
+  client-test:
+    name: "${{ matrix.display_name }}"
+    needs: [build, select-platform-versions]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include: ${{ fromJson(needs.select-platform-versions.outputs.client_matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java for Minecraft ${{ matrix.version }}
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+
+      - name: Install client tooling
+        run: |
+          python3 -m venv "$RUNNER_TEMP/nmpf-venv"
+          "$RUNNER_TEMP/nmpf-venv/bin/pip" install minecraft-launcher-lib==8.0
+          echo "$RUNNER_TEMP/nmpf-venv/bin" >> "$GITHUB_PATH"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: NMPF-${{ needs.build.outputs.version }}.zip
+          path: universal
+
+      - name: Install client loader and validate NMPF packaging
+        env:
+          CLIENT_TYPE: ${{ matrix.type }}
+          CLIENT_VERSION: ${{ matrix.version }}
+          CLIENT_JAVA: ${{ matrix.java }}
+          FORGE_VERSION: ${{ matrix.forge_version }}
+          NEOFORGE_VERSION: ${{ matrix.neoforge_version }}
+          FABRIC_LOADER_VERSION: ${{ matrix.fabric_loader_version }}
+          QUILT_LOADER_VERSION: ${{ matrix.quilt_loader_version }}
+          UNIVERSAL_DIR: universal
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: python3 tools/test_client_worker.py
+
+      - name: Upload client validation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-test-${{ matrix.type }}-${{ matrix.version }}-${{ matrix.java }}
+          path: ${{ runner.temp }}/nmpf-client-test/**
+          if-no-files-found: ignore
+          retention-days: 7

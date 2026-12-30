@@ -49,6 +49,17 @@ class SelectPlatformTests(unittest.TestCase):
             with self.subTest(row=row):
                 self.assertEqual(selector.integration_display_name(row), expected)
 
+    def test_client_display_names_include_platform_game_and_loader(self):
+        cases = [
+            ({"type": "FABRIC", "version": "26.4-snapshot-10", "fabric_loader_version": "0.20.2"}, "Client: Fabric, 26.4-snapshot-10, 0.20.2"),
+            ({"type": "QUILT", "version": "1.21.1", "quilt_loader_version": "0.29.2"}, "Client: Quilt, 1.21.1, 0.29.2"),
+            ({"type": "FORGE", "version": "1.8.9", "forge_version": "11.15.1.2318"}, "Client: Forge, 1.8.9, 11.15.1.2318"),
+            ({"type": "NEOFORGE", "version": "1.21.1", "neoforge_version": "21.1.207"}, "Client: NeoForge, 1.21.1, 21.1.207"),
+        ]
+        for row, expected in cases:
+            with self.subTest(row=row):
+                self.assertEqual(selector.client_display_name(row), expected)
+
     def test_selected_matrix_rows_include_display_name(self):
         records = release_records()
         with patch.object(

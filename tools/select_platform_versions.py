@@ -162,6 +162,17 @@ def integration_display_name(row: dict) -> str:
     return "Server: " + ", ".join(parts)
 
 
+def client_display_name(row: dict) -> str:
+    """Create the concise label for an unauthenticated Minecraft client test."""
+    labels = {"FABRIC": "Fabric", "QUILT": "Quilt", "FORGE": "Forge", "NEOFORGE": "NeoForge"}
+    platform = labels[str(row["type"])]
+    parts = [platform, str(row["version"])]
+    loader_keys = {"FABRIC": "fabric_loader_version", "QUILT": "quilt_loader_version", "FORGE": "forge_version", "NEOFORGE": "neoforge_version"}
+    loader = row.get(loader_keys[str(row["type"])])
+    if loader not in (None, ""):
+        parts.append(str(loader))
+    return "Client: " + ", ".join(parts)
+
 def select_platform(
     platform: str,
     server_type: str,
@@ -1069,7 +1080,28 @@ def main() -> int:
             if counts["snapshot"] not in (0, 1):
                 raise RuntimeError(f"{platform} produced an invalid snapshot selection count.")
 
+        client_types = {"FABRIC", "QUILT", "FORGE", "NEOFORGE"}
+        client_matrix = []
+        for row in matrix:
+            if row.get("type") not in client_types:
+                continue
+            client = {
+                key: value for key, value in row.items()
+                if key in {
+                    "type", "version", "forge_version", "neoforge_version",
+                    "fabric_loader_version", "quilt_loader_version", "selection", "image",
+                }
+            }
+            client["java"] = java_version_for_image(row["image"])
+            client["display_name"] = client_display_name(client)
+            client_matrix.append(client)
+        if not client_matrix:
+            raise RuntimeError("The dynamically selected client matrix is empty.")
+        if len({row["display_name"] for row in client_matrix}) != len(client_matrix):
+            raise RuntimeError("The dynamically selected client matrix contains duplicate job names.")
+
         print(f"matrix={json.dumps(matrix, separators=(',', ':'))}")
+        print(f"client_matrix={json.dumps(client_matrix, separators=(',', ':'))}")
         print(
             "::notice::Dynamic matrix contains "
             + str(len(matrix))
