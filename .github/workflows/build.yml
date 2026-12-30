@@ -30,6 +30,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Test dynamic release-selection rules
         run: python3 tools/test_select_platform_versions.py
+
+      - name: Test legacy and modern Forge installer metadata
+        run: python3 tools/test_forge_installer.py
       - name: Build the combined Minecraft and proxy integration matrix
         id: select
         env:

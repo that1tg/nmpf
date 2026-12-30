@@ -15,6 +15,7 @@ import zipfile
 from pathlib import Path
 
 import minecraft_launcher_lib
+from forge_installer import read_forge_client_profile
 
 ROOT = Path.cwd()
 RUNNER_TEMP = Path(os.environ.get("RUNNER_TEMP", "/tmp"))
@@ -126,38 +127,16 @@ def install_loader() -> str:
             f"https://maven.minecraftforge.net/net/minecraftforge/forge/{maven_version}/forge-{maven_version}-installer.jar",
             installer,
         )
-        # Forge's installer has no supported headless client-install command.
-        # Validate its published install metadata instead of invoking an
-        # unsupported --installClient option or pretending a game was launched.
-        with zipfile.ZipFile(installer) as archive:
-            bad_member = archive.testzip()
-            if bad_member:
-                raise RuntimeError(f"Forge installer archive is corrupt at {bad_member}")
-            if "install_profile.json" not in archive.namelist():
-                raise RuntimeError("Forge installer is missing install_profile.json.")
-            install_profile = json.loads(
-                archive.read("install_profile.json").decode("utf-8")
-            )
-        version_info = install_profile.get("versionInfo")
-        if not isinstance(version_info, dict):
-            raise RuntimeError("Forge installer has no versionInfo client profile metadata.")
-        profile_id = str(version_info.get("id", ""))
-        inherited = str(version_info.get("inheritsFrom", ""))
-        if not profile_id or GAME_VERSION not in profile_id:
-            raise RuntimeError(
-                f"Forge installer profile {profile_id!r} does not identify Minecraft {GAME_VERSION}."
-            )
-        if inherited and inherited != GAME_VERSION:
-            raise RuntimeError(
-                f"Forge installer inherits Minecraft {inherited}, expected {GAME_VERSION}."
-            )
-        if loader not in profile_id:
-            raise RuntimeError(
-                f"Forge installer profile {profile_id!r} does not identify loader {loader}."
-            )
+        # Forge changed its installer schema at 1.12.2-14.23.5.2851:
+        # old builds embed versionInfo in install_profile.json; newer builds
+        # reference a separate version.json through the install profile's json field.
+        profile_id, version_info, profile_format = read_forge_client_profile(
+            installer, GAME_VERSION, loader
+        )
         profile_file = GAME / "nmpf-ci" / "forge-installer-profile.json"
         profile_file.parent.mkdir(parents=True, exist_ok=True)
         profile_file.write_text(json.dumps(version_info, indent=2) + "\n", encoding="utf-8")
+        print(f"Validated Forge {profile_format} client metadata: {profile_id}", flush=True)
         return profile_id, profile_file, version_info
 
     if CLIENT_TYPE == "NEOFORGE":
