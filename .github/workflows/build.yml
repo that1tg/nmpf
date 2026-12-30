@@ -350,12 +350,3 @@ jobs:
           UNIVERSAL_DIR: universal
           RUNNER_TEMP: ${{ runner.temp }}
         run: python3 tools/test_client_worker.py
-
-      - name: Upload client validation report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: client-test-${{ matrix.type }}-${{ matrix.version }}-${{ matrix.java }}
-          path: ${{ runner.temp }}/nmpf-client-test/**
-          if-no-files-found: ignore
-          retention-days: 7

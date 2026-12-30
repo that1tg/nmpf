@@ -54,12 +54,45 @@ def install_loader() -> str:
         return f"fabric-loader-{loader}-{GAME_VERSION}"
 
     if CLIENT_TYPE == "QUILT":
-        loader = os.environ["QUILT_LOADER_VERSION"]
+        requested_loader = os.environ["QUILT_LOADER_VERSION"]
         installer = ARTIFACTS / "quilt-installer.jar"
         download("https://quiltmc.org/api/v1/download-latest-installer/java-universal", installer)
-        run(["java", "-jar", str(installer), "install", "client", GAME_VERSION, loader,
-             f"--install-dir={GAME}", "--no-profile"])
-        return f"quilt-loader-{loader}-{GAME_VERSION}"
+
+        # The Quilt loader list can advertise a game/loader pair before its
+        # client launcher profile is published. Probe the actual client profile
+        # endpoint and fall back to the newest loader that has one.
+        metadata_url = f"https://meta.quiltmc.org/v3/versions/loader/{GAME_VERSION}"
+        loaders = json.load(urllib.request.urlopen(metadata_url, timeout=30))
+        candidates = [requested_loader]
+        candidates.extend(
+            str(item.get("loader", {}).get("version", ""))
+            for item in loaders if isinstance(item, dict)
+        )
+        tried = set()
+        for loader in candidates:
+            if not loader or loader in tried:
+                continue
+            tried.add(loader)
+            profile_url = (
+                f"https://meta.quiltmc.org/v3/versions/loader/"
+                f"{GAME_VERSION}/{loader}/profile/json"
+            )
+            try:
+                with urllib.request.urlopen(profile_url, timeout=30) as response:
+                    profile = json.load(response)
+            except Exception as error:
+                print(f"Quilt client profile unavailable for loader {loader}: {error}", flush=True)
+                continue
+            if not isinstance(profile, dict) or not profile.get("mainClass"):
+                continue
+            run(["java", "-jar", str(installer), "install", "client", GAME_VERSION, loader,
+                 f"--install-dir={GAME}", "--no-profile"])
+            return f"quilt-loader-{loader}-{GAME_VERSION}"
+
+        raise RuntimeError(
+            f"Quilt has no published client profile for Minecraft {GAME_VERSION}; "
+            f"requested loader was {requested_loader}."
+        )
 
     if CLIENT_TYPE == "FORGE":
         loader = os.environ["FORGE_VERSION"]
@@ -68,6 +101,23 @@ def install_loader() -> str:
             f"https://maven.minecraftforge.net/net/minecraftforge/forge/{GAME_VERSION}-{loader}/forge-{GAME_VERSION}-{loader}-installer.jar",
             installer,
         )
+        # Forge's legacy installer expects a launcher profile even in a clean
+        # CI directory. Supply a minimal, non-authenticated profile pointing
+        # at the vanilla version installed above; no account/session is used.
+        profiles = GAME / "launcher_profiles.json"
+        profiles.write_text(json.dumps({
+            "profiles": {
+                "NMPF-CI": {
+                    "name": "NMPF CI",
+                    "type": "custom",
+                    "created": "2020-01-01T00:00:00.000Z",
+                    "lastUsed": "2020-01-01T00:00:00.000Z",
+                    "lastVersionId": GAME_VERSION,
+                }
+            },
+            "settings": {},
+            "version": 3,
+        }, indent=2) + "\\n", encoding="utf-8")
         run(["java", "-jar", str(installer), "--installClient", str(GAME)])
         return f"{GAME_VERSION}-forge-{loader}"
 
