@@ -7,6 +7,7 @@ import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.SocketTimeoutException;
+import java.net.ServerSocket;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -165,6 +166,15 @@ public class NmpfRuntimeTest {
         assertFalse("cleanup thread remained alive", stopper.isAlive());
     }
 
+    @Test public void detectsLocalTcpListenersBeforeForwarding() throws Exception {
+        int port;
+        try (ServerSocket listener = new ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))) {
+            port = listener.getLocalPort();
+            assertTrue(NmpfRuntime.hasTcpListener(port));
+        }
+        assertFalse(NmpfRuntime.hasTcpListener(port));
+    }
+
     @Test public void removesRouterAssignedNatPmpMappingOnStop() throws Exception {
         final DatagramSocket gateway;
         try {
@@ -174,6 +184,7 @@ public class NmpfRuntimeTest {
             return;
         }
         gateway.setSoTimeout(200);
+        final ServerSocket localServer = new ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"));
         CountDownLatch mapped = new CountDownLatch(1);
         CountDownLatch unmapped = new CountDownLatch(1);
         AtomicInteger deleteAttempts = new AtomicInteger();
@@ -223,7 +234,7 @@ public class NmpfRuntimeTest {
         Path directory = temporary.newFolder().toPath();
         Files.write(directory.resolve("config.txt"), java.util.Arrays.asList(
                 "close-ports-on-stop: true", "gateway: 127.0.0.1",
-                "protocol: natpmp", "tcp: '45678'", "udp: ''"), StandardCharsets.UTF_8);
+                "protocol: natpmp", "tcp: '" + localServer.getLocalPort() + "'", "udp: ''", "other-services: ''"), StandardCharsets.UTF_8);
         List<String> messages = Collections.synchronizedList(new ArrayList<String>());
         NmpfRuntime runtime = new NmpfRuntime(directory, logger(messages::add));
         try {
@@ -231,12 +242,14 @@ public class NmpfRuntimeTest {
             assertTrue("NAT-PMP mapping was not created", mapped.await(5, TimeUnit.SECONDS));
             runtime.stop();
             assertTrue("NAT-PMP mapping was not removed", unmapped.await(5, TimeUnit.SECONDS));
-            assertEquals("cleanup must use the router-assigned external port", 45679, deletedExternalPort.get());
+            assertEquals("cleanup must use the router-assigned external port",
+                    localServer.getLocalPort() + 1, deletedExternalPort.get());
             assertEquals("cleanup should retry one transient router failure", 2, deleteAttempts.get());
             assertTrue(messages.toString(), contains(messages, "Cleanup done."));
         } finally {
             runtime.stop();
             gateway.close();
+            localServer.close();
             router.join(1000);
         }
     }

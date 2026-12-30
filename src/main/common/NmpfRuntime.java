@@ -477,26 +477,33 @@ public final class NmpfRuntime {
     private void mapConfiguredPorts() {
         List<PortAttempt> attempts = new ArrayList<PortAttempt>();
         List<PortAttempt> gameAttempts = new ArrayList<PortAttempt>();
+        NmpfHostReport.publishStarting(reportServer, log);
         try {
             if (stopped) return;
             boolean integrated = isIntegratedServer();
             if (javaPort > 0) {
-                if (integrated) {
-                    int internalPort = openIntegratedServer(javaPort);
-                    if (internalPort < 1) {
-                        PortMappingRequest request = PortMappingRequest.of(javaPort, TransportProtocol.TCP, "NMPF Java");
-                        PortAttempt failed = new PortAttempt(request, null,
-                                "Integrated server could not be published", PortAttempt.Endpoint.JAVA, "Java");
-                        attempts.add(failed);
-                        gameAttempts.add(failed);
-                    } else {
-                        PortAttempt javaAttempt = map(internalPort, javaPort, TransportProtocol.TCP,
-                                PortAttempt.Endpoint.JAVA, "Java");
-                        attempts.add(javaAttempt);
-                        gameAttempts.add(javaAttempt);
-                    }
+                int internalPort = integrated ? openIntegratedServer(javaPort) : dedicatedServerPort(javaPort);
+                if (internalPort < 1) {
+                    PortMappingRequest request = PortMappingRequest.of(javaPort, TransportProtocol.TCP, "NMPF Java");
+                    PortAttempt failed = new PortAttempt(request, null,
+                            integrated ? "Integrated server could not open its Java listener"
+                                    : "No local Java TCP listener is available on port " + javaPort,
+                            PortAttempt.Endpoint.JAVA, "Java");
+                    attempts.add(failed);
+                    gameAttempts.add(failed);
+                } else if (!integrated && !awaitTcpListener(internalPort, 6000L)) {
+                    PortMappingRequest request = PortMappingRequest.of(internalPort, TransportProtocol.TCP, "NMPF Java");
+                    if (javaPort != internalPort) request = request.withExternalPort(javaPort);
+                    PortAttempt failed = new PortAttempt(request, null,
+                            "No local Minecraft TCP listener accepted connections on " + internalPort
+                                    + "; a router mapping alone cannot make the server reachable.",
+                            PortAttempt.Endpoint.JAVA, "Java");
+                    attempts.add(failed);
+                    gameAttempts.add(failed);
+                    writeLog(2, failed.failure);
                 } else {
-                    PortAttempt javaAttempt = map(javaPort, javaPort, TransportProtocol.TCP,
+                    if (!integrated) configureServerMotd(internalPort);
+                    PortAttempt javaAttempt = map(internalPort, javaPort, TransportProtocol.TCP,
                             PortAttempt.Endpoint.JAVA, "Java");
                     attempts.add(javaAttempt);
                     gameAttempts.add(javaAttempt);
@@ -529,13 +536,28 @@ public final class NmpfRuntime {
 
     private int openIntegratedServer(int preferredPort) {
         try {
-            if (Boolean.TRUE.equals(invokeNoArgs(reportServer, "isPublished", "method_3860")))
-                return ((Number) invokeNoArgs(reportServer, "getPort", "method_3756")).intValue();
+            if (Boolean.TRUE.equals(invokeNoArgs(reportServer, "isPublished", "method_3860"))) {
+                int existingPort = ((Number) invokeNoArgs(reportServer, "getPort", "method_3756")).intValue();
+                if (existingPort > 0 && awaitTcpListener(existingPort, 3000L)) {
+                    configureServerMotd(existingPort);
+                    return existingPort;
+                }
+                writeLog(2, "Integrated server is marked published, but no TCP listener accepts connections on its port.");
+                return -1;
+            }
             if (!awaitIntegratedHost()) return -1;
+            Object minecraft = minecraftClient();
+            if (minecraft == null || !awaitClientConnection(minecraft)) {
+                writeLog(2, "Integrated server cannot be published yet: Minecraft's client connection is not ready.");
+                return -1;
+            }
+
+            // publishServer reads the client packet listener to prepare the profile key.
+            // It must run on Minecraft's client thread after the in-world connection exists.
             FutureTask<Boolean> task = new FutureTask<>(() -> publishIntegratedServer(preferredPort));
-            reportServer.getClass().getMethod("execute", Runnable.class).invoke(reportServer, task);
-            if (!task.get(10, TimeUnit.SECONDS)) {
-                writeLog(2, "Integrated server could not open its TCP listener.");
+            minecraft.getClass().getMethod("execute", Runnable.class).invoke(minecraft, task);
+            if (!task.get(15, TimeUnit.SECONDS)) {
+                writeLog(2, "Minecraft declined to publish the integrated server on TCP " + preferredPort + ".");
                 return -1;
             }
             int port = ((Number) invokeNoArgs(reportServer, "getPort", "method_3756")).intValue();
@@ -543,10 +565,121 @@ public final class NmpfRuntime {
                 writeLog(2, "Integrated server reported an invalid published TCP port: " + port);
                 return -1;
             }
+            if (!awaitTcpListener(port, 6000L)) {
+                writeLog(2, "Minecraft reported LAN publication on TCP " + port
+                        + ", but no local TCP listener accepted a connection.");
+                return -1;
+            }
+            configureServerMotd(port);
+            writeLog(0, "Verified integrated Minecraft TCP listener on port " + port + ".");
             return port;
         } catch (Exception error) {
             writeLog(2, "Integrated server listener: " + message(error));
             return -1;
+        }
+    }
+
+    private Object minecraftClient() {
+        String[] names = {"net.minecraft.client.Minecraft", "net.minecraft.class_310",
+                "net.minecraft.client.MinecraftClient"};
+        for (String name : names) try {
+            Class<?> type = Class.forName(name);
+            return invokeStatic(type, "getInstance", "method_1551");
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    private boolean awaitClientConnection(Object minecraft) {
+        long deadline = System.currentTimeMillis() + 20000L;
+        Throwable lastError = null;
+        while (!stopped && System.currentTimeMillis() < deadline) {
+            try {
+                if (invokeNoArgs(minecraft, "getConnection", "method_1562", "getNetHandler") != null)
+                    return true;
+            } catch (Exception error) {
+                lastError = rootCause(error);
+            }
+            try { Thread.sleep(100L); }
+            catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        if (lastError != null)
+            writeLog(1, "Minecraft client connection check: " + message(lastError));
+        return false;
+    }
+
+    private int dedicatedServerPort(int configuredPort) {
+        if (reportServer == null) return configuredPort;
+        try {
+            Object value = invokeNoArgs(reportServer, "getPort", "getServerPort", "method_3756");
+            if (value instanceof Number) {
+                int port = ((Number) value).intValue();
+                if (port > 0 && port <= 65535) return port;
+            }
+        } catch (Exception ignored) {}
+        return configuredPort;
+    }
+
+    private boolean awaitTcpListener(int port, long timeoutMillis) {
+        long deadline = System.currentTimeMillis() + Math.max(0L, timeoutMillis);
+        do {
+            if (hasTcpListener(port)) return true;
+            if (System.currentTimeMillis() >= deadline) break;
+            try { Thread.sleep(150L); }
+            catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        } while (!stopped);
+        return hasTcpListener(port);
+    }
+
+    static boolean hasTcpListener(int port) {
+        if (port < 1 || port > 65535) return false;
+        List<java.net.InetAddress> addresses = new ArrayList<java.net.InetAddress>();
+        try { addresses.add(java.net.InetAddress.getByName("127.0.0.1")); }
+        catch (Exception ignored) {}
+        try { addresses.add(java.net.InetAddress.getByName("::1")); }
+        catch (Exception ignored) {}
+        try {
+            java.util.Enumeration<java.net.NetworkInterface> interfaces =
+                    java.net.NetworkInterface.getNetworkInterfaces();
+            while (interfaces != null && interfaces.hasMoreElements()) {
+                java.net.NetworkInterface network = interfaces.nextElement();
+                try { if (!network.isUp() || network.isLoopback()) continue; }
+                catch (java.net.SocketException ignored) { continue; }
+                java.util.Enumeration<java.net.InetAddress> local = network.getInetAddresses();
+                while (local.hasMoreElements()) {
+                    java.net.InetAddress address = local.nextElement();
+                    if (!address.isAnyLocalAddress() && !address.isMulticastAddress()
+                            && !addresses.contains(address)) addresses.add(address);
+                }
+            }
+        } catch (Exception ignored) {}
+        for (java.net.InetAddress address : addresses) {
+            try (java.net.Socket socket = new java.net.Socket()) {
+                socket.connect(new java.net.InetSocketAddress(address, port), 350);
+                return true;
+            } catch (Exception ignored) {}
+        }
+        return false;
+    }
+
+    private void configureServerMotd(final int port) {
+        if (reportServer == null) return;
+        FutureTask<Boolean> task = new FutureTask<>(() -> {
+            NmpfHostReport.configureMotd(reportServer, port, log);
+            return Boolean.TRUE;
+        });
+        try {
+            reportServer.getClass().getMethod("execute", Runnable.class).invoke(reportServer, task);
+            task.get(5, TimeUnit.SECONDS);
+        } catch (NoSuchMethodException unavailable) {
+            NmpfHostReport.configureMotd(reportServer, port, log);
+        } catch (Exception error) {
+            writeLog(1, "Could not schedule the NMPF server MOTD: " + message(error));
         }
     }
 
@@ -611,9 +744,15 @@ public final class NmpfRuntime {
 
     private void startStatusReport(final List<PortAttempt> attempts) {
         final boolean hideWan = hideWanIp;
+        NmpfHostReport.publishChecking(reportServer, attempts, log);
         Thread worker = new Thread(() -> {
             try {
                 List<NmpfHostReport.PortStatus> statuses = NmpfHostReport.verify(attempts);
+                for (NmpfHostReport.PortStatus status : statuses) {
+                    writeLog("PASSED".equals(status.state) ? 0 : 1,
+                            "WAN probe " + status.attempt.displayLabel() + ": " + status.state
+                                    + (status.detail == null || status.detail.isEmpty() ? "" : " (" + status.detail + ")"));
+                }
                 if (!stopped) NmpfHostReport.publishFinal(reportServer, statuses, hideWan, log);
             } catch (RuntimeException error) {
                 if (!stopped) writeLog(1, "WAN status report failed: " + message(error));

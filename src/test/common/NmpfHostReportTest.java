@@ -63,6 +63,14 @@ public class NmpfHostReportTest {
                 NmpfHostReport.formatAddress(ipv6, 25560, TransportProtocol.TCP));
     }
 
+    @Test public void rendersNmpfChatLinesWithLegacyColors() {
+        String line = NmpfHostReport.colorizeForChat(
+                "[NMPF] WAN STATE: Ports: Java TCP 25565 PASSED and Geyser UDP 19132 FAILED.");
+        assertTrue(line.contains("\u00a7bNMPF"));
+        assertTrue(line.contains("\u00a7aPASSED"));
+        assertTrue(line.contains("\u00a7cFAILED"));
+    }
+
     private static NmpfRuntime.PortAttempt opened(int port, TransportProtocol protocol, int externalPort,
             NmpfRuntime.PortAttempt.Endpoint endpoint, String name) throws Exception {
         PortMappingRequest request = PortMappingRequest.of(port, protocol, "NMPF");

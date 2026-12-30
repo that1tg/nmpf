@@ -4,6 +4,7 @@ import io.github.that1tg.nmpflib.TransportProtocol;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.net.DatagramSocket;
 import java.net.HttpURLConnection;
@@ -16,6 +17,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.logging.Logger;
@@ -24,6 +27,13 @@ import java.util.logging.Logger;
 final class NmpfHostReport {
     private static final Pattern ONLINE = Pattern.compile("\\\"online\\\"\\s*:\\s*(true|false)");
     private static final long MIN_PROBE_INTERVAL_MS = 250L;
+    private static final String NMPF_MOTD =
+            "\u00a7bThis server uses \u00a7lNMPF\u00a7r \u00a78| \u00a77Automatic port forwarding";
+    private static final ExecutorService CHAT_DELIVERY = Executors.newSingleThreadExecutor(task -> {
+        Thread thread = new Thread(task, "NMPF-Chat-Delivery");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     private NmpfHostReport() {}
 
@@ -31,27 +41,246 @@ final class NmpfHostReport {
         final NmpfRuntime.PortAttempt attempt;
         final String state;
         final boolean cached;
+        final String detail;
 
         PortStatus(NmpfRuntime.PortAttempt attempt, String state, boolean cached) {
+            this(attempt, state, cached, "");
+        }
+
+        PortStatus(NmpfRuntime.PortAttempt attempt, String state, boolean cached, String detail) {
             this.attempt = attempt;
             this.state = state;
             this.cached = cached;
+            this.detail = detail == null ? "" : detail;
         }
     }
 
     private static final class ProbeResult {
         final String state;
         final boolean cached;
-        ProbeResult(String state, boolean cached) {
+        final String detail;
+        ProbeResult(String state, boolean cached, String detail) {
             this.state = state;
             this.cached = cached;
+            this.detail = detail == null ? "" : detail;
         }
+    }
+
+    static void publishStarting(Object server, Logger log) {
+        publishLines(server, java.util.Collections.singletonList(
+                "[NMPF] Starting port mapping and listener checks..."), log);
     }
 
     static void publishOpening(Object server, List<NmpfRuntime.PortAttempt> attempts, Logger log) {
         publishLines(server, java.util.Arrays.asList(
                 formatPortSummary(attempts),
                 "[NMPF] State Loading..."), log);
+    }
+
+    static void publishChecking(Object server, List<NmpfRuntime.PortAttempt> attempts, Logger log) {
+        List<String> labels = new ArrayList<String>();
+        for (NmpfRuntime.PortAttempt attempt : filterGameEndpoints(attempts))
+            labels.add(attempt.displayLabel());
+        if (!labels.isEmpty())
+            publishLines(server, java.util.Collections.singletonList(
+                    "[NMPF] Checking external reachability through mcstatus.io: " + joinSimple(labels) + "."), log);
+    }
+
+    static String colorizeForChat(String line) {
+        String value = line == null ? "" : line;
+        if (value.startsWith("[NMPF] "))
+            value = "\u00a78[\u00a7bNMPF\u00a78] \u00a77" + value.substring(7);
+        else if (value.startsWith("Geyser:"))
+            value = "\u00a7bGeyser\u00a78:" + value.substring(7);
+        else if (value.startsWith("Java:"))
+            value = "\u00a7bJava\u00a78:" + value.substring(5);
+        return value.replace("PASSED", "\u00a7aPASSED\u00a77")
+                .replace("FAILED", "\u00a7cFAILED\u00a77")
+                .replace("UNVERIFIED", "\u00a7eUNVERIFIED\u00a77")
+                .replace("State Loading...", "State \u00a76Loading...\u00a77")
+                .replace("Global Joinable addresses:", "\u00a7bGlobal Joinable addresses:\u00a77")
+                .replace("WAN STATE:", "\u00a7bWAN STATE:\u00a77")
+                .replace("LAN IP:", "\u00a7bLAN IP:\u00a77");
+    }
+
+    static void configureMotd(Object server, int port, Logger log) {
+        if (server == null || port < 1 || port > 65535) return;
+        try {
+            Field motd = findField(server.getClass(), "motd", "field_4564", "serverMotd");
+            if (motd != null) {
+                motd.setAccessible(true);
+                motd.set(server, NMPF_MOTD);
+            }
+            invokeOptional(server, "invalidateStatus", "method_3856", "forcePlayerSampleUpdate");
+            Object metadata = invokeOptional(server, "getStatus", "method_3765", "getServerMetadata");
+            if (metadata != null) {
+                Object replacement = withMotdDescription(metadata);
+                Field status = findField(server.getClass(), "status", "field_4593", "metadata");
+                if (replacement != null && status != null) {
+                    status.setAccessible(true);
+                    status.set(server, replacement);
+                }
+            }
+            replaceLanPinger(server, port);
+            log.info("NMPF configured the Java server-list MOTD and LAN announcement.");
+        } catch (Exception error) {
+            log.warning("NMPF could not configure the Java server-list MOTD: " + error.getMessage());
+        }
+    }
+
+    private static Object withMotdDescription(Object metadata) {
+        try {
+            Method description = findMethod(metadata.getClass(), "description", "comp_1273", "getDescription");
+            Method players = findMethod(metadata.getClass(), "players", "comp_1274");
+            Method version = findMethod(metadata.getClass(), "version", "comp_1275");
+            Method favicon = findMethod(metadata.getClass(), "favicon", "comp_1276");
+            Method secure = findMethod(metadata.getClass(), "enforcesSecureChat", "comp_1277");
+            if (description == null || players == null || version == null || favicon == null || secure == null)
+                return null;
+            Object styled = legacyText(description.getReturnType(), NMPF_MOTD);
+            Object oldPlayers = players.invoke(metadata);
+            Object oldVersion = version.invoke(metadata);
+            Object oldFavicon = favicon.invoke(metadata);
+            Object secureChat = secure.invoke(metadata);
+            for (Constructor<?> constructor : metadata.getClass().getConstructors()) {
+                Class<?>[] types = constructor.getParameterTypes();
+                if (types.length == 5 && types[0].isInstance(styled)
+                        && types[1].isInstance(oldPlayers) && types[2].isInstance(oldVersion)
+                        && types[3].isInstance(oldFavicon) && types[4] == boolean.class) {
+                    return constructor.newInstance(styled, oldPlayers, oldVersion, oldFavicon,
+                            Boolean.TRUE.equals(secureChat));
+                }
+            }
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    private static void replaceLanPinger(Object server, int port) {
+        String name = server.getClass().getName();
+        if (!name.contains("IntegratedServer") && !name.endsWith(".class_1132")) return;
+        try {
+            Field field = findField(server.getClass(), "lanPinger", "field_5519");
+            if (field == null || !Thread.class.isAssignableFrom(field.getType())) return;
+            field.setAccessible(true);
+            Object old = field.get(server);
+            if (old instanceof Thread) ((Thread) old).interrupt();
+            Constructor<?> constructor = field.getType().getConstructor(String.class, String.class);
+            Thread pinger = (Thread) constructor.newInstance(NMPF_MOTD, Integer.toString(port));
+            pinger.setName("NMPF-LAN-MOTD");
+            pinger.setDaemon(true);
+            field.set(server, pinger);
+            pinger.start();
+        } catch (Exception ignored) {}
+    }
+
+    private static Field findField(Class<?> type, String... names) {
+        for (Class<?> current = type; current != null; current = current.getSuperclass())
+            for (String name : names) try { return current.getDeclaredField(name); }
+            catch (NoSuchFieldException ignored) {}
+        return null;
+    }
+
+    private static Method findMethod(Class<?> type, String... names) {
+        for (String name : names) try { return type.getMethod(name); }
+        catch (NoSuchMethodException ignored) {}
+        return null;
+    }
+
+    private static Object invokeOptional(Object target, String... names) {
+        Method method = findMethod(target.getClass(), names);
+        if (method == null) return null;
+        try { return method.invoke(target); }
+        catch (Exception ignored) { return null; }
+    }
+
+    private static Object legacyText(Class<?> type, String value) throws Exception {
+        Object root = literal(type, "");
+        List<Object> formats = new ArrayList<Object>();
+        StringBuilder segment = new StringBuilder();
+        for (int i = 0; i < value.length(); i++) {
+            char current = value.charAt(i);
+            if (current == '\u00a7' && i + 1 < value.length()) {
+                appendStyled(root, type, segment.toString(), formats);
+                segment.setLength(0);
+                char code = Character.toLowerCase(value.charAt(++i));
+                Object format = formatting(type.getClassLoader(), code);
+                if (format == null) continue;
+                if (code == 'r') formats.clear();
+                else {
+                    if (isColorCode(code)) formats.clear();
+                    formats.add(format);
+                }
+            } else segment.append(current);
+        }
+        appendStyled(root, type, segment.toString(), formats);
+        return root;
+    }
+
+    private static boolean isColorCode(char code) {
+        return "0123456789abcdef".indexOf(code) >= 0;
+    }
+
+    private static Object formatting(ClassLoader loader, char code) {
+        String name = null;
+        switch (code) {
+            case '0': name = "BLACK"; break;
+            case '1': name = "DARK_BLUE"; break;
+            case '2': name = "DARK_GREEN"; break;
+            case '3': name = "DARK_AQUA"; break;
+            case '4': name = "DARK_RED"; break;
+            case '5': name = "DARK_PURPLE"; break;
+            case '6': name = "GOLD"; break;
+            case '7': name = "GRAY"; break;
+            case '8': name = "DARK_GRAY"; break;
+            case '9': name = "BLUE"; break;
+            case 'a': name = "GREEN"; break;
+            case 'b': name = "AQUA"; break;
+            case 'c': name = "RED"; break;
+            case 'd': name = "LIGHT_PURPLE"; break;
+            case 'e': name = "YELLOW"; break;
+            case 'f': name = "WHITE"; break;
+            case 'k': name = "OBFUSCATED"; break;
+            case 'l': name = "BOLD"; break;
+            case 'm': name = "STRIKETHROUGH"; break;
+            case 'n': name = "UNDERLINE"; break;
+            case 'o': name = "ITALIC"; break;
+            case 'r': name = "RESET"; break;
+            default: return null;
+        }
+        String[] classes = {"net.minecraft.ChatFormatting", "net.minecraft.util.Formatting",
+                "net.minecraft.util.EnumChatFormatting", "net.minecraft.class_124"};
+        for (String className : classes) try {
+            Class<?> formatType = Class.forName(className, false, loader);
+            if (!formatType.isEnum()) continue;
+            for (Object constant : formatType.getEnumConstants())
+                if (name.equals(((Enum<?>) constant).name())) return constant;
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    private static void appendStyled(Object root, Class<?> type, String value, List<Object> formats) throws Exception {
+        if (value.isEmpty()) return;
+        Object part = literal(type, value);
+        for (Object format : formats) {
+            boolean applied = false;
+            for (String method : new String[] {"formatted", "withStyle", "method_27692", "func_150255_a"}) {
+                try {
+                    Object updated = part.getClass().getMethod(method, format.getClass()).invoke(part, format);
+                    if (updated != null) part = updated;
+                    applied = true;
+                    break;
+                } catch (NoSuchMethodException ignored) {}
+            }
+            if (!applied) break;
+        }
+        for (Method method : root.getClass().getMethods()) {
+            String name = method.getName();
+            if (!(name.equals("append") || name.equals("appendSibling") || name.equals("method_10852"))
+                    || method.getParameterTypes().length != 1
+                    || !method.getParameterTypes()[0].isInstance(part)) continue;
+            method.invoke(root, part);
+            return;
+        }
     }
 
     static List<NmpfRuntime.PortAttempt> filterGameEndpoints(List<NmpfRuntime.PortAttempt> attempts) {
@@ -66,11 +295,12 @@ final class NmpfHostReport {
         long lastRequest = 0L;
         for (NmpfRuntime.PortAttempt attempt : filterGameEndpoints(attempts)) {
             if (!attempt.isOpened()) {
-                statuses.add(new PortStatus(attempt, "FAILED", false));
+                statuses.add(new PortStatus(attempt, "FAILED", false,
+                        attempt.failure == null ? "no mapping result" : "mapping/listener failed: " + attempt.failure));
                 continue;
             }
             if (Thread.currentThread().isInterrupted()) {
-                statuses.add(new PortStatus(attempt, "UNVERIFIED", false));
+                statuses.add(new PortStatus(attempt, "UNVERIFIED", false, "reachability request interrupted"));
                 continue;
             }
             long now = System.currentTimeMillis();
@@ -81,14 +311,14 @@ final class NmpfHostReport {
                         Thread.sleep(wait);
                     } catch (InterruptedException interrupted) {
                         Thread.currentThread().interrupt();
-                        statuses.add(new PortStatus(attempt, "UNVERIFIED", false));
+                        statuses.add(new PortStatus(attempt, "UNVERIFIED", false, "interrupted while waiting to probe"));
                         continue;
                     }
                 }
             }
             lastRequest = System.currentTimeMillis();
             ProbeResult result = probe(attempt);
-            statuses.add(new PortStatus(attempt, result.state, result.cached));
+            statuses.add(new PortStatus(attempt, result.state, result.cached, result.detail));
         }
         return statuses;
     }
@@ -200,8 +430,9 @@ final class NmpfHostReport {
         NmpfRuntime.MappedPort mapped = attempt.mapping;
         InetAddress external = mapped.result.getExternalAddress();
         if (external == null || external.isAnyLocalAddress())
-            return new ProbeResult("UNVERIFIED", false);
+            return new ProbeResult("UNVERIFIED", false, "router did not return a public external address");
         HttpURLConnection connection = null;
+        long started = System.currentTimeMillis();
         try {
             boolean javaEndpoint = attempt.endpoint == NmpfRuntime.PortAttempt.Endpoint.JAVA;
             String host = external.getHostAddress();
@@ -215,38 +446,59 @@ final class NmpfHostReport {
             connection = (HttpURLConnection) url.openConnection();
             connection.setRequestMethod("GET");
             connection.setInstanceFollowRedirects(false);
-            connection.setConnectTimeout(3500);
-            connection.setReadTimeout(3500);
+            connection.setConnectTimeout(5000);
+            connection.setReadTimeout(5000);
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("User-Agent", "NMPF-WAN-Status/1.0");
             connection.setRequestProperty("Connection", "close");
             int response = connection.getResponseCode();
-            if (response != 200) return new ProbeResult("UNVERIFIED", false);
-            StringBuilder body = new StringBuilder();
-            try (InputStream input = connection.getInputStream();
-                 ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-                byte[] buffer = new byte[1024];
-                int count;
-                int total = 0;
-                while ((count = input.read(buffer)) != -1 && total < 8192) {
-                    int allowed = Math.min(count, 8192 - total);
-                    output.write(buffer, 0, allowed);
-                    total += allowed;
-                }
-                body.append(new String(output.toByteArray(), "UTF-8"));
+            if (response != 200) {
+                String body = readProbeBody(connection.getErrorStream());
+                return new ProbeResult("UNVERIFIED", false, "mcstatus.io HTTP " + response
+                        + (body.isEmpty() ? "" : ": " + body) + " after "
+                        + (System.currentTimeMillis() - started) + " ms");
             }
+            String body = readProbeBody(connection.getInputStream());
             Matcher matcher = ONLINE.matcher(body);
-            if (!matcher.find()) return new ProbeResult("UNVERIFIED", false);
+            if (!matcher.find())
+                return new ProbeResult("UNVERIFIED", false, "mcstatus.io HTTP 200 response had no online field"
+                        + " after " + (System.currentTimeMillis() - started) + " ms");
             String cacheHeader = connection.getHeaderField("X-Cache-Hit");
             boolean cached = "true".equalsIgnoreCase(cacheHeader)
                     || "1".equals(cacheHeader) || "hit".equalsIgnoreCase(cacheHeader);
-            return new ProbeResult(Boolean.parseBoolean(matcher.group(1)) ? "PASSED" : "FAILED", cached);
+            boolean online = Boolean.parseBoolean(matcher.group(1));
+            return new ProbeResult(online ? "PASSED" : "FAILED", cached,
+                    "mcstatus.io HTTP 200 online=" + online + " after "
+                            + (System.currentTimeMillis() - started) + " ms");
         } catch (Exception unavailable) {
-            return new ProbeResult("UNVERIFIED", false);
+            String detail = unavailable.getClass().getSimpleName();
+            if (unavailable.getMessage() != null && !unavailable.getMessage().isEmpty())
+                detail += ": " + unavailable.getMessage();
+            return new ProbeResult("UNVERIFIED", false, "mcstatus.io request failed: " + detail
+                    + " after " + (System.currentTimeMillis() - started) + " ms");
         } finally {
             if (connection != null) connection.disconnect();
         }
     }
+
+    private static String readProbeBody(InputStream input) {
+        if (input == null) return "";
+        try (InputStream in = input; ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[1024];
+            int count, total = 0;
+            while ((count = in.read(buffer)) != -1 && total < 8192) {
+                int allowed = Math.min(count, 8192 - total);
+                output.write(buffer, 0, allowed);
+                total += allowed;
+            }
+            String value = new String(output.toByteArray(), "UTF-8").trim();
+            return value.length() > 180 ? value.substring(0, 180) : value;
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+
 
     private static void publishLines(final Object server, final List<String> lines, final Logger log) {
         String name = server == null ? "" : server.getClass().getName();
@@ -255,38 +507,54 @@ final class NmpfHostReport {
             return;
         }
         try {
-            server.getClass().getMethod("execute", Runnable.class).invoke(server, (Runnable) () -> {
-                try {
-                    Object manager = call(server, "getPlayerList", "getPlayerManager", "method_3760");
-                    Object players = call(manager, "getPlayers", "method_14571", "getPlayerList");
-                    if (!(players instanceof Collection) || ((Collection<?>) players).isEmpty())
-                        throw new IllegalStateException("host is not online");
-                    Object player = ((Collection<?>) players).iterator().next();
-                    for (String line : lines) {
-                        try {
-                            Class<?> componentType = textType();
-                            Object message = literal(componentType, line);
-                            String copyValue = null;
-                            int prefix = line.startsWith("Geyser: ") ? 8 : (line.startsWith("Java: ") ? 6 : -1);
-                            if (prefix >= 0) copyValue = line.substring(prefix);
-                            if (copyValue != null && !copyValue.isEmpty()) {
-                                Object clickable = withCopyToClipboard(componentType, message, copyValue);
-                                if (clickable != null) message = clickable;
-                            }
-                            sendChat(player, componentType, message);
-                        } catch (Exception lineError) {
-                            log.warning("NMPF could not send a chat line: " + lineError.getMessage());
-                        }
+            CHAT_DELIVERY.execute(() -> {
+                for (String line : lines) {
+                    try {
+                        server.getClass().getMethod("execute", Runnable.class).invoke(server,
+                                (Runnable) () -> sendOneLine(server, line, log));
+                    } catch (Exception error) {
+                        log.warning("NMPF could not schedule a chat line: " + error.getMessage());
                     }
-                    log.info("NMPF status messages delivered to the integrated-server host.");
-                } catch (Exception error) {
-                    log.warning("NMPF private host report failed: " + error.getMessage());
+                    try { Thread.sleep(350L); }
+                    catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
                 }
             });
-        } catch (Exception error) {
-            log.warning("NMPF could not schedule its private host report: " + error.getMessage());
+        } catch (RuntimeException error) {
+            log.warning("NMPF chat delivery queue is unavailable: " + error.getMessage());
         }
     }
+
+    private static void sendOneLine(Object server, String line, Logger log) {
+        try {
+            Object manager = call(server, "getPlayerList", "getPlayerManager", "method_3760");
+            Object players = call(manager, "getPlayers", "method_14571", "getPlayerList");
+            if (!(players instanceof Collection) || ((Collection<?>) players).isEmpty()) {
+                log.warning("NMPF could not send a chat line because the integrated-server host is offline.");
+                return;
+            }
+            Object player = ((Collection<?>) players).iterator().next();
+            Class<?> componentType = textType();
+            Object message;
+            try { message = legacyText(componentType, colorizeForChat(line)); }
+            catch (Exception unsupportedFormatting) { message = literal(componentType, colorizeForChat(line)); }
+            String plain = line.replaceAll("\\u00a7.", "");
+            String copyValue = plain.startsWith("Geyser: ") ? plain.substring(8)
+                    : (plain.startsWith("Java: ") ? plain.substring(6) : null);
+            if (copyValue != null && !copyValue.isEmpty()) {
+                Object clickable = withCopyToClipboard(componentType, message, copyValue);
+                if (clickable != null) message = clickable;
+            }
+            sendChat(player, componentType, message);
+            log.info("NMPF delivered chat line: " + plain);
+        } catch (Exception error) {
+            log.warning("NMPF could not send a chat line: " + error.getMessage());
+        }
+    }
+
+
 
     private static Class<?> textType() throws ClassNotFoundException {
         String[] names = {
