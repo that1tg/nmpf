@@ -584,7 +584,9 @@ public final class NmpfRuntime {
                 "net.minecraft.client.MinecraftClient"};
         for (String name : names) try {
             Class<?> type = Class.forName(name);
-            return invokeStatic(type, "getInstance", "method_1551");
+            for (String method : new String[] {"getInstance", "method_1551"}) try {
+                return type.getMethod(method).invoke(null);
+            } catch (NoSuchMethodException ignored) {}
         } catch (Exception ignored) {}
         return null;
     }
