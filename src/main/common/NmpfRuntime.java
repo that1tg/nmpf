@@ -105,6 +105,7 @@ public final class NmpfRuntime {
     private volatile boolean stopped;
     private ScheduledExecutorService executor;
     private Thread shutdownHook, networkThread, cleanupThread;
+    private volatile Thread statusThread;
 
     public NmpfRuntime(Path directory, Logger log) {
         this(directory, log, null);
@@ -174,6 +175,8 @@ public final class NmpfRuntime {
                 return;
             }
             stopped = true;
+            Thread reportWorker = statusThread;
+            if (reportWorker != null && reportWorker != Thread.currentThread()) reportWorker.interrupt();
             cleanupThread = Thread.currentThread();
             service = executor;
             executor = null;
@@ -299,21 +302,41 @@ public final class NmpfRuntime {
     }
 
     private void mapConfiguredPorts() {
+        List<PortAttempt> attempts = new ArrayList<PortAttempt>();
         try {
-            if (stopped || tcp.length + udp.length == 0 || (isIntegratedServer() && tcp.length == 0)) return;
-            if (isIntegratedServer()) {
-                int port = openIntegratedServer(tcp.length == 0 ? 25565 : tcp[0]);
-                if (port < 1) return;
-                tcp = new int[] { port };
-                udp = new int[0];
-                map(port, TransportProtocol.TCP);
-            } else {
-                for (int port : tcp) map(port, TransportProtocol.TCP);
-                for (int port : udp) map(port, TransportProtocol.UDP);
+            if (stopped) return;
+            boolean integrated = isIntegratedServer();
+            if (integrated && tcp.length > 0) {
+                int internalPort = openIntegratedServer(tcp[0]);
+                if (internalPort < 1) {
+                    for (int externalPort : tcp) {
+                        PortMappingRequest request = PortMappingRequest.of(externalPort, TransportProtocol.TCP, "NMPF");
+                        attempts.add(new PortAttempt(request, null, "Integrated server could not be published"));
+                    }
+                } else {
+                    // Every configured external TCP port forwards to the actual published LAN port.
+                    for (int externalPort : tcp) {
+                        if (stopped) break;
+                        attempts.add(map(internalPort, externalPort, TransportProtocol.TCP));
+                    }
+                }
+            } else if (!integrated) {
+                for (int port : tcp) {
+                    if (stopped) break;
+                    attempts.add(map(port, port, TransportProtocol.TCP));
+                }
+            }
+            // UDP mappings are kept independent from the integrated Java TCP listener.
+            for (int port : udp) {
+                if (stopped) break;
+                attempts.add(map(port, port, TransportProtocol.UDP));
             }
         } finally {
             writeLog(0, "Port mapping attempts finished.");
-            startStatusReport();
+            if (!stopped) {
+                NmpfHostReport.publishOpening(reportServer, attempts, log);
+                startStatusReport(attempts);
+            }
         }
     }
 
@@ -404,27 +427,30 @@ public final class NmpfRuntime {
         throw new NoSuchMethodException(names[0]);
     }
 
-    private void startStatusReport() {
-        int expected=tcp.length+udp.length;
-        if (expected==0 || stopped) return;
-        List<MappedPort> snapshot;
-        synchronized (this) {
-            if (stopped) return;
-            snapshot=new ArrayList<MappedPort>(mappings);
-        }
-        boolean hideWan=hideWanIp;
-        Thread worker=new Thread(() -> {
-            if (stopped) return;
-            String report=NmpfHostReport.build(snapshot,expected,hideWan);
-            if (!stopped) NmpfHostReport.publish(reportServer,report,log);
-        },"NMPF-Status-Report");
+    private void startStatusReport(final List<PortAttempt> attempts) {
+        final boolean hideWan = hideWanIp;
+        Thread worker = new Thread(() -> {
+            try {
+                List<NmpfHostReport.PortStatus> statuses = NmpfHostReport.verify(attempts);
+                if (!stopped) NmpfHostReport.publishFinal(reportServer, statuses, hideWan, log);
+            } catch (RuntimeException error) {
+                if (!stopped) writeLog(1, "WAN status report failed: " + message(error));
+            } finally {
+                if (statusThread == Thread.currentThread()) statusThread = null;
+            }
+        }, "NMPF-WAN-Status");
         worker.setDaemon(true);
+        statusThread = worker;
         worker.start();
     }
 
-    private void map(int port, TransportProtocol transport) {
-        if (stopped) return;
-        PortMappingRequest request = PortMappingRequest.of(port,transport,"NMPF");
+    private PortAttempt map(int port, TransportProtocol transport) {
+        return map(port, port, transport);
+    }
+
+    private PortAttempt map(int internalPort, int externalPort, TransportProtocol transport) {
+        PortMappingRequest request = PortMappingRequest.of(internalPort, transport, "NMPF");
+        if (externalPort != internalPort) request = request.withExternalPort(externalPort);
         try {
             PortMappingResult result = mappingProtocol == null
                     ? client.map(request) : client.mapWithProtocol(request, mappingProtocol);
@@ -436,15 +462,18 @@ public final class NmpfRuntime {
             }
             if (shuttingDown) {
                 if (closeOnStop) unmap(mapped);
-                else writeLog(0, "Mapped " + transport + " port " + port + " via " + result.getProtocol() + " during shutdown.");
-                return;
+                return new PortAttempt(request, null, "Server stopped before mapping completed");
             }
             String external = result.getExternalAddress() == null ? ""
                     : " (external " + result.getExternalAddress().getHostAddress() + ")";
-            writeLog(0, "Mapped " + transport + " port " + port + " via " + result.getProtocol() + external + ".");
+            writeLog(0, "Mapped " + transport + " port " + externalPort
+                    + " to " + internalPort + " via " + result.getProtocol() + external + ".");
             scheduleRenewal(mapped);
-        } catch (Exception e) {
-            writeLog(2, "Map: " + transport + " port " + port + ": " + message(e));
+            return new PortAttempt(request, mapped, null);
+        } catch (Exception error) {
+            String detail = message(error);
+            writeLog(2, "Map: " + transport + " port " + externalPort + ": " + detail);
+            return new PortAttempt(request, null, detail);
         }
     }
 
@@ -531,6 +560,24 @@ public final class NmpfRuntime {
         Throwable cause = rootCause(error);
         String detail = cause.getMessage();
         return cause.getClass().getSimpleName() + (detail == null || detail.isEmpty() ? "" : ": " + detail);
+    }
+
+    static final class PortAttempt {
+        final PortMappingRequest request;
+        final MappedPort mapping;
+        final String failure;
+
+        PortAttempt(PortMappingRequest request, MappedPort mapping, String failure) {
+            this.request = request;
+            this.mapping = mapping;
+            this.failure = failure;
+        }
+
+        boolean isOpened() { return mapping != null; }
+
+        int getExternalPort() {
+            return mapping == null ? request.getExternalPort() : mapping.result.getExternalPort();
+        }
     }
 
     static final class MappedPort {

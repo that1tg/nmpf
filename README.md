@@ -52,7 +52,7 @@ Minecraft version identifiers are discovered dynamically, including future numer
 - Periodic mapping renewal while the server is running.
 - Optional mapping cleanup on shutdown.
 - Detailed protocol, gateway, and mapping logs.
-- Integrated-server owner report with LAN IP, WAN IP, and public reachability state.
+- Integrated-server startup messages with per-port mapping results, WAN reachability checks, and copyable global Java/Bedrock addresses.
 - Client-side privacy preference to hide the WAN IP in the integrated-server report (default: off).
 - Native Forge config screens on Forge 1.8+ and NeoForge; optional Fabric Mod Menu settings through Cloth Config.
 - No separate NMPF library JAR; the embedded library is included in the universal JAR.
@@ -95,11 +95,14 @@ Existing `config.txt` settings in the previous `UPnP` data directory are copied 
 
 Fabric / Quilt exposes a client settings screen through Mod Menu when **both Mod Menu and Cloth Config** are installed. Without those optional mods, NMPF still runs normally but does not add a Mod Menu screen. Fabric API / QFAPI is not required for NMPF's integrated-server lifecycle hook. Legacy Forge 1.7.x exposes its setting through its Forge Mods-menu config screen. Forge 1.8-1.12 uses Forge's native Mod List Config button and stores the setting in `config/nmpf.cfg`; Forge 1.13+ and NeoForge use their native config-spec screens.
 
-- The LAN address is always included in the report.
-- The WAN address is included unless `hideWanIp` is enabled (default: `false`).
-- The Cloth Config screen exposes every `config.txt` setting: shutdown cleanup, gateway, protocol, TCP ports, and UDP ports, plus the client-only WAN-IP privacy preference. Saved server settings are read when NMPF next starts; reopen the world/server after changing live mapping settings. LAN-IP hiding and a switch to disable reachability checks are not implemented; endpoint checks run automatically.
+- On integrated-server world startup, the host receives a port summary and `State Loading...` after router mapping attempts finish.
+- NMPF checks mapped TCP ports as Minecraft Java endpoints and mapped UDP ports as Minecraft Bedrock endpoints through MCStatus.io. The final `WAN STATE` reports each endpoint as `PASSED`, `FAILED`, or `UNVERIFIED`. A router accepting a mapping is not proof that the public Minecraft service is reachable.
+- Public Java and Bedrock addresses are shown only for endpoints that pass the external check. TCP 25565 and UDP 19132 omit their default port suffix. Clicking an address line copies its listed address or addresses on Minecraft versions with the native `COPY_TO_CLIPBOARD` chat action; older versions still show plain text.
+- `hideWanIp` hides global addresses in chat (default: `false`). The reachability service still receives the public IP and port being checked, even when chat display is hidden. MCStatus.io caches answers; cached results are marked `(cached)`. NMPF spaces requests to stay below the service's published five-request-per-second limit.
+- These are Minecraft-protocol checks, not generic socket checks. UDP is tested as Bedrock/RakNet; arbitrary UDP services such as voice chat, and arbitrary non-Minecraft TCP services, cannot be validated by these Minecraft status endpoints and may report `FAILED` or `UNVERIFIED`.
+- The Cloth Config screen exposes every `config.txt` setting: shutdown cleanup, gateway, protocol, TCP ports, and UDP ports, plus the client-only WAN-IP privacy preference. Saved server settings are read when NMPF next starts; reopen the world/server after changing live mapping settings.
 
-The report is sent only to the integrated-server owner in chat; it is never broadcast to other players. NAT-PMP, PCP, and UPnP each supply the WAN address from their gateway mapping response. Dedicated servers and proxy platforms (Velocity, BungeeCord, and Waterfall) write the report to the local console. `SERVER STATE: SUCCESS` means NMPF recorded a mapping result for every expected port. It does not independently verify public reachability; a successful router mapping alone does not prove that an external client can connect.
+The messages are sent only to the integrated-server host in chat; they are never broadcast to other players. The LAN IP remains visible as a separate line. Dedicated servers and proxy platforms (Velocity, BungeeCord, and Waterfall) write the same status report to the local console.
 
 Fabric / Quilt and Forge 1.7.x store the shared client preference in `config/nmpf/client.cfg`. Forge 1.8-1.12 stores it in `config/nmpf.cfg` and exposes it through Forge's Mods-menu Config button; Forge 1.13+ and NeoForge use native config-spec screens. Fabric detects integrated servers directly, so Fabric API / QFAPI is not required for NMPF's lifecycle hook.
 
@@ -141,7 +144,7 @@ CI verifies the universal runtime on Java 8, 11, 17, 21, 25, and 27, checks clas
 gradle build
 ```
 
-The workflow builds one universal JAR using the standard zlib/DEFLATE implementation (without the Zopfli dependency), verifies platform descriptors and entrypoints, checks Folia support and loader listener signatures, and enforces a JAR limit below **54,000 bytes** and a downloadable ZIP artifact limit below **45,000 bytes**.
+The workflow builds one universal JAR using the standard zlib/DEFLATE implementation (without the Zopfli dependency), verifies platform descriptors and entrypoints, checks Folia support and loader listener signatures, and enforces a JAR limit below **80,000 bytes** and a downloadable ZIP artifact limit below **75,000 bytes**.
 
 The primary distributable is the versioned universal JAR:
 
