@@ -106,11 +106,24 @@ final class NmpfHostReport {
     static void configureMotd(Object server, int port, Logger log) {
         if (server == null || port < 1 || port > 65535) return;
         try {
-            Field motd = findField(server.getClass(), "motd", "field_4564", "serverMotd");
-            if (motd != null) {
-                motd.setAccessible(true);
-                motd.set(server, NMPF_MOTD);
+            boolean motdApplied = false;
+            for (Method method : server.getClass().getMethods()) {
+                if (!(method.getName().equals("setMotd") || method.getName().equals("method_3834"))
+                        || method.getParameterTypes().length != 1
+                        || method.getParameterTypes()[0] != String.class) continue;
+                method.invoke(server, NMPF_MOTD);
+                motdApplied = true;
+                break;
             }
+            if (!motdApplied) {
+                Field motd = findField(server.getClass(), "motd", "field_4564", "serverMotd");
+                if (motd != null) {
+                    motd.setAccessible(true);
+                    motd.set(server, NMPF_MOTD);
+                    motdApplied = true;
+                }
+            }
+            if (!motdApplied) log.warning("NMPF could not find a Minecraft server MOTD setter or field.");
             invokeOptional(server, "invalidateStatus", "method_3856", "forcePlayerSampleUpdate");
             Object metadata = invokeOptional(server, "getStatus", "method_3765", "getServerMetadata");
             if (metadata != null) {
