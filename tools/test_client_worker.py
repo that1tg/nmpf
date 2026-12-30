@@ -37,6 +37,26 @@ def download(url: str, target: Path) -> None:
         shutil.copyfileobj(response, output)
 
 
+def ensure_launcher_profiles() -> None:
+    """Provide the non-authenticated launcher metadata required by installers."""
+    profiles = GAME / "launcher_profiles.json"
+    if profiles.is_file():
+        return
+    profiles.write_text(json.dumps({
+        "profiles": {
+            "NMPF-CI": {
+                "name": "NMPF CI",
+                "type": "custom",
+                "created": "2020-01-01T00:00:00.000Z",
+                "lastUsed": "2020-01-01T00:00:00.000Z",
+                "lastVersionId": GAME_VERSION,
+            }
+        },
+        "settings": {},
+        "version": 3,
+    }, indent=2) + "\n", encoding="utf-8")
+
+
 def install_loader() -> str:
     if CLIENT_TYPE == "FABRIC":
         loader = os.environ["FABRIC_LOADER_VERSION"]
@@ -96,30 +116,49 @@ def install_loader() -> str:
 
     if CLIENT_TYPE == "FORGE":
         loader = os.environ["FORGE_VERSION"]
+        maven_version = os.environ.get("FORGE_MAVEN_VERSION", "")
+        if not maven_version:
+            raise RuntimeError(
+                f"No exact Forge Maven coordinate was selected for Minecraft {GAME_VERSION}."
+            )
         installer = ARTIFACTS / "forge-installer.jar"
         download(
-            f"https://maven.minecraftforge.net/net/minecraftforge/forge/{GAME_VERSION}-{loader}/forge-{GAME_VERSION}-{loader}-installer.jar",
+            f"https://maven.minecraftforge.net/net/minecraftforge/forge/{maven_version}/forge-{maven_version}-installer.jar",
             installer,
         )
-        # Forge's legacy installer expects a launcher profile even in a clean
-        # CI directory. Supply a minimal, non-authenticated profile pointing
-        # at the vanilla version installed above; no account/session is used.
-        profiles = GAME / "launcher_profiles.json"
-        profiles.write_text(json.dumps({
-            "profiles": {
-                "NMPF-CI": {
-                    "name": "NMPF CI",
-                    "type": "custom",
-                    "created": "2020-01-01T00:00:00.000Z",
-                    "lastUsed": "2020-01-01T00:00:00.000Z",
-                    "lastVersionId": GAME_VERSION,
-                }
-            },
-            "settings": {},
-            "version": 3,
-        }, indent=2) + "\n", encoding="utf-8")
-        run(["java", "-jar", str(installer), "--installClient", str(GAME)])
-        return f"{GAME_VERSION}-forge-{loader}"
+        # Forge's installer has no supported headless client-install command.
+        # Validate its published install metadata instead of invoking an
+        # unsupported --installClient option or pretending a game was launched.
+        with zipfile.ZipFile(installer) as archive:
+            bad_member = archive.testzip()
+            if bad_member:
+                raise RuntimeError(f"Forge installer archive is corrupt at {bad_member}")
+            if "install_profile.json" not in archive.namelist():
+                raise RuntimeError("Forge installer is missing install_profile.json.")
+            install_profile = json.loads(
+                archive.read("install_profile.json").decode("utf-8")
+            )
+        version_info = install_profile.get("versionInfo")
+        if not isinstance(version_info, dict):
+            raise RuntimeError("Forge installer has no versionInfo client profile metadata.")
+        profile_id = str(version_info.get("id", ""))
+        inherited = str(version_info.get("inheritsFrom", ""))
+        if not profile_id or GAME_VERSION not in profile_id:
+            raise RuntimeError(
+                f"Forge installer profile {profile_id!r} does not identify Minecraft {GAME_VERSION}."
+            )
+        if inherited and inherited != GAME_VERSION:
+            raise RuntimeError(
+                f"Forge installer inherits Minecraft {inherited}, expected {GAME_VERSION}."
+            )
+        if loader not in profile_id:
+            raise RuntimeError(
+                f"Forge installer profile {profile_id!r} does not identify loader {loader}."
+            )
+        profile_file = GAME / "nmpf-ci" / "forge-installer-profile.json"
+        profile_file.parent.mkdir(parents=True, exist_ok=True)
+        profile_file.write_text(json.dumps(version_info, indent=2) + "\n", encoding="utf-8")
+        return profile_id, profile_file, version_info
 
     if CLIENT_TYPE == "NEOFORGE":
         loader = os.environ["NEOFORGE_VERSION"]
@@ -128,6 +167,7 @@ def install_loader() -> str:
             f"https://maven.neoforged.net/releases/net/neoforged/neoforge/{loader}/neoforge-{loader}-installer.jar",
             installer,
         )
+        ensure_launcher_profiles()
         run(["java", "-jar", str(installer), "--installClient", str(GAME)])
         return f"neoforge-{loader}"
 
@@ -172,8 +212,11 @@ def main() -> int:
         flush=True,
     )
     minecraft_launcher_lib.install.install_minecraft_version(GAME_VERSION, str(GAME))
-    expected_profile = install_loader()
-    profile, profile_file, metadata = resolve_profile(expected_profile)
+    installed = install_loader()
+    if CLIENT_TYPE == "FORGE":
+        profile, profile_file, metadata = installed
+    else:
+        profile, profile_file, metadata = resolve_profile(installed)
 
     jars = list((ROOT / os.environ.get("UNIVERSAL_DIR", "universal")).glob("NMPF-*.jar"))
     if len(jars) != 1:
@@ -204,6 +247,10 @@ def main() -> int:
         "minecraft_version": GAME_VERSION,
         "loader_profile": profile,
         "loader_profile_file": str(profile_file.relative_to(GAME)),
+        "loader_installation": (
+            "installer metadata validated; no client install or game launch performed"
+            if CLIENT_TYPE == "FORGE" else "client profile installed"
+        ),
         "main_class": metadata.get("mainClass"),
         "inherits_from": metadata.get("inheritsFrom"),
         "java": os.environ.get("CLIENT_JAVA"),
@@ -219,7 +266,7 @@ def main() -> int:
     report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2), flush=True)
     print(
-        "PASS: client game files, loader profile, and NMPF mod packaging validated. "
+        "PASS: client files, loader metadata/profile, and NMPF mod packaging validated. "
         "Runtime launch and world entry were not attempted.",
         flush=True,
     )
