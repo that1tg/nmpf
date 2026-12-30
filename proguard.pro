@@ -118,6 +118,10 @@
     public static java.lang.Object invokeNested(java.lang.Object,java.lang.String,java.lang.Class[],java.lang.Object[]);
     public static java.lang.Class nestedClass(java.lang.String);
 }
+-keepclassmembers class io.github.that1tg.nmpf.bootstrap.NmpfBootstrap {
+    public static java.lang.String getString(java.lang.String,java.lang.String);
+    public static void setString(java.lang.String,java.lang.String,java.lang.String);
+}
 # Preserve only methods reached reflectively in the nested runtime.
 -keep,allowobfuscation class io.github.that1tg.nmpf.core.NmpfRuntime {
     public static volatile boolean hideWanIp;
