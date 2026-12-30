@@ -11,24 +11,87 @@ import java.util.logging.Logger;
 /** Shared port-mapping lifecycle used by every NMPF platform adapter. */
 public final class NmpfRuntime {
     public static volatile boolean hideWanIp;
+    public static volatile boolean closePortsOnStopOption = true;
+    public static volatile String gatewayOption = "automatic";
+    public static volatile String protocolOption = "automatic";
+    public static volatile String tcpPortsOption = "25565";
+    public static volatile String udpPortsOption = "19132";
     private static Path clientOptionsFile;
+    private static Path serverOptionsFile;
 
+    /** Load the same persistent settings shown in the client configuration screen. */
     public static synchronized void loadClientOptions(Path directory) {
-        clientOptionsFile=directory.resolve("client.cfg");
+        serverOptionsFile = directory.resolve("config.txt");
+        clientOptionsFile = directory.resolve("client.cfg");
+        closePortsOnStopOption = true;
+        gatewayOption = "automatic";
+        protocolOption = "automatic";
+        tcpPortsOption = "25565";
+        udpPortsOption = "19132";
         try {
-            int flags=Integer.parseInt(new String(Files.readAllBytes(clientOptionsFile),
+            if (Files.isRegularFile(serverOptionsFile)) {
+                for (String line : Files.readAllLines(serverOptionsFile, StandardCharsets.UTF_8)) {
+                    int comment = line.indexOf('#');
+                    String raw = (comment < 0 ? line : line.substring(0, comment)).trim();
+                    int colon = raw.indexOf(':');
+                    if (colon < 0) continue;
+                    String key = raw.substring(0, colon).trim().toLowerCase(Locale.ROOT);
+                    String value = raw.substring(colon + 1).replace("'", "").replace("\"", "").trim();
+                    if ("close-ports-on-stop".equals(key)) {
+                        closePortsOnStopOption = Boolean.parseBoolean(value);
+                    } else if ("gateway".equals(key)) {
+                        gatewayOption = value.isEmpty() ? "automatic" : value;
+                    } else if ("protocol".equals(key)) {
+                        protocolOption = value.isEmpty() ? "automatic" : value;
+                    } else if ("tcp".equals(key)) {
+                        tcpPortsOption = value;
+                    } else if ("udp".equals(key)) {
+                        udpPortsOption = value;
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        hideWanIp = false;
+        try {
+            int flags = Integer.parseInt(new String(Files.readAllBytes(clientOptionsFile),
                     StandardCharsets.US_ASCII).trim());
-            hideWanIp=(flags&4)!=0;
+            hideWanIp = (flags & 4) != 0;
         } catch (Exception ignored) {}
     }
 
+    /** Persist all config.txt values and the client-only WAN privacy preference. */
     public static synchronized void saveClientOptions() {
-        if (clientOptionsFile==null) return;
-        int flags=hideWanIp?4:0;
-        try {
-            Files.createDirectories(clientOptionsFile.getParent());
-            Files.write(clientOptionsFile,Integer.toString(flags).getBytes(StandardCharsets.US_ASCII));
+        if (serverOptionsFile != null) try {
+            Files.createDirectories(serverOptionsFile.getParent());
+            String config = "close-ports-on-stop: " + closePortsOnStopOption + "\n"
+                    + "gateway: '" + configValue(gatewayOption, "automatic") + "'\n"
+                    + "protocol: '" + configValue(protocolOption, "automatic") + "'\n"
+                    + "ports:\n"
+                    + "  tcp: '" + configValue(tcpPortsOption, "") + "'\n"
+                    + "  udp: '" + configValue(udpPortsOption, "") + "'\n";
+            Files.write(serverOptionsFile, config.getBytes(StandardCharsets.UTF_8));
         } catch (Exception ignored) {}
+        if (clientOptionsFile != null) try {
+            Files.createDirectories(clientOptionsFile.getParent());
+            int flags = hideWanIp ? 4 : 0;
+            Files.write(clientOptionsFile, Integer.toString(flags).getBytes(StandardCharsets.US_ASCII));
+        } catch (Exception ignored) {}
+    }
+
+    private static String configValue(String value, String fallback) {
+        if (value == null) return fallback;
+        String safe = value.trim().replace("\r", "").replace("\n", "").replace("'", "")
+                .replace("\"", "");
+        return safe.isEmpty() && !"".equals(fallback) ? fallback : safe;
+    }
+
+    private static String portList(int[] ports) {
+        StringBuilder value = new StringBuilder();
+        for (int port : ports) {
+            if (value.length() > 0) value.append(',');
+            value.append(port);
+        }
+        return value.toString();
     }
 
     private final Path directory;
@@ -205,6 +268,12 @@ public final class NmpfRuntime {
         }
         if (configuredGateway != null) client = NmpfClient.forGateway(configuredGateway);
         mappingProtocol = configuredProtocol;
+        closePortsOnStopOption = closeOnStop;
+        gatewayOption = configuredGateway == null ? "automatic" : configuredGateway;
+        protocolOption = configuredProtocol == null ? "automatic" : configuredProtocol.name().toLowerCase(Locale.ROOT)
+                .replace("_igd", "").replace("nat_pmp", "natpmp");
+        tcpPortsOption = portList(tcp);
+        udpPortsOption = portList(udp);
         writeLog(0, "Config: " + config.toAbsolutePath());
     }
 
@@ -257,17 +326,53 @@ public final class NmpfRuntime {
         try {
             if (Boolean.TRUE.equals(invokeNoArgs(reportServer, "isPublished", "method_3860")))
                 return ((Number) invokeNoArgs(reportServer, "getPort", "method_3756")).intValue();
+            if (!awaitIntegratedHost()) return -1;
             FutureTask<Boolean> task = new FutureTask<>(() -> publishIntegratedServer(preferredPort));
             reportServer.getClass().getMethod("execute", Runnable.class).invoke(reportServer, task);
             if (!task.get(10, TimeUnit.SECONDS)) {
                 writeLog(2, "Integrated server could not open its TCP listener.");
                 return -1;
             }
-            return ((Number) invokeNoArgs(reportServer, "getPort", "method_3756")).intValue();
+            int port = ((Number) invokeNoArgs(reportServer, "getPort", "method_3756")).intValue();
+            if (port < 1) {
+                writeLog(2, "Integrated server reported an invalid published TCP port: " + port);
+                return -1;
+            }
+            return port;
         } catch (Exception error) {
             writeLog(2, "Integrated server listener: " + message(error));
             return -1;
         }
+    }
+
+    /** Wait until the integrated server has finished admitting its local host. */
+    private boolean awaitIntegratedHost() {
+        long deadline = System.currentTimeMillis() + 20000L;
+        Throwable lastError = null;
+        while (!stopped && System.currentTimeMillis() < deadline) {
+            FutureTask<Boolean> task = new FutureTask<>(() -> {
+                Object playerList = invokeNoArgs(reportServer,
+                        "getPlayerList", "getPlayerManager", "method_3760");
+                Object players = invokeNoArgs(playerList, "getPlayers", "method_14571", "getPlayerList");
+                return players instanceof Collection && !((Collection<?>) players).isEmpty();
+            });
+            try {
+                reportServer.getClass().getMethod("execute", Runnable.class).invoke(reportServer, task);
+                if (Boolean.TRUE.equals(task.get(2, TimeUnit.SECONDS))) return true;
+            } catch (TimeoutException timeout) {
+                task.cancel(false);
+            } catch (Exception error) {
+                lastError = rootCause(error);
+            }
+            try { Thread.sleep(250L); }
+            catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        writeLog(2, "Timed out waiting for the integrated-server host to join"
+                + (lastError == null ? "." : ": " + message(lastError)));
+        return false;
     }
 
     private boolean publishIntegratedServer(int port) throws Exception {
@@ -277,8 +382,10 @@ public final class NmpfRuntime {
                     || types.length != 3 || types[1] != boolean.class || types[2] != int.class
                     || !types[0].isEnum()) continue;
             Object scope = null;
-            for (Object value : types[0].getEnumConstants())
-                if ("LAN".equals(((Enum<?>) value).name())) scope = value;
+            for (Object value : types[0].getEnumConstants()) {
+                String name = ((Enum<?>) value).name();
+                if ("LAN".equals(name) || "field_1_6417".equals(name)) scope = value;
+            }
             if (scope == null) continue;
             boolean commands = false;
             try {
@@ -391,9 +498,6 @@ public final class NmpfRuntime {
     private void shutdownLog(String message) {
         String line = "[NMPF] " + message;
         writeLog(0, line);
-        // Some server launchers close their logging backend before JVM shutdown
-        // hooks execute. Integration tests opt into this durable trace so they
-        // can still verify that graceful NMPF cleanup ran.
         if ("true".equalsIgnoreCase(System.getenv("NMPF_SHUTDOWN_TRACE"))) {
             try {
                 Path trace = Paths.get(System.getProperty("java.io.tmpdir"), "nmpf-shutdown.log");
@@ -412,9 +516,21 @@ public final class NmpfRuntime {
         } catch (RuntimeException ignored) {}
     }
 
+    private static Throwable rootCause(Throwable error) {
+        Throwable current = error;
+        while (current != null && current.getCause() != null
+                && (current instanceof java.lang.reflect.InvocationTargetException
+                    || current instanceof ExecutionException
+                    || current instanceof CompletionException)) {
+            current = current.getCause();
+        }
+        return current == null ? error : current;
+    }
+
     private static String message(Throwable error) {
-        String message = error.getMessage();
-        return message == null ? error.getClass().getSimpleName() : message;
+        Throwable cause = rootCause(error);
+        String detail = cause.getMessage();
+        return cause.getClass().getSimpleName() + (detail == null || detail.isEmpty() ? "" : ": " + detail);
     }
 
     static final class MappedPort {

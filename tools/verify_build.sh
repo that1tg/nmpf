@@ -232,7 +232,7 @@ for required in 'net.minecraft.network.chat.Component' 'sendSystemMessage' 'loca
   }
 done
 config_screen_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$config_screen")"
-for required in 'me.shedaniel.clothconfig2.api.ConfigBuilder' 'Hide WAN IP' 'startBooleanToggle' 'setSaveConsumer' 'setSavingRunnable' 'method_30163' 'method_43470' 'method_10851'; do
+for required in 'me.shedaniel.clothconfig2.api.ConfigBuilder' 'Close ports on stop' 'Gateway' 'Protocol' 'TCP ports' 'UDP ports' 'Hide WAN IP' 'startBooleanToggle' 'startStrField' 'setSaveConsumer' 'setSavingRunnable' 'method_30163' 'method_43470' 'method_10851'; do
   grep -Fq "$required" <<< "$config_screen_code" || {
     echo "Missing Fabric/Cloth Config setting-screen behavior: $required"
     exit 1

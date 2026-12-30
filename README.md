@@ -97,7 +97,7 @@ Fabric / Quilt exposes a client settings screen through Mod Menu when **both Mod
 
 - The LAN address is always included in the report.
 - The WAN address is included unless `hideWanIp` is enabled (default: `false`).
-- The current client UI only controls WAN-IP visibility. LAN-IP hiding and a switch to disable reachability checks are not implemented; endpoint checks run automatically.
+- The Cloth Config screen exposes every `config.txt` setting: shutdown cleanup, gateway, protocol, TCP ports, and UDP ports, plus the client-only WAN-IP privacy preference. Saved server settings are read when NMPF next starts; reopen the world/server after changing live mapping settings. LAN-IP hiding and a switch to disable reachability checks are not implemented; endpoint checks run automatically.
 
 The report is sent only to the integrated-server owner in chat; it is never broadcast to other players. NAT-PMP, PCP, and UPnP each supply the WAN address from their gateway mapping response. Dedicated servers and proxy platforms (Velocity, BungeeCord, and Waterfall) write the report to the local console. Java TCP endpoints are checked through mcstatus.io's Java status API, and UDP endpoints through its Bedrock status API. `SERVER STATE: SUCCESS` requires every configured mapping to succeed and every mapped endpoint to report online. A successful router mapping alone does not prove public reachability.
 

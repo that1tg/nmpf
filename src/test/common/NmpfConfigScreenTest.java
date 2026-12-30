@@ -3,6 +3,7 @@ package io.github.that1tg.nmpf.core;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import me.shedaniel.clothconfig2.api.ConfigBuilder;
 import net.minecraft.client.gui.screen.Screen;
 import org.junit.Rule;
@@ -13,9 +14,13 @@ import static org.junit.Assert.*;
 public class NmpfConfigScreenTest {
     @Rule public final TemporaryFolder temporary = new TemporaryFolder();
 
-    @Test public void hideWanIpToggleBuildsAndPersistsThroughClothConfig() throws Exception {
+    @Test public void screenExposesEveryConfigOptionAndPersistsValues() throws Exception {
         Path directory = temporary.newFolder().toPath();
-        NmpfRuntime.hideWanIp = false;
+        String initial = "close-ports-on-stop: false\n"
+                + "gateway: '192.168.1.1'\n"
+                + "protocol: 'pcp'\n"
+                + "ports:\n  tcp: '25566,25567'\n  udp: '19132'\n";
+        Files.write(directory.resolve("config.txt"), initial.getBytes(StandardCharsets.UTF_8));
         NmpfRuntime.loadClientOptions(directory);
 
         assertTrue("Cloth Config test API should be available", NmpfConfigScreen.available());
@@ -23,33 +28,71 @@ public class NmpfConfigScreenTest {
         Object screen = NmpfConfigScreen.create(parent, "net.minecraft.text.Text");
         assertNotNull(screen);
 
-        ConfigBuilder first = ConfigBuilder.lastCreated;
-        assertNotNull(first);
-        assertSame(parent, first.parent);
-        assertEquals("NMPF Client Settings", first.title.getString());
-        assertEquals("General", first.category.name.getString());
-        assertEquals("Hide WAN IP", first.category.entry.name.getString());
-        assertFalse(first.category.entry.initialValue);
-        assertFalse(first.category.entry.defaultValue);
-        assertNotNull(first.category.entry.saveConsumer);
-        assertNotNull(first.savingRunnable);
+        ConfigBuilder builder = ConfigBuilder.lastCreated;
+        assertNotNull(builder);
+        assertSame(parent, builder.parent);
+        assertEquals("NMPF Client Settings", builder.title.getString());
+        assertEquals("General", builder.category.name.getString());
+        assertNotNull(builder.savingRunnable);
+        List<Object> entries = builder.category.entries;
+        assertEquals("The screen should include every config.txt option plus WAN privacy", 6, entries.size());
 
-        first.category.entry.saveConsumer.accept(Boolean.TRUE);
-        assertTrue(NmpfRuntime.hideWanIp);
-        assertFalse("The toggle callback should not write before Save", Files.exists(directory.resolve("client.cfg")));
-        first.savingRunnable.run();
+        ConfigBuilder.BooleanEntry close = booleanEntry(entries, "Close ports on stop");
+        assertFalse(close.initialValue);
+        assertTrue(close.defaultValue);
+        assertNotNull(close.saveConsumer);
+
+        ConfigBuilder.StringEntry gateway = stringEntry(entries, "Gateway");
+        assertEquals("192.168.1.1", gateway.initialValue);
+        ConfigBuilder.StringEntry protocol = stringEntry(entries, "Protocol");
+        assertEquals("pcp", protocol.initialValue);
+        ConfigBuilder.StringEntry tcp = stringEntry(entries, "TCP ports");
+        assertEquals("25566,25567", tcp.initialValue);
+        ConfigBuilder.StringEntry udp = stringEntry(entries, "UDP ports");
+        assertEquals("19132", udp.initialValue);
+        ConfigBuilder.BooleanEntry hide = booleanEntry(entries, "Hide WAN IP");
+        assertFalse(hide.initialValue);
+
+        close.saveConsumer.accept(Boolean.TRUE);
+        gateway.saveConsumer.accept("10.0.0.1");
+        protocol.saveConsumer.accept("upnp");
+        tcp.saveConsumer.accept("25565,25566");
+        udp.saveConsumer.accept("19132,19133");
+        hide.saveConsumer.accept(Boolean.TRUE);
+        builder.savingRunnable.run();
+
+        String saved = new String(Files.readAllBytes(directory.resolve("config.txt")), StandardCharsets.UTF_8);
+        assertTrue(saved.contains("close-ports-on-stop: true"));
+        assertTrue(saved.contains("gateway: '10.0.0.1'"));
+        assertTrue(saved.contains("protocol: 'upnp'"));
+        assertTrue(saved.contains("tcp: '25565,25566'"));
+        assertTrue(saved.contains("udp: '19132,19133'"));
         assertEquals("4", new String(Files.readAllBytes(directory.resolve("client.cfg")), StandardCharsets.US_ASCII));
 
-        NmpfRuntime.hideWanIp = false;
         NmpfRuntime.loadClientOptions(directory);
-        assertTrue("Saved WAN privacy preference should load", NmpfRuntime.hideWanIp);
+        assertTrue(NmpfRuntime.closePortsOnStopOption);
+        assertEquals("10.0.0.1", NmpfRuntime.gatewayOption);
+        assertEquals("upnp", NmpfRuntime.protocolOption);
+        assertEquals("25565,25566", NmpfRuntime.tcpPortsOption);
+        assertEquals("19132,19133", NmpfRuntime.udpPortsOption);
+        assertTrue(NmpfRuntime.hideWanIp);
+    }
 
-        NmpfConfigScreen.create(parent, "net.minecraft.text.Text");
-        ConfigBuilder second = ConfigBuilder.lastCreated;
-        assertTrue("The next screen should reflect the saved value", second.category.entry.initialValue);
-        second.category.entry.saveConsumer.accept(Boolean.FALSE);
-        second.savingRunnable.run();
-        assertFalse(NmpfRuntime.hideWanIp);
-        assertEquals("0", new String(Files.readAllBytes(directory.resolve("client.cfg")), StandardCharsets.US_ASCII));
+    private static ConfigBuilder.BooleanEntry booleanEntry(List<Object> entries, String name) {
+        for (Object entry : entries)
+            if (entry instanceof ConfigBuilder.BooleanEntry
+                    && name.equals(((ConfigBuilder.BooleanEntry) entry).name.getString()))
+                return (ConfigBuilder.BooleanEntry) entry;
+        fail("Missing boolean config entry: " + name);
+        return null;
+    }
+
+    private static ConfigBuilder.StringEntry stringEntry(List<Object> entries, String name) {
+        for (Object entry : entries)
+            if (entry instanceof ConfigBuilder.StringEntry
+                    && name.equals(((ConfigBuilder.StringEntry) entry).name.getString()))
+                return (ConfigBuilder.StringEntry) entry;
+        fail("Missing string config entry: " + name);
+        return null;
     }
 }
