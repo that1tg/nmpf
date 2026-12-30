@@ -8,7 +8,6 @@ import java.util.function.Consumer;
 
 /** Reflective lifecycle bridge for the Forge 1.8 through current Forge generations. */
 public final class ForgeNmpfHandler {
-    private Object modernEnabledValue;
     private Object modernHideWanIpValue;
     private Object modernClosePortsOnStopValue;
     private Object modernGatewayValue;
@@ -65,8 +64,6 @@ public final class ForgeNmpfHandler {
             Method defineBoolean = builderType.getMethod("define", String.class, boolean.class);
             Method defineString = builderType.getMethod("define", String.class, String.class);
             String runtime = "io.github.that1tg.nmpf.core.NmpfRuntime";
-            modernEnabledValue = defineBoolean.invoke(builder, "enabled",
-                    NmpfBootstrap.getBoolean(runtime, "enabledOption"));
             modernHideWanIpValue = defineBoolean.invoke(builder, "hideWanIp",
                     NmpfBootstrap.getBoolean(runtime, "hideWanIp"));
             modernClosePortsOnStopValue = defineBoolean.invoke(builder, "closePortsOnStop",
@@ -117,7 +114,6 @@ public final class ForgeNmpfHandler {
     }
 
     private void clearModernConfigValues() {
-        modernEnabledValue = null;
         modernHideWanIpValue = null;
         modernClosePortsOnStopValue = null;
         modernGatewayValue = null;
@@ -129,7 +125,6 @@ public final class ForgeNmpfHandler {
 
     private void applyModernClientConfig() {
         String runtime = "io.github.that1tg.nmpf.core.NmpfRuntime";
-        NmpfBootstrap.setBoolean(runtime, "enabledOption", readBooleanValue(modernEnabledValue));
         NmpfBootstrap.setBoolean(runtime, "hideWanIp", readBooleanValue(modernHideWanIpValue));
         NmpfBootstrap.setBoolean(runtime, "closePortsOnStopOption", readBooleanValue(modernClosePortsOnStopValue));
         NmpfBootstrap.setString(runtime, "gatewayOption", readStringValue(modernGatewayValue));

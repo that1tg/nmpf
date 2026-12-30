@@ -36,10 +36,7 @@ public class NmpfConfigScreenTest {
         assertEquals("General", builder.category.name.getString());
         assertNotNull(builder.savingRunnable);
         List<Object> entries = builder.category.entries;
-        assertEquals("The screen should include every config.txt option plus WAN privacy", 8, entries.size());
-        ConfigBuilder.BooleanEntry enabled = booleanEntry(entries, "Enable NMPF");
-        assertTrue(enabled.initialValue);
-        assertTrue(enabled.defaultValue);
+        assertEquals("The screen should include every config.txt option plus WAN privacy", 7, entries.size());
 
         ConfigBuilder.BooleanEntry close = booleanEntry(entries, "Close ports on stop");
         assertFalse(close.initialValue);
@@ -59,7 +56,6 @@ public class NmpfConfigScreenTest {
         ConfigBuilder.BooleanEntry hide = booleanEntry(entries, "Hide WAN IP");
         assertFalse(hide.initialValue);
 
-        enabled.saveConsumer.accept(Boolean.FALSE);
         close.saveConsumer.accept(Boolean.TRUE);
         gateway.saveConsumer.accept("10.0.0.1");
         protocol.saveConsumer.accept("upnp");
@@ -70,7 +66,6 @@ public class NmpfConfigScreenTest {
         builder.savingRunnable.run();
 
         String saved = new String(Files.readAllBytes(directory.resolve("config.txt")), StandardCharsets.UTF_8);
-        assertTrue(saved.contains("enabled: false"));
         assertTrue(saved.contains("close-ports-on-stop: true"));
         assertTrue(saved.contains("gateway: '10.0.0.1'"));
         assertTrue(saved.contains("protocol: 'upnp'"));
@@ -80,7 +75,6 @@ public class NmpfConfigScreenTest {
         assertEquals("4", new String(Files.readAllBytes(directory.resolve("client.cfg")), StandardCharsets.US_ASCII));
 
         NmpfRuntime.loadClientOptions(directory);
-        assertFalse(NmpfRuntime.enabledOption);
         assertTrue(NmpfRuntime.closePortsOnStopOption);
         assertEquals("10.0.0.1", NmpfRuntime.gatewayOption);
         assertEquals("upnp", NmpfRuntime.protocolOption);

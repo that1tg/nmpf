@@ -24,9 +24,6 @@ public final class NmpfConfigScreen {
             Object category = call(builder, "getOrCreateCategory", literal(text, "General"));
             Object entries = call(builder, "entryBuilder");
 
-            addBoolean(category, entries, text, "Enable NMPF",
-                    NmpfRuntime.enabledOption, true,
-                    value -> NmpfRuntime.enabledOption = value);
             addBoolean(category, entries, text, "Close ports on stop",
                     NmpfRuntime.closePortsOnStopOption, true,
                     value -> NmpfRuntime.closePortsOnStopOption = value);

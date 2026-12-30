@@ -232,7 +232,7 @@ for required in 'net.minecraft.network.chat.Component' 'sendSystemMessage' 'getP
   }
 done
 config_screen_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$config_screen")"
-for required in 'me.shedaniel.clothconfig2.api.ConfigBuilder' 'Close ports on stop' 'Gateway' 'Protocol' 'Java port' 'Geyser port' 'Other services' 'Hide WAN IP' 'startBooleanToggle' 'startStrField' 'setSaveConsumer' 'setSavingRunnable' 'method_30163' 'method_43470' 'method_10851'; do
+for required in 'me.shedaniel.clothconfig2.api.ConfigBuilder' 'Enable NMPF' 'Close ports on stop' 'Gateway' 'Protocol' 'Java port' 'Geyser port' 'Other services' 'Hide WAN IP' 'startBooleanToggle' 'startStrField' 'setSaveConsumer' 'setSavingRunnable' 'method_30163' 'method_43470' 'method_10851'; do
   grep -Fq "$required" <<< "$config_screen_code" || {
     echo "Missing Fabric/Cloth Config setting-screen behavior: $required"
     exit 1
@@ -250,7 +250,7 @@ grep -Fq 'public static volatile boolean hideWanIp;' <<< "$runtime_options_code"
   echo "The reflected NmpfRuntime.hideWanIp field is not public."
   exit 1
 }
-for field in javaPortOption geyserPortOption otherServicesOption gatewayOption protocolOption closePortsOnStopOption; do
+for field in enabledOption javaPortOption geyserPortOption otherServicesOption gatewayOption protocolOption closePortsOnStopOption; do
   grep -Fq "public static volatile" <<< "$runtime_options_code" || {
     echo "Missing public runtime config field: $field"
     exit 1
@@ -268,7 +268,7 @@ for required in 'getString' 'setString'; do
   }
 done
 forge_legacy_config_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$forge_legacy_config")"
-for required in 'javaPort' 'geyserPort' 'otherServices' 'gateway' 'protocol' 'closePortsOnStop'; do
+for required in 'enabled' 'javaPort' 'geyserPort' 'otherServices' 'gateway' 'protocol' 'closePortsOnStop'; do
   grep -Fq "$required" <<< "$forge_legacy_config_code" || {
     echo "Legacy native Forge config is missing setting: $required"
     exit 1

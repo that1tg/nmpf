@@ -64,6 +64,7 @@ By default, NMPF tries UPnP IGD first, then PCP, then NAT-PMP. NAT-PMP is IPv4-o
 NMPF creates `config.txt` in its data directory on first startup:
 
 ```yaml
+enabled: true
 close-ports-on-stop: true
 gateway: automatic
 protocol: automatic

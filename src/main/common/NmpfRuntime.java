@@ -11,7 +11,6 @@ import java.util.logging.Logger;
 /** Shared port-mapping lifecycle used by every NMPF platform adapter. */
 public final class NmpfRuntime {
     public static volatile boolean hideWanIp;
-    public static volatile boolean enabledOption = true;
     public static volatile boolean closePortsOnStopOption = true;
     public static volatile String gatewayOption = "automatic";
     public static volatile String protocolOption = "automatic";
@@ -30,7 +29,6 @@ public final class NmpfRuntime {
     public static synchronized void loadClientOptions(Path directory) {
         serverOptionsFile = directory.resolve("config.txt");
         clientOptionsFile = directory.resolve("client.cfg");
-        enabledOption = true;
         closePortsOnStopOption = true;
         gatewayOption = "automatic";
         protocolOption = "automatic";
@@ -48,9 +46,7 @@ public final class NmpfRuntime {
                     if (colon < 0) continue;
                     String key = raw.substring(0, colon).trim().toLowerCase(Locale.ROOT);
                     String value = raw.substring(colon + 1).replace("'", "").replace("\"", "").trim();
-                    if ("enabled".equals(key)) {
-                        enabledOption = Boolean.parseBoolean(value);
-                    } else if ("close-ports-on-stop".equals(key)) {
+                    if ("close-ports-on-stop".equals(key)) {
                         closePortsOnStopOption = Boolean.parseBoolean(value);
                     } else if ("gateway".equals(key)) {
                         gatewayOption = value.isEmpty() ? "automatic" : value;
@@ -124,8 +120,7 @@ public final class NmpfRuntime {
     public static synchronized void saveClientOptions() {
         if (serverOptionsFile != null) try {
             Files.createDirectories(serverOptionsFile.getParent());
-            String config = "enabled: " + enabledOption + "\n"
-                    + "close-ports-on-stop: " + closePortsOnStopOption + "\n"
+            String config = "close-ports-on-stop: " + closePortsOnStopOption + "\n"
                     + "gateway: '" + configValue(gatewayOption, "automatic") + "'\n"
                     + "protocol: '" + configValue(protocolOption, "automatic") + "'\n"
                     + "ports:\n"
@@ -202,10 +197,6 @@ public final class NmpfRuntime {
             writeLog(2, "Config: " + message(e));
             return;
         }
-        if (!enabledOption) {
-            writeLog(0, "NMPF is disabled in client configuration.");
-            return;
-        }
         ScheduledExecutorService service = Executors.newSingleThreadScheduledExecutor(task -> {
             Thread thread = new Thread(task, "NMPF-Network");
             thread.setDaemon(true);
@@ -256,9 +247,18 @@ public final class NmpfRuntime {
                 catch (RuntimeException ignored) {}
             }
             if (service != null) {
-                // Do not wait for a potentially blocked gateway request. Close known
-                // mappings immediately; map() unmaps any result returned after shutdown.
-                service.shutdownNow();
+                service.shutdown();
+                if (Thread.currentThread() != networkThread) try {
+                    if (!service.awaitTermination(5, TimeUnit.SECONDS)) {
+                        shutdownLog("Network worker exceeded the shutdown window; interrupting it.");
+                        service.shutdownNow();
+                        if (!service.awaitTermination(10, TimeUnit.SECONDS))
+                            shutdownLog("Network worker did not terminate after interruption; late mapping results remain guarded by the shutdown path.");
+                    }
+                } catch (InterruptedException e) {
+                    interrupted = true;
+                    service.shutdownNow();
+                }
             }
             List<MappedPort> remaining;
             synchronized (this) {
@@ -295,7 +295,6 @@ public final class NmpfRuntime {
                 + "  java: '25565'\n  geyser: '19132'\n"
                 + "other-services: '" + DEFAULT_OTHER_SERVICES + "'\n").getBytes(StandardCharsets.UTF_8));
 
-        boolean configuredEnabled = true;
         String configuredGateway = null;
         String javaValue = null, geyserValue = null, legacyTcpValue = null, legacyUdpValue = null;
         String servicesValue = null;
@@ -307,9 +306,7 @@ public final class NmpfRuntime {
             if (colon < 0) continue;
             String key = raw.substring(0, colon).trim();
             String value = raw.substring(colon + 1).replace("'", "").replace("\"", "").trim();
-            if ("enabled".equalsIgnoreCase(key)) {
-                configuredEnabled = Boolean.parseBoolean(value);
-            } else if ("close-ports-on-stop".equalsIgnoreCase(key)) {
+            if ("close-ports-on-stop".equalsIgnoreCase(key)) {
                 if ("true".equalsIgnoreCase(value)) closeOnStop = true;
                 else if ("false".equalsIgnoreCase(value)) closeOnStop = false;
                 else throw new IOException("close-ports-on-stop must be true or false");
@@ -367,7 +364,6 @@ public final class NmpfRuntime {
                 addOtherService(new ServicePort(old[i], TransportProtocol.UDP, "Legacy UDP service"));
         }
 
-        enabledOption = configuredEnabled;
         closePortsOnStopOption = closeOnStop;
         gatewayOption = configuredGateway == null ? "automatic" : configuredGateway;
         protocolOption = configuredProtocol == null ? "automatic" : configuredProtocol.name().toLowerCase(Locale.ROOT)
@@ -470,7 +466,6 @@ public final class NmpfRuntime {
         List<PortAttempt> gameAttempts = new ArrayList<PortAttempt>();
         try {
             if (stopped) return;
-            NmpfHostReport.publishStarting(reportServer, log);
             boolean integrated = isIntegratedServer();
             if (javaPort > 0) {
                 if (integrated) {
@@ -524,7 +519,6 @@ public final class NmpfRuntime {
             if (Boolean.TRUE.equals(invokeNoArgs(reportServer, "isPublished", "method_3860")))
                 return ((Number) invokeNoArgs(reportServer, "getPort", "method_3756")).intValue();
             if (!awaitIntegratedHost()) return -1;
-            if (!awaitClientConnection()) return -1;
             FutureTask<Boolean> task = new FutureTask<>(() -> publishIntegratedServer(preferredPort));
             reportServer.getClass().getMethod("execute", Runnable.class).invoke(reportServer, task);
             if (!task.get(10, TimeUnit.SECONDS)) {
@@ -570,28 +564,6 @@ public final class NmpfRuntime {
         }
         writeLog(2, "Timed out waiting for the integrated-server host to join"
                 + (lastError == null ? "." : ": " + message(lastError)));
-        return false;
-    }
-
-    private boolean awaitClientConnection() {
-        long deadline = System.currentTimeMillis() + 20000L;
-        while (!stopped && System.currentTimeMillis() < deadline) {
-            String[] names = {"net.minecraft.client.Minecraft", "net.minecraft.class_310", "net.minecraft.client.MinecraftClient"};
-            for (String name : names) try {
-                Class<?> type = Class.forName(name);
-                Object instance = null;
-                for (String getter : new String[] {"getInstance", "method_1551"}) try {
-                    instance = type.getMethod(getter).invoke(null); break;
-                } catch (NoSuchMethodException ignored) {}
-                if (instance == null) continue;
-                for (String getter : new String[] {"getConnection", "method_1562"}) try {
-                    if (type.getMethod(getter).invoke(instance) != null) return true;
-                } catch (NoSuchMethodException ignored) {}
-            } catch (Exception ignored) {}
-            try { Thread.sleep(100L); }
-            catch (InterruptedException error) { Thread.currentThread().interrupt(); return false; }
-        }
-        if (!stopped) writeLog(2, "Timed out waiting for the client connection before publishing the integrated server.");
         return false;
     }
 

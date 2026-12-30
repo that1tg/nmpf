@@ -48,10 +48,6 @@ final class NmpfHostReport {
         }
     }
 
-    static void publishStarting(Object server, Logger log) {
-        publishLines(server, java.util.Collections.singletonList("[NMPF] Starting port mappings..."), log);
-    }
-
     static void publishOpening(Object server, List<NmpfRuntime.PortAttempt> attempts, Logger log) {
         publishLines(server, java.util.Arrays.asList(
                 formatPortSummary(attempts),
@@ -118,7 +114,7 @@ final class NmpfHostReport {
                     javaAddress = formatAddress(address, mapped.result.getExternalPort(), TransportProtocol.TCP);
                 }
             }
-            if (geyserAddress != null) lines.add(addressLine("Geyser", geyserAddress));
+            lines.add(addressLine("Geyser", geyserAddress));
             lines.add(addressLine("Java", javaAddress));
         }
         publishLines(server, lines, log);
