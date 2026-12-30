@@ -11,6 +11,7 @@ import java.util.logging.Logger;
 /** Shared port-mapping lifecycle used by every NMPF platform adapter. */
 public final class NmpfRuntime {
     public static volatile boolean hideWanIp;
+    public static volatile boolean enabledOption = true;
     public static volatile boolean closePortsOnStopOption = true;
     public static volatile String gatewayOption = "automatic";
     public static volatile String protocolOption = "automatic";
@@ -29,6 +30,7 @@ public final class NmpfRuntime {
     public static synchronized void loadClientOptions(Path directory) {
         serverOptionsFile = directory.resolve("config.txt");
         clientOptionsFile = directory.resolve("client.cfg");
+        enabledOption = true;
         closePortsOnStopOption = true;
         gatewayOption = "automatic";
         protocolOption = "automatic";
@@ -46,7 +48,9 @@ public final class NmpfRuntime {
                     if (colon < 0) continue;
                     String key = raw.substring(0, colon).trim().toLowerCase(Locale.ROOT);
                     String value = raw.substring(colon + 1).replace("'", "").replace("\"", "").trim();
-                    if ("close-ports-on-stop".equals(key)) {
+                    if ("enabled".equals(key)) {
+                        enabledOption = Boolean.parseBoolean(value);
+                    } else if ("close-ports-on-stop".equals(key)) {
                         closePortsOnStopOption = Boolean.parseBoolean(value);
                     } else if ("gateway".equals(key)) {
                         gatewayOption = value.isEmpty() ? "automatic" : value;
@@ -120,7 +124,8 @@ public final class NmpfRuntime {
     public static synchronized void saveClientOptions() {
         if (serverOptionsFile != null) try {
             Files.createDirectories(serverOptionsFile.getParent());
-            String config = "close-ports-on-stop: " + closePortsOnStopOption + "\n"
+            String config = "enabled: " + enabledOption + "\n"
+                    + "close-ports-on-stop: " + closePortsOnStopOption + "\n"
                     + "gateway: '" + configValue(gatewayOption, "automatic") + "'\n"
                     + "protocol: '" + configValue(protocolOption, "automatic") + "'\n"
                     + "ports:\n"
@@ -214,6 +219,10 @@ public final class NmpfRuntime {
         } catch (SecurityException e) {
             writeLog(1, "Shutdown: " + message(e));
         }
+        if (!enabledOption) {
+            writeLog(0, "NMPF is disabled in config.");
+            return;
+        }
         writeLog(0, "NMPF starting.");
         synchronized (this) {
             if (stopped || executor != service) return;
@@ -295,6 +304,7 @@ public final class NmpfRuntime {
                 + "  java: '25565'\n  geyser: '19132'\n"
                 + "other-services: '" + DEFAULT_OTHER_SERVICES + "'\n").getBytes(StandardCharsets.UTF_8));
 
+        boolean configuredEnabled = true;
         String configuredGateway = null;
         String javaValue = null, geyserValue = null, legacyTcpValue = null, legacyUdpValue = null;
         String servicesValue = null;
@@ -306,7 +316,9 @@ public final class NmpfRuntime {
             if (colon < 0) continue;
             String key = raw.substring(0, colon).trim();
             String value = raw.substring(colon + 1).replace("'", "").replace("\"", "").trim();
-            if ("close-ports-on-stop".equalsIgnoreCase(key)) {
+            if ("enabled".equalsIgnoreCase(key)) {
+                configuredEnabled = "true".equalsIgnoreCase(value);
+            } else if ("close-ports-on-stop".equalsIgnoreCase(key)) {
                 if ("true".equalsIgnoreCase(value)) closeOnStop = true;
                 else if ("false".equalsIgnoreCase(value)) closeOnStop = false;
                 else throw new IOException("close-ports-on-stop must be true or false");
@@ -364,6 +376,7 @@ public final class NmpfRuntime {
                 addOtherService(new ServicePort(old[i], TransportProtocol.UDP, "Legacy UDP service"));
         }
 
+        enabledOption = configuredEnabled;
         closePortsOnStopOption = closeOnStop;
         gatewayOption = configuredGateway == null ? "automatic" : configuredGateway;
         protocolOption = configuredProtocol == null ? "automatic" : configuredProtocol.name().toLowerCase(Locale.ROOT)
