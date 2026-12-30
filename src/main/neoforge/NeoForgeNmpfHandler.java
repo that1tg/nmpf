@@ -14,6 +14,7 @@ import java.nio.file.Path;
 /** NeoForge config and server lifecycle implementation loaded from the nested runtime. */
 public final class NeoForgeNmpfHandler {
     private final ModConfigSpec clientSpec;
+    private final ModConfigSpec.BooleanValue enabled;
     private final ModConfigSpec.BooleanValue hideWanIp;
     private final ModConfigSpec.BooleanValue closePortsOnStop;
     private final ModConfigSpec.ConfigValue<String> gateway;
@@ -27,6 +28,7 @@ public final class NeoForgeNmpfHandler {
         String runtime = "io.github.that1tg.nmpf.core.NmpfRuntime";
         NmpfBootstrap.call(runtime, "loadClientOptions", new Class<?>[] { Path.class }, directory);
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
+        enabled = builder.define("enabled", NmpfBootstrap.getBoolean(runtime, "enabledOption"));
         hideWanIp = builder.define("hideWanIp", NmpfBootstrap.getBoolean(runtime, "hideWanIp"));
         closePortsOnStop = builder.define("closePortsOnStop",
                 NmpfBootstrap.getBoolean(runtime, "closePortsOnStopOption"));
@@ -85,6 +87,7 @@ public final class NeoForgeNmpfHandler {
     private void startServer(Object event) {
         if (isClient()) {
             String runtime = "io.github.that1tg.nmpf.core.NmpfRuntime";
+            NmpfBootstrap.setBoolean(runtime, "enabledOption", enabled.get());
             NmpfBootstrap.setBoolean(runtime, "hideWanIp", hideWanIp.get());
             NmpfBootstrap.setBoolean(runtime, "closePortsOnStopOption", closePortsOnStop.get());
             NmpfBootstrap.setString(runtime, "gatewayOption", gateway.get());
