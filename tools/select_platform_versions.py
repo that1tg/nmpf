@@ -240,6 +240,7 @@ def select_platform(
             "server_url",
             "build_id",
             "forge_version",
+            "forge_maven_version",
             "neoforge_version",
             "fabric_loader_version",
             "quilt_loader_version",
@@ -446,8 +447,33 @@ def forge_runtime_image(game_version: str) -> str:
     return java_image(game_version)
 
 
+def forge_maven_artifact_version(game_version: str, forge_version: str, published: list[str]) -> str:
+    """Resolve Forge's actual Maven version; legacy releases use nonuniform suffixes."""
+    base = f"{game_version}-{forge_version}"
+    matches = [value for value in published if value == base or value.startswith(base + "-")]
+    if not matches:
+        raise RuntimeError(
+            f"Forge Maven metadata has no artifact version for Minecraft {game_version} "
+            f"Forge {forge_version}."
+        )
+    if base in matches:
+        return base
+    if len(matches) != 1:
+        raise RuntimeError(
+            f"Forge Maven metadata has ambiguous coordinates for {base}: {', '.join(matches)}"
+        )
+    return matches[0]
+
+
 def forge_versions() -> tuple[list[dict], dict, dict | None]:
     data = fetch_json("https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json")
+    maven_metadata = ET.fromstring(fetch_bytes(
+        "https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml"
+    ))
+    published_maven_versions = [
+        node.text.strip() for node in maven_metadata.findall(".//version")
+        if node.text and node.text.strip()
+    ]
     promotions = data.get("promos", {}) if isinstance(data, dict) else {}
     recommended = []
     latest = []
@@ -462,10 +488,14 @@ def forge_versions() -> tuple[list[dict], dict, dict | None]:
         # matching Minecraft version instead of forcing Java 16, which removed
         # the jdk.nashorn API and prevents older Forge releases from starting.
         forge_image = forge_runtime_image(game_version)
+        maven_version = forge_maven_artifact_version(
+            game_version, str(forge_version), published_maven_versions
+        )
         record = {
             "identity": f"{game_version}-{forge_version}",
             "version": game_version,
             "forge_version": str(forge_version),
+            "forge_maven_version": maven_version,
             "image": forge_image,
             "directory": "mods",
         }
@@ -1088,7 +1118,7 @@ def main() -> int:
             client = {
                 key: value for key, value in row.items()
                 if key in {
-                    "type", "version", "forge_version", "neoforge_version",
+                    "type", "version", "forge_version", "forge_maven_version", "neoforge_version",
                     "fabric_loader_version", "quilt_loader_version", "selection", "image",
                 }
             }
