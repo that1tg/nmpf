@@ -146,7 +146,7 @@ def integration_display_name(row: dict) -> str:
     label = labels.get(server_type, server_type.title())
     version = str(row["version"])
     if server_type in {"BUNGEECORD", "VELOCITY", "WATERFALL"}:
-        return f"{label}, {version}"
+        return f"Server: {label}, {version}"
 
     parts = [label, version]
     loader_versions = {
@@ -159,7 +159,7 @@ def integration_display_name(row: dict) -> str:
     loader_version = row.get(loader_key) if loader_key else None
     if loader_version not in (None, ""):
         parts.append(str(loader_version))
-    return ", ".join(parts)
+    return "Server: " + ", ".join(parts)
 
 
 def select_platform(
