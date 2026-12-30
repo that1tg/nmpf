@@ -197,6 +197,35 @@ fabric_menu_code="$(javap -p -s -v -classpath "$jar" "$fabric_menu")"
 grep -Fq 'com.terraformersmc.modmenu.api.ModMenuApi' <<< "$fabric_menu_code"
 grep -Fq 'com.terraformersmc.modmenu.api.ConfigScreenFactory' <<< "$fabric_menu_code"
 grep -Fq 'getModConfigScreenFactory' <<< "$fabric_menu_code"
+grep -Fq 'net/minecraft/client/gui/screens/Screen' <<< "$fabric_menu_code" || {
+  echo "Fabric Mod Menu adapter is not compiled against Minecraft 26.3's runtime Screen class."
+  exit 1
+}
+if grep -Fq 'net/minecraft/class_437' <<< "$fabric_menu_code"; then
+  echo "Fabric Mod Menu adapter still references the unavailable intermediary Screen class."
+  exit 1
+fi
+grep -Fq 'net.minecraft.network.chat.Component' <<< "$fabric_menu_code" || {
+  echo "Fabric Mod Menu adapter does not pass Minecraft's runtime Component class to Cloth Config."
+  exit 1
+}
+fabric_handler_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$fabric_handler")"
+grep -Fq 'net.minecraft.client.Minecraft' <<< "$fabric_handler_code" || {
+  echo "Fabric integrated-server watcher does not probe the 26.3 Minecraft client class."
+  exit 1
+}
+grep -Fq 'getSingleplayerServer' <<< "$fabric_handler_code" || {
+  echo "Fabric integrated-server watcher does not call getSingleplayerServer."
+  exit 1
+}
+host_report="$(mapped_class io.github.that1tg.nmpf.core.NmpfHostReport)"
+host_report_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$host_report")"
+for required in 'net.minecraft.network.chat.Component' 'sendSystemMessage' 'localPlayerUuid' 'getPlayerList'; do
+  grep -Fq "$required" <<< "$host_report_code" || {
+    echo "Fabric host-report bridge is missing its 26.3 runtime hook: $required"
+    exit 1
+  }
+done
 config_screen_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$config_screen")"
 for required in 'me.shedaniel.clothconfig2.api.ConfigBuilder' 'Hide WAN IP' 'startBooleanToggle' 'setSaveConsumer' 'setSavingRunnable'; do
   grep -Fq "$required" <<< "$config_screen_code" || {

@@ -1,12 +1,12 @@
 package io.github.that1tg.nmpf.platform.fabric;
 
 import io.github.that1tg.nmpf.core.NmpfConfigScreen;
-import net.minecraft.class_437;
+import net.minecraft.client.gui.screens.Screen;
 
 public final class NmpfFabricConfigScreen {
     private NmpfFabricConfigScreen() {}
     public static boolean isAvailable() { return NmpfConfigScreen.available(); }
-    public static class_437 create(Object parent) {
-        return (class_437)NmpfConfigScreen.create(parent,"net.minecraft.class_2561");
+    public static Screen create(Object parent) {
+        return (Screen)NmpfConfigScreen.create(parent,"net.minecraft.network.chat.Component");
     }
 }

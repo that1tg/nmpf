@@ -44,18 +44,34 @@ public final class FabricNmpfHandler {
     }
 
     private static Object integratedServer() {
-        try {
-            for (String name:new String[] {
-                    "net.minecraft.class_310","net.minecraft.client.MinecraftClient"
-            }) try {
-                Class<?> type=Class.forName(name);
-                Object client;
-                try { client=type.getMethod("getInstance").invoke(null); }
-                catch (NoSuchMethodException missing) { client=type.getMethod("method_1551").invoke(null); }
-                try { return type.getMethod("getServer").invoke(client); }
-                catch (NoSuchMethodException missing) { return type.getMethod("method_1576").invoke(client); }
-            } catch (ClassNotFoundException ignored) {}
-            return null;
-        } catch (Exception ignored) { return null; }
+        String[] clientTypes={
+                "net.minecraft.client.Minecraft",
+                "net.minecraft.class_310",
+                "net.minecraft.client.MinecraftClient"
+        };
+        for (String name:clientTypes) try {
+            Class<?> type=Class.forName(name);
+            Object client=invokeStatic(type,"getInstance","method_1551");
+            if (client==null) continue;
+            Object server=invokeNoArgs(client,"getSingleplayerServer","getServer","method_1576");
+            if (server!=null) return server;
+        } catch (ClassNotFoundException ignored) {
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    private static Object invokeStatic(Class<?> type,String... names) throws Exception {
+        for (String name:names) try {
+            return type.getMethod(name).invoke(null);
+        } catch (NoSuchMethodException ignored) {}
+        throw new NoSuchMethodException(names[0]);
+    }
+
+    private static Object invokeNoArgs(Object target,String... names) throws Exception {
+        for (String name:names) try {
+            return target.getClass().getMethod(name).invoke(target);
+        } catch (NoSuchMethodException ignored) {}
+        throw new NoSuchMethodException(names[0]);
     }
 }
