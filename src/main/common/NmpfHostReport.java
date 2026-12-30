@@ -148,15 +148,20 @@ final class NmpfHostReport {
         for (PortStatus status : statuses) {
             String value = status.attempt.displayLabel();
             if (status.cached) value += " (cached)";
-            if ("PASSED".equals(status.state)) passed.add(value + " PASSED");
-            else if ("FAILED".equals(status.state)) failed.add(value + " FAILED");
-            else unverified.add(value + " UNVERIFIED");
+            if ("PASSED".equals(status.state)) passed.add(value);
+            else if ("FAILED".equals(status.state)) failed.add(value);
+            else unverified.add(value);
         }
         List<String> groups = new ArrayList<String>();
-        if (!passed.isEmpty()) groups.add("PASSED: " + joinSimple(passed));
-        if (!failed.isEmpty()) groups.add("FAILED: " + joinSimple(failed));
-        if (!unverified.isEmpty()) groups.add("UNVERIFIED: " + joinSimple(unverified));
-        return "[NMPF] WAN STATE: " + joinSimple(groups) + '.';
+        if (!passed.isEmpty()) groups.add("Ports: " + joinSimple(passed) + " PASSED");
+        if (!failed.isEmpty()) groups.add("Ports: " + joinSimple(failed) + " FAILED");
+        if (!unverified.isEmpty()) groups.add("Ports: " + joinSimple(unverified) + " UNVERIFIED");
+        StringBuilder out = new StringBuilder("[NMPF] WAN STATE: ");
+        for (int i = 0; i < groups.size(); i++) {
+            if (i > 0) out.append(" and ");
+            out.append(groups.get(i));
+        }
+        return out.append('.').toString();
     }
 
     static String formatAddress(InetAddress address, int port, TransportProtocol protocol) {

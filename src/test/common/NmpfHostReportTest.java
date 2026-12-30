@@ -34,7 +34,7 @@ public class NmpfHostReportTest {
                 new NmpfHostReport.PortStatus(java, "PASSED", false),
                 new NmpfHostReport.PortStatus(geyser, "FAILED", true));
 
-        assertEquals("[NMPF] WAN STATE: PASSED: Java TCP 25565 PASSED; FAILED: Geyser UDP 19132 (cached) FAILED.",
+        assertEquals("[NMPF] WAN STATE: Ports: Java TCP 25565 PASSED and Ports: Geyser UDP 19132 (cached) FAILED.",
                 NmpfHostReport.formatWanState(statuses));
     }
 

@@ -778,24 +778,6 @@ public final class NmpfRuntime {
         }
     }
 
-    static final class PortAttempt {
-        final PortMappingRequest request;
-        final MappedPort mapping;
-        final String failure;
-
-        PortAttempt(PortMappingRequest request, MappedPort mapping, String failure) {
-            this.request = request;
-            this.mapping = mapping;
-            this.failure = failure;
-        }
-
-        boolean isOpened() { return mapping != null; }
-
-        int getExternalPort() {
-            return mapping == null ? request.getExternalPort() : mapping.result.getExternalPort();
-        }
-    }
-
     static final class MappedPort {
         final PortMappingRequest request;
         volatile PortMappingResult result;
