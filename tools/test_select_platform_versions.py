@@ -109,11 +109,27 @@ class SelectPlatformTests(unittest.TestCase):
             "1.13.2-recommended": "25.0.223",
             "1.13.2-latest": "25.0.223",
         }
+        maven_versions = [
+            "1.7.2-10.12.2.1161-mc172",
+            "1.7.10-10.13.4.1558-1.7.10",
+            "1.7.10-10.13.4.1614-1.7.10",
+            "1.8.9-11.15.1.2318-1.8.9",
+            "1.9.4-12.17.0.2318",
+            "1.10.2-12.18.3.2511",
+            "1.11.2-13.20.1.2588",
+            "1.12.2-14.23.5.2860",
+            "1.13.2-25.0.223",
+        ]
+        metadata_xml = (
+            "<metadata><versioning><versions>"
+            + "".join(f"<version>{value}</version>" for value in maven_versions)
+            + "</versions></versioning></metadata>"
+        ).encode()
         with patch.object(
             selector,
             "fetch_json",
             return_value={"promos": promotions},
-        ):
+        ), patch.object(selector, "fetch_bytes", return_value=metadata_xml):
             recommended, latest, snapshot = selector.forge_versions()
 
         versions = [record["version"] for record in recommended]
@@ -121,6 +137,14 @@ class SelectPlatformTests(unittest.TestCase):
                         "1.10.2", "1.11.2", "1.12.2", "1.13.2"):
             self.assertIn(version, versions)
         self.assertEqual(versions[0], "1.7.2")
+        self.assertEqual(
+            next(record for record in recommended if record["version"] == "1.7.2")["forge_maven_version"],
+            "1.7.2-10.12.2.1161-mc172",
+        )
+        self.assertEqual(
+            next(record for record in recommended if record["version"] == "1.8.9")["forge_maven_version"],
+            "1.8.9-11.15.1.2318-1.8.9",
+        )
         self.assertEqual(latest["version"], "1.13.2")
         self.assertIsNone(snapshot)
         self.assertEqual(
