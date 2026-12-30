@@ -225,7 +225,7 @@ grep -Fq 'getSingleplayerServer' <<< "$fabric_handler_code" || {
 }
 host_report="$(mapped_class io.github.that1tg.nmpf.core.NmpfHostReport)"
 host_report_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$host_report")"
-for required in 'net.minecraft.network.chat.Component' 'sendSystemMessage' 'localPlayerUuid' 'getPlayerList'; do
+for required in 'net.minecraft.network.chat.Component' 'sendSystemMessage' 'getPlayerList' 'getPlayers'; do
   grep -Fq "$required" <<< "$host_report_code" || {
     echo "Fabric host-report bridge is missing its 26.3 runtime hook: $required"
     exit 1
