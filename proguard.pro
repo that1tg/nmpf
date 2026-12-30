@@ -139,6 +139,12 @@
 # to be repackaged and its other implementation details to be optimized.
 -keepclassmembers class io.github.that1tg.nmpf.core.NmpfRuntime {
     public static volatile boolean hideWanIp;
+    public static volatile java.lang.String javaPortOption;
+    public static volatile java.lang.String geyserPortOption;
+    public static volatile java.lang.String otherServicesOption;
+    public static volatile java.lang.String gatewayOption;
+    public static volatile java.lang.String protocolOption;
+    public static volatile boolean closePortsOnStopOption;
     public static synchronized void loadClientOptions(java.nio.file.Path);
     public static synchronized void saveClientOptions();
     public void start();

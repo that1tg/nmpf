@@ -13,7 +13,6 @@ import java.nio.file.Path;
 
 /** NeoForge config and server lifecycle implementation loaded from the nested runtime. */
 public final class NeoForgeNmpfHandler {
-    private final Path directory = FMLPaths.CONFIGDIR.get().resolve("nmpf");
     private final ModConfigSpec clientSpec;
     private final ModConfigSpec.BooleanValue hideWanIp;
     private final ModConfigSpec.BooleanValue closePortsOnStop;

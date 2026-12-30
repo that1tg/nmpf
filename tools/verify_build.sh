@@ -250,7 +250,31 @@ grep -Fq 'public static volatile boolean hideWanIp;' <<< "$runtime_options_code"
   echo "The reflected NmpfRuntime.hideWanIp field is not public."
   exit 1
 }
-# Kept member names can be omitted from ProGuard's map; the javap field check above is authoritative.
+for field in javaPortOption geyserPortOption otherServicesOption gatewayOption protocolOption closePortsOnStopOption; do
+  grep -Fq "public static volatile" <<< "$runtime_options_code" || {
+    echo "Missing public runtime config field: $field"
+    exit 1
+  }
+  grep -Fq "$field" <<< "$runtime_options_code" || {
+    echo "Missing reflected runtime config field: $field"
+    exit 1
+  }
+done
+bootstrap_code="$(javap -p -s -v -classpath "$jar" "$bootstrap")"
+for required in 'getString' 'setString'; do
+  grep -Fq "$required" <<< "$bootstrap_code" || {
+    echo "Bootstrap is missing its reflective string-setting bridge: $required"
+    exit 1
+  }
+done
+forge_legacy_config_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$forge_legacy_config")"
+for required in 'javaPort' 'geyserPort' 'otherServices' 'gateway' 'protocol' 'closePortsOnStop'; do
+  grep -Fq "$required" <<< "$forge_legacy_config_code" || {
+    echo "Legacy native Forge config is missing setting: $required"
+    exit 1
+  }
+done
+# Kept member names are required because outer loader adapters look up runtime fields by string.
 
 bukkit_code="$(javap -p -s -v -classpath "$jar" "$bukkit")"
 grep -Fq 'onEnable' <<< "$bukkit_code"
