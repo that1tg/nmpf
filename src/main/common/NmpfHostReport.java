@@ -54,10 +54,17 @@ final class NmpfHostReport {
                 "[NMPF] State Loading..."), log);
     }
 
+    static List<NmpfRuntime.PortAttempt> filterGameEndpoints(List<NmpfRuntime.PortAttempt> attempts) {
+        List<NmpfRuntime.PortAttempt> targets = new ArrayList<NmpfRuntime.PortAttempt>();
+        for (NmpfRuntime.PortAttempt attempt : attempts)
+            if (attempt.isGameEndpoint()) targets.add(attempt);
+        return targets;
+    }
+
     static List<PortStatus> verify(List<NmpfRuntime.PortAttempt> attempts) {
         List<PortStatus> statuses = new ArrayList<PortStatus>();
         long lastRequest = 0L;
-        for (NmpfRuntime.PortAttempt attempt : attempts) {
+        for (NmpfRuntime.PortAttempt attempt : filterGameEndpoints(attempts)) {
             if (!attempt.isOpened()) {
                 statuses.add(new PortStatus(attempt, "FAILED", false));
                 continue;
@@ -94,23 +101,21 @@ final class NmpfHostReport {
         if (hideWanIp) {
             lines.add("[NMPF] Public addresses hidden because Hide WAN IP is enabled.");
         } else {
-            Set<String> javaAddresses = new LinkedHashSet<String>();
-            Set<String> bedrockAddresses = new LinkedHashSet<String>();
+            String geyserAddress = null;
+            String javaAddress = null;
             for (PortStatus status : statuses) {
                 if (!"PASSED".equals(status.state) || !status.attempt.isOpened()) continue;
                 NmpfRuntime.MappedPort mapped = status.attempt.mapping;
                 InetAddress address = mapped.result.getExternalAddress();
                 if (address == null || address.isAnyLocalAddress()) continue;
-                String formatted = formatAddress(address, mapped.result.getExternalPort(),
-                        status.attempt.request.getProtocol());
-                if (formatted == null) continue;
-                if (status.attempt.request.getProtocol() == TransportProtocol.UDP)
-                    bedrockAddresses.add(formatted);
-                else
-                    javaAddresses.add(formatted);
+                if (status.attempt.endpoint == NmpfRuntime.PortAttempt.Endpoint.GEYSER) {
+                    geyserAddress = formatAddress(address, mapped.result.getExternalPort(), TransportProtocol.UDP);
+                } else if (status.attempt.endpoint == NmpfRuntime.PortAttempt.Endpoint.JAVA) {
+                    javaAddress = formatAddress(address, mapped.result.getExternalPort(), TransportProtocol.TCP);
+                }
             }
-            lines.add(addressLine("Bedrock", bedrockAddresses));
-            lines.add(addressLine("Java", javaAddresses));
+            lines.add(addressLine("Geyser", geyserAddress));
+            lines.add(addressLine("Java", javaAddress));
         }
         publishLines(server, lines, log);
     }
@@ -118,15 +123,9 @@ final class NmpfHostReport {
     static String formatPortSummary(List<NmpfRuntime.PortAttempt> attempts) {
         List<String> opened = new ArrayList<String>();
         List<String> failed = new ArrayList<String>();
-        for (TransportProtocol protocol : new TransportProtocol[] {
-                TransportProtocol.UDP, TransportProtocol.TCP
-        }) {
-            for (NmpfRuntime.PortAttempt attempt : attempts) {
-                if (attempt.request.getProtocol() != protocol) continue;
-                String item = protocol.name() + " " + attempt.getExternalPort();
-                if (attempt.isOpened()) opened.add(item);
-                else failed.add(item);
-            }
+        for (NmpfRuntime.PortAttempt attempt : attempts) {
+            if (attempt.isOpened()) opened.add(attempt.displayLabel());
+            else failed.add(attempt.displayLabel());
         }
         if (opened.isEmpty() && failed.isEmpty()) return "[NMPF] Ports: no ports configured.";
         StringBuilder out = new StringBuilder("[NMPF] Ports: ");
@@ -142,34 +141,22 @@ final class NmpfHostReport {
     }
 
     static String formatWanState(List<PortStatus> statuses) {
-        if (statuses.isEmpty()) return "[NMPF] WAN STATE: No configured ports to check.";
+        if (statuses.isEmpty()) return "[NMPF] WAN STATE: No configured Minecraft ports to check.";
         List<String> passed = new ArrayList<String>();
         List<String> failed = new ArrayList<String>();
         List<String> unverified = new ArrayList<String>();
         for (PortStatus status : statuses) {
-            String value = status.attempt.request.getProtocol().name() + " "
-                    + status.attempt.getExternalPort();
+            String value = status.attempt.displayLabel();
             if (status.cached) value += " (cached)";
-            if ("PASSED".equals(status.state)) passed.add(value);
-            else if ("FAILED".equals(status.state)) failed.add(value);
-            else unverified.add(value);
+            if ("PASSED".equals(status.state)) passed.add(value + " PASSED");
+            else if ("FAILED".equals(status.state)) failed.add(value + " FAILED");
+            else unverified.add(value + " UNVERIFIED");
         }
-        StringBuilder out = new StringBuilder("[NMPF] WAN STATE: ");
-        boolean appended = false;
-        if (!passed.isEmpty()) {
-            out.append("Ports: ").append(joinSimple(passed)).append(" PASSED");
-            appended = true;
-        }
-        if (!failed.isEmpty()) {
-            if (appended) out.append(" and ");
-            out.append("Ports: ").append(joinSimple(failed)).append(" FAILED");
-            appended = true;
-        }
-        if (!unverified.isEmpty()) {
-            if (appended) out.append(" and ");
-            out.append("Ports: ").append(joinSimple(unverified)).append(" UNVERIFIED");
-        }
-        return out.append('.').toString();
+        List<String> groups = new ArrayList<String>();
+        if (!passed.isEmpty()) groups.add("PASSED: " + joinSimple(passed));
+        if (!failed.isEmpty()) groups.add("FAILED: " + joinSimple(failed));
+        if (!unverified.isEmpty()) groups.add("UNVERIFIED: " + joinSimple(unverified));
+        return "[NMPF] WAN STATE: " + joinSimple(groups) + '.';
     }
 
     static String formatAddress(InetAddress address, int port, TransportProtocol protocol) {
@@ -178,14 +165,12 @@ final class NmpfHostReport {
         int zone = host.indexOf('%');
         if (zone >= 0) host = host.substring(0, zone);
         if (address instanceof Inet6Address) host = "[" + host + "]";
-        int defaultPort = protocol == TransportProtocol.UDP ? 19132 : 25565;
-        return port == defaultPort ? host : host + ":" + port;
+        // Only Java's conventional TCP port omits its suffix. Geyser always shows its UDP port.
+        return protocol == TransportProtocol.TCP && port == 25565 ? host : host + ":" + port;
     }
 
-    private static String addressLine(String label, Set<String> addresses) {
-        if (addresses.isEmpty()) return label + ": none verified";
-        List<String> values = new ArrayList<String>(addresses);
-        return label + ": " + joinSimple(values);
+    private static String addressLine(String label, String address) {
+        return label + ": " + (address == null ? "none verified" : address);
     }
 
     private static String joinSimple(List<String> values) {
@@ -213,7 +198,7 @@ final class NmpfHostReport {
             return new ProbeResult("UNVERIFIED", false);
         HttpURLConnection connection = null;
         try {
-            boolean javaEndpoint = attempt.request.getProtocol() == TransportProtocol.TCP;
+            boolean javaEndpoint = attempt.endpoint == NmpfRuntime.PortAttempt.Endpoint.JAVA;
             String host = external.getHostAddress();
             int zone = host.indexOf('%');
             if (zone >= 0) host = host.substring(0, zone);
@@ -277,7 +262,7 @@ final class NmpfHostReport {
                             Class<?> componentType = textType();
                             Object message = literal(componentType, line);
                             String copyValue = null;
-                            int prefix = line.startsWith("Bedrock: ") ? 9 : (line.startsWith("Java: ") ? 6 : -1);
+                            int prefix = line.startsWith("Geyser: ") ? 8 : (line.startsWith("Java: ") ? 6 : -1);
                             if (prefix >= 0) copyValue = line.substring(prefix);
                             if (copyValue != null && !copyValue.isEmpty()) {
                                 Object clickable = withCopyToClipboard(componentType, message, copyValue);

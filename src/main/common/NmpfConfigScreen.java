@@ -33,12 +33,22 @@ public final class NmpfConfigScreen {
             addString(category, entries, text, "Protocol",
                     NmpfRuntime.protocolOption, "automatic",
                     value -> NmpfRuntime.protocolOption = value);
-            addString(category, entries, text, "TCP ports",
-                    NmpfRuntime.tcpPortsOption, "25565",
-                    value -> NmpfRuntime.tcpPortsOption = value);
-            addString(category, entries, text, "UDP ports",
-                    NmpfRuntime.udpPortsOption, "19132",
-                    value -> NmpfRuntime.udpPortsOption = value);
+            addString(category, entries, text, "Java port",
+                    NmpfRuntime.javaPortOption, "25565",
+                    value -> {
+                        NmpfRuntime.javaPortOption = value;
+                        NmpfRuntime.tcpPortsOption = value;
+                    });
+            addString(category, entries, text, "Geyser port",
+                    NmpfRuntime.geyserPortOption, "19132",
+                    value -> {
+                        NmpfRuntime.geyserPortOption = value;
+                        NmpfRuntime.udpPortsOption = value;
+                    });
+            addString(category, entries, text, "Other services (PROTO PORT NAME; ...)",
+                    NmpfRuntime.otherServicesOption,
+                    "UDP 24454 Simple Voice Chat; TCP 8100 BlueMap",
+                    value -> NmpfRuntime.otherServicesOption = value);
             addBoolean(category, entries, text, "Hide WAN IP",
                     NmpfRuntime.hideWanIp, false,
                     value -> NmpfRuntime.hideWanIp = value);
