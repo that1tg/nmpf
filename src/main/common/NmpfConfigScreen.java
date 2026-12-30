@@ -34,8 +34,10 @@ public final class NmpfConfigScreen {
     }
 
     private static Object literal(Class<?> type,String value) throws Exception {
-        try { return type.getMethod("literal",String.class).invoke(null,value); }
-        catch (NoSuchMethodException ignored) { return type.getMethod("of",String.class).invoke(null,value); }
+        for (String method:new String[]{"literal","of","method_30163","method_43470","method_10851"}) try {
+            return type.getMethod(method,String.class).invoke(null,value);
+        } catch (NoSuchMethodException ignored) {}
+        throw new NoSuchMethodException("Minecraft text literal factory");
     }
 
     private static Object call(Object target,String name,Object... args) throws Exception {

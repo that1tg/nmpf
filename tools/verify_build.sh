@@ -197,18 +197,23 @@ fabric_menu_code="$(javap -p -s -v -classpath "$jar" "$fabric_menu")"
 grep -Fq 'com.terraformersmc.modmenu.api.ModMenuApi' <<< "$fabric_menu_code"
 grep -Fq 'com.terraformersmc.modmenu.api.ConfigScreenFactory' <<< "$fabric_menu_code"
 grep -Fq 'getModConfigScreenFactory' <<< "$fabric_menu_code"
-grep -Fq 'net/minecraft/client/gui/screens/Screen' <<< "$fabric_menu_code" || {
-  echo "Fabric Mod Menu adapter is not compiled against Minecraft 26.3's runtime Screen class."
+# The universal Fabric adapter must not link to one Minecraft mapping namespace.
+# A dynamic proxy implements the ConfigScreenFactory loaded by Mod Menu itself,
+# so its Screen descriptor is correct on both official-name and intermediary clients.
+grep -Fq 'java/lang/reflect/Proxy' <<< "$fabric_menu_code" || {
+  echo "Fabric Mod Menu adapter does not use the mapping-neutral ConfigScreenFactory proxy."
   exit 1
 }
-if grep -Fq 'net/minecraft/class_437' <<< "$fabric_menu_code"; then
-  echo "Fabric Mod Menu adapter still references the unavailable intermediary Screen class."
+if grep -Eq 'net/minecraft/(client/gui/screens/Screen|class_437)' <<< "$fabric_menu_code"; then
+  echo "Fabric Mod Menu adapter has a hard Minecraft Screen class reference; use the runtime-mapped proxy."
   exit 1
 fi
-grep -Fq 'net.minecraft.network.chat.Component' <<< "$fabric_menu_code" || {
-  echo "Fabric Mod Menu adapter does not pass Minecraft's runtime Component class to Cloth Config."
-  exit 1
-}
+for required in 'net.minecraft.network.chat.Component' 'net.minecraft.class_2561' 'net.minecraft.text.Text'; do
+  grep -Fq "$required" <<< "$fabric_menu_code" || {
+    echo "Fabric Mod Menu adapter is missing runtime text-type fallback: $required"
+    exit 1
+  }
+done
 fabric_handler_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$fabric_handler")"
 grep -Fq 'net.minecraft.client.Minecraft' <<< "$fabric_handler_code" || {
   echo "Fabric integrated-server watcher does not probe the 26.3 Minecraft client class."
@@ -227,7 +232,7 @@ for required in 'net.minecraft.network.chat.Component' 'sendSystemMessage' 'loca
   }
 done
 config_screen_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$config_screen")"
-for required in 'me.shedaniel.clothconfig2.api.ConfigBuilder' 'Hide WAN IP' 'startBooleanToggle' 'setSaveConsumer' 'setSavingRunnable'; do
+for required in 'me.shedaniel.clothconfig2.api.ConfigBuilder' 'Hide WAN IP' 'startBooleanToggle' 'setSaveConsumer' 'setSavingRunnable' 'method_30163' 'method_43470' 'method_10851'; do
   grep -Fq "$required" <<< "$config_screen_code" || {
     echo "Missing Fabric/Cloth Config setting-screen behavior: $required"
     exit 1
