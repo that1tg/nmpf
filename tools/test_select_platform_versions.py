@@ -31,19 +31,19 @@ def release_records():
 class SelectPlatformTests(unittest.TestCase):
     def test_integration_display_names_show_only_relevant_versions(self):
         cases = [
-            ({"type": "VELOCITY", "version": "3.4.0"}, "Velocity, 3.4.0"),
-            ({"type": "BUNGEECORD", "version": "821"}, "BungeeCord, 821"),
-            ({"type": "PAPER", "version": "1.20.4"}, "Paper, 1.20.4"),
+            ({"type": "VELOCITY", "version": "3.4.0"}, "Server: Velocity, 3.4.0"),
+            ({"type": "BUNGEECORD", "version": "821"}, "Server: BungeeCord, 821"),
+            ({"type": "PAPER", "version": "1.20.4"}, "Server: Paper, 1.20.4"),
             ({"type": "FABRIC", "version": "26.4.1",
-              "fabric_loader_version": "0.20.1"}, "Fabric, 26.4.1, 0.20.1"),
+              "fabric_loader_version": "0.20.1"}, "Server: Fabric, 26.4.1, 0.20.1"),
             ({"type": "FORGE", "version": "1.8.9",
-              "forge_version": "11.15.1.2318"}, "Forge, 1.8.9, 11.15.1.2318"),
+              "forge_version": "11.15.1.2318"}, "Server: Forge, 1.8.9, 11.15.1.2318"),
             ({"type": "QUILT", "version": "1.21.1",
-              "quilt_loader_version": "0.29.2"}, "Quilt, 1.21.1, 0.29.2"),
+              "quilt_loader_version": "0.29.2"}, "Server: Quilt, 1.21.1, 0.29.2"),
             ({"type": "NEOFORGE", "version": "1.21.1",
-              "neoforge_version": "21.1.207"}, "NeoForge, 1.21.1, 21.1.207"),
+              "neoforge_version": "21.1.207"}, "Server: NeoForge, 1.21.1, 21.1.207"),
             ({"type": "SPONGECUSTOM", "version": "1.21.10"},
-             "Sponge, 1.21.10"),
+             "Server: Sponge, 1.21.10"),
         ]
         for row, expected in cases:
             with self.subTest(row=row):
@@ -63,7 +63,7 @@ class SelectPlatformTests(unittest.TestCase):
                 ],
                 directory="mods",
             )
-        self.assertEqual(rows[0]["display_name"], "Fabric, 1.2, 0.20.1")
+        self.assertEqual(rows[0]["display_name"], "Server: Fabric, 1.2, 0.20.1")
 
     def test_future_minecraft_version_families_are_not_rejected(self):
         self.assertEqual(
