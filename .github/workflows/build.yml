@@ -244,7 +244,7 @@ jobs:
 
 
   server-test:
-    name: "Server: ${{ matrix.display_name }}"
+    name: "${{ matrix.display_name }}"
     needs: [build, select-platform-versions]
     runs-on: ubuntu-latest
     timeout-minutes: 20
