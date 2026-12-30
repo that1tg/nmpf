@@ -345,6 +345,7 @@ jobs:
           CLIENT_VERSION: ${{ matrix.version }}
           CLIENT_JAVA: ${{ matrix.java }}
           FORGE_VERSION: ${{ matrix.forge_version }}
+          FORGE_MAVEN_VERSION: ${{ matrix.forge_maven_version }}
           NEOFORGE_VERSION: ${{ matrix.neoforge_version }}
           FABRIC_LOADER_VERSION: ${{ matrix.fabric_loader_version }}
           QUILT_LOADER_VERSION: ${{ matrix.quilt_loader_version }}
