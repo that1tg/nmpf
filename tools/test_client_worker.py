@@ -117,7 +117,7 @@ def install_loader() -> str:
             },
             "settings": {},
             "version": 3,
-        }, indent=2) + "\\n", encoding="utf-8")
+        }, indent=2) + "\n", encoding="utf-8")
         run(["java", "-jar", str(installer), "--installClient", str(GAME)])
         return f"{GAME_VERSION}-forge-{loader}"
 
