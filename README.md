@@ -99,7 +99,7 @@ Fabric / Quilt exposes a client settings screen through Mod Menu when **both Mod
 - The WAN address is included unless `hideWanIp` is enabled (default: `false`).
 - The Cloth Config screen exposes every `config.txt` setting: shutdown cleanup, gateway, protocol, TCP ports, and UDP ports, plus the client-only WAN-IP privacy preference. Saved server settings are read when NMPF next starts; reopen the world/server after changing live mapping settings. LAN-IP hiding and a switch to disable reachability checks are not implemented; endpoint checks run automatically.
 
-The report is sent only to the integrated-server owner in chat; it is never broadcast to other players. NAT-PMP, PCP, and UPnP each supply the WAN address from their gateway mapping response. Dedicated servers and proxy platforms (Velocity, BungeeCord, and Waterfall) write the report to the local console. Java TCP endpoints are checked through mcstatus.io's Java status API, and UDP endpoints through its Bedrock status API. `SERVER STATE: SUCCESS` requires every configured mapping to succeed and every mapped endpoint to report online. A successful router mapping alone does not prove public reachability.
+The report is sent only to the integrated-server owner in chat; it is never broadcast to other players. NAT-PMP, PCP, and UPnP each supply the WAN address from their gateway mapping response. Dedicated servers and proxy platforms (Velocity, BungeeCord, and Waterfall) write the report to the local console. `SERVER STATE: SUCCESS` means NMPF recorded a mapping result for every expected port. It does not independently verify public reachability; a successful router mapping alone does not prove that an external client can connect.
 
 Fabric / Quilt and Forge 1.7.x store the shared client preference in `config/nmpf/client.cfg`. Forge 1.8-1.12 stores it in `config/nmpf.cfg` and exposes it through Forge's Mods-menu Config button; Forge 1.13+ and NeoForge use native config-spec screens. Fabric detects integrated servers directly, so Fabric API / QFAPI is not required for NMPF's lifecycle hook.
 
@@ -154,6 +154,10 @@ GitHub Releases created from `v*` tags contain only the universal JAR. Install t
 ## Embedded library
 
 NMPF includes source from [NMPF Library](https://github.com/that1tg/nmpf-lib). The embedded copy is relocated into NMPF's internal package during the universal build. The library is licensed under Apache License 2.0; see [LICENSE-NMPF-Lib](LICENSE-NMPF-Lib) and [NOTICE](NOTICE). The embedded copy includes an NMPF-specific extension for renewing existing mappings.
+
+## Acknowledgements
+
+AI-assisted development: **ChatGPT (OpenAI)** and **OpenAI Codex** assisted with implementation, debugging, and documentation. Project direction, requirements, and final review remain with the NMPF maintainer.
 
 ## Network notes
 
