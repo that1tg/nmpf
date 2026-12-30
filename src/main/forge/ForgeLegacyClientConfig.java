@@ -9,6 +9,7 @@ import java.io.File;
 final class ForgeLegacyClientConfig {
     private static final String RUNTIME = "io.github.that1tg.nmpf.core.NmpfRuntime";
     private static Configuration configuration;
+    private static Property enabled;
     private static Property hideWanIp;
     private static Property closePortsOnStop;
     private static Property gateway;
@@ -24,7 +25,10 @@ final class ForgeLegacyClientConfig {
             configuration = new Configuration(new File("config", "nmpf.cfg"));
             configuration.load();
         }
-        if (hideWanIp == null) {
+        if (enabled == null) {
+            enabled = configuration.get(Configuration.CATEGORY_CLIENT, "enabled",
+                    NmpfBootstrap.getBoolean(RUNTIME, "enabledOption"),
+                    "Enable or disable NMPF port mapping.");
             hideWanIp = configuration.get(Configuration.CATEGORY_CLIENT, "hideWanIp", defaultHideWan,
                     "Hide the WAN IP address in the integrated-server owner report.");
             closePortsOnStop = configuration.get(Configuration.CATEGORY_CLIENT, "closePortsOnStop",
@@ -66,6 +70,7 @@ final class ForgeLegacyClientConfig {
     }
 
     private static void applyRuntimeOptions() {
+        NmpfBootstrap.setBoolean(RUNTIME, "enabledOption", enabled.getBoolean(true));
         NmpfBootstrap.setBoolean(RUNTIME, "closePortsOnStopOption", closePortsOnStop.getBoolean(true));
         NmpfBootstrap.setString(RUNTIME, "gatewayOption", gateway.getString());
         NmpfBootstrap.setString(RUNTIME, "protocolOption", protocol.getString());
