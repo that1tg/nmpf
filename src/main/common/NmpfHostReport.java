@@ -546,8 +546,7 @@ final class NmpfHostReport {
             try { message = legacyText(componentType, colorizeForChat(line)); }
             catch (Exception unsupportedFormatting) { message = literal(componentType, colorizeForChat(line)); }
             String plain = line.replaceAll("\\u00a7.", "");
-            String copyValue = plain.startsWith("Geyser: ") ? plain.substring(8)
-                    : (plain.startsWith("Java: ") ? plain.substring(6) : null);
+            String copyValue = plain.startsWith("Java: ") ? plain.substring(6) : null;
             if (copyValue != null && !copyValue.isEmpty()) {
                 Object clickable = withCopyToClipboard(componentType, message, copyValue);
                 if (clickable != null) message = clickable;
