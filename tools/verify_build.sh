@@ -245,7 +245,12 @@ done
 runtime_options_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$(mapped_class io.github.that1tg.nmpf.core.NmpfRuntime)")"
 grep -Fq 'client.cfg' <<< "$runtime_options_code"
 grep -Fq 'loadClientOptions(java.nio.file.Path)' <<< "$runtime_options_code"
+grep -Fq 'migrateLegacySpecConfig(java.nio.file.Path)' <<< "$runtime_options_code"
 grep -Fq 'saveClientOptions()' <<< "$runtime_options_code"
+grep -Fq 'nmpf-client.toml' <<< "$runtime_options_code" || {
+  echo "Runtime does not migrate the legacy Forge/NeoForge client config file."
+  exit 1
+}
 grep -Fq 'UDP 19132 Geyser' <<< "$runtime_options_code" || {
   echo "Geyser UDP is not configured as a named external service."
   exit 1

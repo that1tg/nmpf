@@ -25,6 +25,8 @@ public final class NeoForgeNmpfHandler {
     public NeoForgeNmpfHandler(ModContainer container) {
         String runtime = "io.github.that1tg.nmpf.core.NmpfRuntime";
         NmpfBootstrap.call(runtime, "loadClientOptions", new Class<?>[] { Path.class }, directory);
+        NmpfBootstrap.call(runtime, "migrateLegacySpecConfig",
+                new Class<?>[] { Path.class }, FMLPaths.CONFIGDIR.get());
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
         hideWanIp = builder.define("hideWanIp", NmpfBootstrap.getBoolean(runtime, "hideWanIp"));
         closePortsOnStop = builder.define("closePortsOnStop",

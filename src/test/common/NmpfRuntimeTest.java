@@ -166,6 +166,27 @@ public class NmpfRuntimeTest {
         assertFalse("cleanup thread remained alive", stopper.isAlive());
     }
 
+    @Test public void migratesLegacyGeyserConfigSpecValueIntoNamedUdpServices() throws Exception {
+        Path configDirectory = temporary.newFolder().toPath();
+        Path config = configDirectory.resolve("nmpf-client.toml");
+        Files.write(config, java.util.Arrays.asList(
+                "[client]",
+                "hideWanIp = false",
+                "geyserPort = \"19133\"",
+                "otherServices = \"UDP 24454 Simple Voice Chat; TCP 8100 BlueMap\""),
+                StandardCharsets.UTF_8);
+
+        NmpfRuntime.migrateLegacySpecConfig(configDirectory);
+
+        List<String> migrated = Files.readAllLines(config, StandardCharsets.UTF_8);
+        String saved = String.join("\\n", migrated);
+        assertFalse(saved.contains("geyserPort"));
+        assertTrue(saved.contains("hideWanIp = false"));
+        assertTrue(saved.contains("otherServices = \"UDP 24454 Simple Voice Chat; TCP 8100 BlueMap; UDP 19133 Geyser\""));
+        assertEquals("UDP 24454 Simple Voice Chat; TCP 8100 BlueMap; UDP 19133 Geyser",
+                NmpfRuntime.otherServicesOption);
+    }
+
     @Test public void detectsLocalTcpListenersBeforeForwarding() throws Exception {
         int port;
         try (ServerSocket listener = new ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))) {

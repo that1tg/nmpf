@@ -123,6 +123,87 @@ public final class NmpfRuntime {
         return result.toString();
     }
 
+    /**
+     * Move the former Forge/NeoForge ModConfigSpec geyserPort value into the
+     * generic otherServices list before the new config specification is registered.
+     */
+    public static synchronized void migrateLegacySpecConfig(Path configDirectory) {
+        if (configDirectory == null) return;
+        Path file = configDirectory.resolve("nmpf-client.toml");
+        if (!Files.isRegularFile(file)) return;
+        try {
+            List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
+            String legacyPort = null;
+            String configuredServices = null;
+            for (String line : lines) {
+                String key = tomlStringKey(line);
+                if ("geyserPort".equalsIgnoreCase(key)) legacyPort = tomlStringValue(line);
+                else if ("otherServices".equalsIgnoreCase(key)) configuredServices = tomlStringValue(line);
+            }
+            if (legacyPort == null) return;
+
+            String currentServices = configuredServices == null ? otherServicesOption : configuredServices;
+            String migratedServices = migrateLegacyGeyserService(currentServices, legacyPort);
+            List<String> migrated = new ArrayList<String>();
+            boolean wroteServices = false;
+            for (String line : lines) {
+                String key = tomlStringKey(line);
+                if ("geyserPort".equalsIgnoreCase(key)) continue;
+                if ("otherServices".equalsIgnoreCase(key)) {
+                    migrated.add("otherServices = \"" + escapeTomlString(migratedServices) + "\"");
+                    wroteServices = true;
+                } else {
+                    migrated.add(line);
+                }
+            }
+            if (!wroteServices) migrated.add("otherServices = \"" + escapeTomlString(migratedServices) + "\"");
+            Files.write(file, migrated, StandardCharsets.UTF_8);
+            otherServicesOption = migratedServices;
+        } catch (IOException error) {
+            throw new IllegalStateException("Could not migrate legacy Geyser settings in " + file, error);
+        }
+    }
+
+    private static String tomlStringKey(String line) {
+        String value = line == null ? "" : line.trim();
+        if (value.isEmpty() || value.charAt(0) == '#') return "";
+        int equals = value.indexOf('=');
+        return equals < 0 ? "" : value.substring(0, equals).trim();
+    }
+
+    private static String tomlStringValue(String line) {
+        String value = line.trim();
+        int equals = value.indexOf('=');
+        if (equals < 0) return null;
+        value = value.substring(equals + 1).trim();
+        if (value.length() < 2 || value.charAt(0) != '"') return null;
+        StringBuilder result = new StringBuilder();
+        boolean escaped = false;
+        for (int i = 1; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (escaped) {
+                if (ch == 'n') result.append('\n');
+                else if (ch == 'r') result.append('\r');
+                else if (ch == 't') result.append('\t');
+                else result.append(ch);
+                escaped = false;
+            } else if (ch == '\\') {
+                escaped = true;
+            } else if (ch == '"') {
+                return result.toString();
+            } else {
+                result.append(ch);
+            }
+        }
+        return null;
+    }
+
+    private static String escapeTomlString(String value) {
+        return (value == null ? "" : value).replace("\\", "\\\\")
+                .replace("\"", "\\\"").replace("\r", "\\r")
+                .replace("\n", "\\n").replace("\t", "\\t");
+    }
+
     private static String appendLegacyServices(String current, String legacy, TransportProtocol protocol) {
         StringBuilder result = new StringBuilder(current == null ? "" : current.trim());
         boolean skippedPrimary = false;

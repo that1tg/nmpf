@@ -58,6 +58,9 @@ public final class ForgeNmpfHandler {
 
     private void registerModernClientConfig() {
         try {
+            String runtime = "io.github.that1tg.nmpf.core.NmpfRuntime";
+            NmpfBootstrap.call(runtime, "migrateLegacySpecConfig",
+                    new Class<?>[] { java.nio.file.Path.class }, new File("config").toPath());
             Class<?> builderType = Class.forName("net.minecraftforge.common.ForgeConfigSpec$Builder");
             Object builder = builderType.getConstructor().newInstance();
             Method defineBoolean = builderType.getMethod("define", String.class, boolean.class);
