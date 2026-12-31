@@ -16,13 +16,12 @@ public final class NmpfRuntime {
     public static volatile String gatewayOption = "automatic";
     public static volatile String protocolOption = "automatic";
     public static volatile String javaPortOption = "25565";
-    public static volatile String geyserPortOption = "19132";
-    public static volatile String otherServicesOption = "UDP 24454 Simple Voice Chat; TCP 8100 BlueMap";
-    // Legacy UI fields are retained for migration compatibility only.
+    public static volatile String otherServicesOption =
+            "UDP 19132 Geyser; UDP 24454 Simple Voice Chat; TCP 8100 BlueMap";
+    // Legacy TCP-only UI alias is retained for migration compatibility.
     public static volatile String tcpPortsOption = "25565";
-    public static volatile String udpPortsOption = "19132";
     private static final String DEFAULT_OTHER_SERVICES =
-            "UDP 24454 Simple Voice Chat; TCP 8100 BlueMap";
+            "UDP 19132 Geyser; UDP 24454 Simple Voice Chat; TCP 8100 BlueMap";
     private static Path clientOptionsFile;
     private static Path serverOptionsFile;
 
@@ -35,7 +34,6 @@ public final class NmpfRuntime {
         gatewayOption = "automatic";
         protocolOption = "automatic";
         javaPortOption = "25565";
-        geyserPortOption = "19132";
         otherServicesOption = DEFAULT_OTHER_SERVICES;
         String legacyTcp = null, legacyUdp = null, configuredJava = null, configuredGeyser = null;
         String configuredOther = null;
@@ -72,15 +70,18 @@ public final class NmpfRuntime {
         } catch (Exception ignored) {}
         if (configuredJava != null) javaPortOption = configuredJava;
         else if (legacyTcp != null) javaPortOption = firstLegacyPort(legacyTcp);
-        if (configuredGeyser != null) geyserPortOption = configuredGeyser;
-        else if (legacyUdp != null) geyserPortOption = firstLegacyPort(legacyUdp);
-        if (configuredOther != null) otherServicesOption = configuredOther;
+        otherServicesOption = configuredOther == null ? DEFAULT_OTHER_SERVICES : configuredOther;
+        if (configuredGeyser != null) {
+            otherServicesOption = migrateLegacyGeyserService(otherServicesOption, configuredGeyser);
+        } else if (legacyUdp != null) {
+            otherServicesOption = migrateLegacyGeyserService(
+                    otherServicesOption, firstLegacyPort(legacyUdp));
+            otherServicesOption = appendLegacyServices(
+                    otherServicesOption, legacyUdp, TransportProtocol.UDP);
+        }
         if (configuredJava == null && legacyTcp != null)
             otherServicesOption = appendLegacyServices(otherServicesOption, legacyTcp, TransportProtocol.TCP);
-        if (configuredGeyser == null && legacyUdp != null)
-            otherServicesOption = appendLegacyServices(otherServicesOption, legacyUdp, TransportProtocol.UDP);
         tcpPortsOption = javaPortOption;
-        udpPortsOption = geyserPortOption;
         hideWanIp = false;
         try {
             int flags = Integer.parseInt(new String(Files.readAllBytes(clientOptionsFile),
@@ -98,6 +99,28 @@ public final class NmpfRuntime {
             } catch (NumberFormatException ignored) {}
         }
         return "";
+    }
+
+    private static String migrateLegacyGeyserService(String current, String legacyPort) {
+        StringBuilder result = new StringBuilder();
+        boolean duplicatePort = false;
+        for (String item : (current == null ? "" : current).split(";")) {
+            String entry = item.trim();
+            if (entry.isEmpty() || entry.matches("(?i)^UDP\\s+[0-9]{1,5}\\s+Geyser$")) continue;
+            java.util.regex.Matcher matcher = java.util.regex.Pattern
+                    .compile("(?i)^UDP\\s+([0-9]{1,5})(?:\\s+.*)?$").matcher(entry);
+            if (matcher.matches() && matcher.group(1).equals(legacyPort)) duplicatePort = true;
+            if (result.length() > 0) result.append("; ");
+            result.append(entry);
+        }
+        int port = 0;
+        try { port = Integer.parseInt(legacyPort == null ? "" : legacyPort.trim()); }
+        catch (NumberFormatException ignored) {}
+        if (port >= 1 && port <= 65535 && !duplicatePort) {
+            if (result.length() > 0) result.append("; ");
+            result.append("UDP ").append(port).append(" Geyser");
+        }
+        return result.toString();
     }
 
     private static String appendLegacyServices(String current, String legacy, TransportProtocol protocol) {
@@ -130,7 +153,6 @@ public final class NmpfRuntime {
                     + "protocol: '" + configValue(protocolOption, "automatic") + "'\n"
                     + "ports:\n"
                     + "  java: '" + configValue(javaPortOption, "") + "'\n"
-                    + "  geyser: '" + configValue(geyserPortOption, "") + "'\n"
                     + "other-services: '" + configValue(otherServicesOption, "") + "'\n";
             Files.write(serverOptionsFile, config.getBytes(StandardCharsets.UTF_8));
         } catch (Exception ignored) {}
@@ -163,7 +185,7 @@ public final class NmpfRuntime {
     private NmpfClient client = NmpfClient.create();
     private MappingProtocol mappingProtocol;
     private List<MappedPort> mappings = new ArrayList<MappedPort>();
-    private int javaPort = 25565, geyserPort = 19132;
+    private int javaPort = 25565;
     private List<ServicePort> otherServices = new ArrayList<ServicePort>();
     private boolean closeOnStop = true, started;
     private volatile boolean stopped;
@@ -301,12 +323,12 @@ public final class NmpfRuntime {
         if (!Files.exists(config)) Files.write(config,
                 ("close-ports-on-stop: true\n"
                 + "gateway: automatic\nprotocol: automatic\nports:\n"
-                + "  java: '25565'\n  geyser: '19132'\n"
+                + "  java: '25565'\n"
                 + "other-services: '" + DEFAULT_OTHER_SERVICES + "'\n").getBytes(StandardCharsets.UTF_8));
 
         boolean configuredEnabled = true;
         String configuredGateway = null;
-        String javaValue = null, geyserValue = null, legacyTcpValue = null, legacyUdpValue = null;
+        String javaValue = null, legacyGeyserValue = null, legacyTcpValue = null, legacyUdpValue = null;
         String servicesValue = null;
         MappingProtocol configuredProtocol = null;
         for (String line : Files.readAllLines(config, StandardCharsets.UTF_8)) {
@@ -340,7 +362,7 @@ public final class NmpfRuntime {
             } else if ("java".equalsIgnoreCase(key)) {
                 javaValue = value;
             } else if ("geyser".equalsIgnoreCase(key)) {
-                geyserValue = value;
+                legacyGeyserValue = value;
             } else if ("other-services".equalsIgnoreCase(key)) {
                 servicesValue = value;
             } else if ("tcp".equalsIgnoreCase(key)) {
@@ -356,15 +378,22 @@ public final class NmpfRuntime {
             javaPort = old.length == 0 ? 0 : old[0];
         } else javaPort = 25565;
 
-        if (geyserValue != null) geyserPort = parseSinglePort(geyserValue, "Geyser");
-        else if (legacyUdpValue != null) {
-            int[] old = parsePorts(legacyUdpValue);
-            geyserPort = old.length == 0 ? 0 : old[0];
-        } else geyserPort = 19132;
-
         if (configuredGateway != null) client = NmpfClient.forGateway(configuredGateway);
         mappingProtocol = configuredProtocol;
         otherServices = parseOtherServices(servicesValue == null ? DEFAULT_OTHER_SERVICES : servicesValue);
+        if (legacyGeyserValue != null) {
+            removeNamedOtherService("Geyser");
+            int legacyGeyserPort = parseSinglePort(legacyGeyserValue, "Legacy Geyser");
+            if (legacyGeyserPort > 0)
+                addOtherService(new ServicePort(legacyGeyserPort, TransportProtocol.UDP, "Geyser"));
+        } else if (legacyUdpValue != null) {
+            removeNamedOtherService("Geyser");
+            int[] old = parsePorts(legacyUdpValue);
+            if (old.length > 0)
+                addOtherService(new ServicePort(old[0], TransportProtocol.UDP, "Geyser"));
+            for (int i = 1; i < old.length; i++)
+                addOtherService(new ServicePort(old[i], TransportProtocol.UDP, "Legacy UDP service"));
+        }
         if (javaValue == null && legacyTcpValue != null) {
             int[] old = parsePorts(legacyTcpValue);
             for (int i = 1; i < old.length; i++)
@@ -382,9 +411,7 @@ public final class NmpfRuntime {
         protocolOption = configuredProtocol == null ? "automatic" : configuredProtocol.name().toLowerCase(Locale.ROOT)
                 .replace("_igd", "").replace("nat_pmp", "natpmp");
         javaPortOption = javaPort == 0 ? "" : Integer.toString(javaPort);
-        geyserPortOption = geyserPort == 0 ? "" : Integer.toString(geyserPort);
         tcpPortsOption = javaPortOption;
-        udpPortsOption = geyserPortOption;
         otherServicesOption = serviceList(otherServices);
         writeLog(0, "Config: " + config.toAbsolutePath());
     }
@@ -429,10 +456,15 @@ public final class NmpfRuntime {
         addOtherService(otherServices, service);
     }
 
+    private void removeNamedOtherService(String name) {
+        for (Iterator<ServicePort> iterator = otherServices.iterator(); iterator.hasNext();) {
+            if (name.equalsIgnoreCase(iterator.next().name)) iterator.remove();
+        }
+    }
+
     private void addOtherService(List<ServicePort> target, ServicePort service) {
-        if ((service.protocol == TransportProtocol.TCP && service.port == javaPort)
-                || (service.protocol == TransportProtocol.UDP && service.port == geyserPort)) {
-            writeLog(1, "Other service duplicates the configured " + service.protocol + " game port " + service.port + "; ignoring it.");
+        if (service.protocol == TransportProtocol.TCP && service.port == javaPort) {
+            writeLog(1, "Other service duplicates the configured Java TCP port " + service.port + "; ignoring it.");
             return;
         }
         for (ServicePort existing : target) {
@@ -508,12 +540,6 @@ public final class NmpfRuntime {
                     attempts.add(javaAttempt);
                     gameAttempts.add(javaAttempt);
                 }
-            }
-            if (geyserPort > 0 && !stopped) {
-                PortAttempt geyserAttempt = map(geyserPort, geyserPort, TransportProtocol.UDP,
-                        PortAttempt.Endpoint.GEYSER, "Geyser");
-                attempts.add(geyserAttempt);
-                gameAttempts.add(geyserAttempt);
             }
             for (ServicePort service : otherServices) {
                 if (stopped) break;
@@ -897,7 +923,7 @@ public final class NmpfRuntime {
     }
 
     static final class PortAttempt {
-        enum Endpoint { JAVA, GEYSER, OTHER }
+        enum Endpoint { JAVA, OTHER }
 
         final PortMappingRequest request;
         final MappedPort mapping;
@@ -919,11 +945,10 @@ public final class NmpfRuntime {
         }
 
         boolean isOpened() { return mapping != null; }
-        boolean isGameEndpoint() { return endpoint != Endpoint.OTHER; }
+        boolean isGameEndpoint() { return endpoint == Endpoint.JAVA; }
 
         String displayLabel() {
             if (endpoint == Endpoint.JAVA) return "Java TCP " + getExternalPort();
-            if (endpoint == Endpoint.GEYSER) return "Geyser UDP " + getExternalPort();
             return request.getProtocol().name() + " " + getExternalPort() + " (" + serviceName + ")";
         }
 

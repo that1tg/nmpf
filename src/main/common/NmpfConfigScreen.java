@@ -42,15 +42,9 @@ public final class NmpfConfigScreen {
                         NmpfRuntime.javaPortOption = value;
                         NmpfRuntime.tcpPortsOption = value;
                     });
-            addString(category, entries, text, "Geyser port",
-                    NmpfRuntime.geyserPortOption, "19132",
-                    value -> {
-                        NmpfRuntime.geyserPortOption = value;
-                        NmpfRuntime.udpPortsOption = value;
-                    });
             addString(category, entries, text, "Other services (PROTO PORT NAME; ...)",
                     NmpfRuntime.otherServicesOption,
-                    "UDP 24454 Simple Voice Chat; TCP 8100 BlueMap",
+                    "UDP 19132 Geyser; UDP 24454 Simple Voice Chat; TCP 8100 BlueMap",
                     value -> NmpfRuntime.otherServicesOption = value);
             addBoolean(category, entries, text, "Hide WAN IP",
                     NmpfRuntime.hideWanIp, false,

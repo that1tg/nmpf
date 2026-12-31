@@ -36,7 +36,7 @@ public class NmpfConfigScreenTest {
         assertEquals("General", builder.category.name.getString());
         assertNotNull(builder.savingRunnable);
         List<Object> entries = builder.category.entries;
-        assertEquals("The screen should include every config.txt option plus WAN privacy", 8, entries.size());
+        assertEquals("The screen should include Java and named services without a Geyser-specific field", 7, entries.size());
 
         ConfigBuilder.BooleanEntry enabled = booleanEntry(entries, "Enable NMPF");
         assertTrue(enabled.initialValue);
@@ -54,10 +54,8 @@ public class NmpfConfigScreenTest {
         assertEquals("pcp", protocol.initialValue);
         ConfigBuilder.StringEntry java = stringEntry(entries, "Java port");
         assertEquals("25566", java.initialValue);
-        ConfigBuilder.StringEntry geyser = stringEntry(entries, "Geyser port");
-        assertEquals("19132", geyser.initialValue);
         ConfigBuilder.StringEntry other = stringEntry(entries, "Other services (PROTO PORT NAME; ...)");
-        assertEquals("UDP 24454 Simple Voice Chat; TCP 8100 BlueMap", other.initialValue);
+        assertEquals("UDP 19132 Geyser; UDP 24454 Simple Voice Chat; TCP 8100 BlueMap", other.initialValue);
         ConfigBuilder.BooleanEntry hide = booleanEntry(entries, "Hide WAN IP");
         assertFalse(hide.initialValue);
 
@@ -66,8 +64,7 @@ public class NmpfConfigScreenTest {
         gateway.saveConsumer.accept("10.0.0.1");
         protocol.saveConsumer.accept("upnp");
         java.saveConsumer.accept("25565");
-        geyser.saveConsumer.accept("19132");
-        other.saveConsumer.accept("UDP 24454 Simple Voice Chat; TCP 8100 BlueMap; TCP 8123 Test Web");
+        other.saveConsumer.accept("UDP 19132 Geyser; UDP 24454 Simple Voice Chat; TCP 8100 BlueMap; TCP 8123 Test Web");
         hide.saveConsumer.accept(Boolean.TRUE);
         builder.savingRunnable.run();
 
@@ -77,8 +74,8 @@ public class NmpfConfigScreenTest {
         assertTrue(saved.contains("gateway: '10.0.0.1'"));
         assertTrue(saved.contains("protocol: 'upnp'"));
         assertTrue(saved.contains("java: '25565'"));
-        assertTrue(saved.contains("geyser: '19132'"));
-        assertTrue(saved.contains("other-services: 'UDP 24454 Simple Voice Chat; TCP 8100 BlueMap; TCP 8123 Test Web'"));
+        assertFalse(saved.contains("geyser:"));
+        assertTrue(saved.contains("other-services: 'UDP 19132 Geyser; UDP 24454 Simple Voice Chat; TCP 8100 BlueMap; TCP 8123 Test Web'"));
         assertEquals("4", new String(Files.readAllBytes(directory.resolve("client.cfg")), StandardCharsets.US_ASCII));
 
         NmpfRuntime.loadClientOptions(directory);
@@ -87,8 +84,7 @@ public class NmpfConfigScreenTest {
         assertEquals("10.0.0.1", NmpfRuntime.gatewayOption);
         assertEquals("upnp", NmpfRuntime.protocolOption);
         assertEquals("25565", NmpfRuntime.javaPortOption);
-        assertEquals("19132", NmpfRuntime.geyserPortOption);
-        assertEquals("UDP 24454 Simple Voice Chat; TCP 8100 BlueMap; TCP 8123 Test Web",
+        assertEquals("UDP 19132 Geyser; UDP 24454 Simple Voice Chat; TCP 8100 BlueMap; TCP 8123 Test Web",
                 NmpfRuntime.otherServicesOption);
         assertTrue(NmpfRuntime.hideWanIp);
     }
@@ -102,7 +98,7 @@ public class NmpfConfigScreenTest {
                 + "udp: '19132,19131'\n").getBytes(StandardCharsets.UTF_8));
         NmpfRuntime.loadClientOptions(directory);
         assertEquals("25565", NmpfRuntime.javaPortOption);
-        assertEquals("19132", NmpfRuntime.geyserPortOption);
+        assertTrue(NmpfRuntime.otherServicesOption.contains("UDP 19132 Geyser"));
         assertTrue(NmpfRuntime.otherServicesOption.contains("UDP 24454 Simple Voice Chat"));
         assertTrue(NmpfRuntime.otherServicesOption.contains("TCP 8100 BlueMap"));
         assertTrue(NmpfRuntime.otherServicesOption.contains("TCP 25560 Legacy TCP service"));

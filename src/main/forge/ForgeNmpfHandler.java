@@ -13,7 +13,6 @@ public final class ForgeNmpfHandler {
     private Object modernGatewayValue;
     private Object modernProtocolValue;
     private Object modernJavaPortValue;
-    private Object modernGeyserPortValue;
     private Object modernOtherServicesValue;
     private boolean legacyFml;
 
@@ -74,8 +73,6 @@ public final class ForgeNmpfHandler {
                     NmpfBootstrap.getString(runtime, "protocolOption"));
             modernJavaPortValue = defineString.invoke(builder, "javaPort",
                     NmpfBootstrap.getString(runtime, "javaPortOption"));
-            modernGeyserPortValue = defineString.invoke(builder, "geyserPort",
-                    NmpfBootstrap.getString(runtime, "geyserPortOption"));
             modernOtherServicesValue = defineString.invoke(builder, "otherServices",
                     NmpfBootstrap.getString(runtime, "otherServicesOption"));
             Object clientSpec = builderType.getMethod("build").invoke(builder);
@@ -119,7 +116,6 @@ public final class ForgeNmpfHandler {
         modernGatewayValue = null;
         modernProtocolValue = null;
         modernJavaPortValue = null;
-        modernGeyserPortValue = null;
         modernOtherServicesValue = null;
     }
 
@@ -130,7 +126,6 @@ public final class ForgeNmpfHandler {
         NmpfBootstrap.setString(runtime, "gatewayOption", readStringValue(modernGatewayValue));
         NmpfBootstrap.setString(runtime, "protocolOption", readStringValue(modernProtocolValue));
         NmpfBootstrap.setString(runtime, "javaPortOption", readStringValue(modernJavaPortValue));
-        NmpfBootstrap.setString(runtime, "geyserPortOption", readStringValue(modernGeyserPortValue));
         NmpfBootstrap.setString(runtime, "otherServicesOption", readStringValue(modernOtherServicesValue));
         NmpfBootstrap.call(runtime, "saveClientOptions", new Class<?>[0]);
     }

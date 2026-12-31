@@ -52,7 +52,7 @@ Minecraft version identifiers are discovered dynamically, including future numer
 - Periodic mapping renewal while the server is running.
 - Optional mapping cleanup on shutdown.
 - Detailed protocol, gateway, and mapping logs.
-- Integrated-server startup messages with per-port mapping results, Java/Geyser WAN reachability checks, and copyable global Java/Geyser addresses.
+- Integrated-server startup messages with per-port mapping results, a Java TCP reachability check, and a copyable Java join address. Named external services are mapped but are not probed or advertised as join addresses.
 - Client-side privacy preference to hide the WAN IP in the integrated-server report (default: off).
 - Native Forge config screens on Forge 1.8+ and NeoForge; optional Fabric Mod Menu settings through Cloth Config.
 - No separate NMPF library JAR; the embedded library is included in the universal JAR.
@@ -71,20 +71,20 @@ protocol: automatic
 
 ports:
   java: '25565'
-  geyser: '19132'
-other-services: 'UDP 24454 Simple Voice Chat; TCP 8100 BlueMap'
+
+other-services: 'UDP 19132 Geyser; UDP 24454 Simple Voice Chat; TCP 8100 BlueMap'
 ```
 
-NMPF keeps one primary Java TCP port and one primary Geyser UDP port. Additional services can be listed without a fixed count in `other-services`; separate entries with semicolons and use the format `PROTOCOL PORT NAME`:
+NMPF keeps one primary Java TCP port. Geyser is an ordinary named UDP external service configured in `other-services`. Additional services can be listed without a fixed count in `other-services`; separate entries with semicolons and use the format `PROTOCOL PORT NAME`:
 
 ```yaml
 ports:
   java: '25565'
-  geyser: '19132'
-other-services: 'UDP 24454 Simple Voice Chat; TCP 8100 BlueMap; TCP 8123 My Web Service'
+
+other-services: 'UDP 19132 Geyser; UDP 24454 Simple Voice Chat; TCP 8100 BlueMap; TCP 8123 My Web Service'
 ```
 
-Java and Geyser each have one configurable primary endpoint. Other services can contain any number of named TCP or UDP mappings. All mappings use the same renewal and cleanup lifecycle.
+Only Java TCP has a primary game endpoint. Geyser and all other non-Java listeners are ordinary named TCP or UDP services. Other services can contain any number of named TCP or UDP mappings. All mappings use the same renewal and cleanup lifecycle.
 
 - `gateway`: `automatic` (default) or an explicit gateway IP address.
 - `protocol`: `automatic` (default), `upnp`, `natpmp`, or `pcp`.
@@ -98,15 +98,15 @@ Existing `config.txt` settings in the previous `UPnP` data directory are copied 
 
 Fabric / Quilt exposes a client settings screen through Mod Menu when **both Mod Menu and Cloth Config** are installed. Without those optional mods, NMPF still runs normally but does not add a Mod Menu screen. Fabric API / QFAPI is not required for NMPF's integrated-server lifecycle hook. Legacy Forge 1.7.x exposes its setting through its Forge Mods-menu config screen. Forge 1.8-1.12 uses Forge's native Mod List Config button and stores the setting in `config/nmpf.cfg`; Forge 1.13+ and NeoForge use their native config-spec screens.
 
-- On integrated-server world startup, the host receives a summary of Java, Geyser, and all other service mappings, followed by `State Loading...`.
-- Only the primary Java TCP port and primary Geyser UDP port are checked through MCStatus.io. Other services are never sent to the Minecraft status service and never appear as global Minecraft join addresses.
-- The final `WAN STATE` reports Java and Geyser independently as `PASSED`, `FAILED`, or `UNVERIFIED`. Public join addresses are shown only for endpoints that pass the external check. Exactly one Java address and one Geyser address can be displayed.
-- The Java address omits `:25565` only when the external Java port is the default 25565. The Geyser address always includes its UDP port, including `:19132`. Clicking an address copies it on Minecraft versions with the native `COPY_TO_CLIPBOARD` chat action; older versions still show plain text.
-- `hideWanIp` hides global addresses in chat (default: `false`). The reachability service still receives the Java/Geyser public IP and port being checked, even when chat display is hidden. MCStatus.io caches answers; cached results are marked `(cached)`. NMPF spaces requests to stay below the service's published five-request-per-second limit.
-- The UDP reachability probe uses the RakNet status protocol supported by Geyser. Other UDP services such as Simple Voice Chat and other TCP services such as BlueMap are mapped but are not reachability-tested by MCStatus.io.
-- The Cloth Config screen exposes every `config.txt` setting: shutdown cleanup, gateway, protocol, Java port, Geyser port, unlimited named other-service entries, plus the client-only WAN-IP privacy preference. Saved server settings are read when NMPF next starts; reopen the world/server after changing live mapping settings.
+- On integrated-server world startup, the host receives a summary of the Java mapping and all named external-service mappings, followed by `State Loading...`.
+- Only the primary Java TCP port is checked through MCStatus.io. Named services—including Geyser UDP 19132—are mapped but are not sent to MCStatus.io and are never shown as global join addresses.
+- The final `WAN STATE` reports Java TCP reachability only as `PASSED`, `FAILED`, or `UNVERIFIED`. A public Java join address is shown only when the Java endpoint passes the external check.
+- The Java address omits `:25565` only when the external Java port is the default 25565. Clicking the address copies it on Minecraft versions with the native `COPY_TO_CLIPBOARD` chat action; older versions still show plain text.
+- `hideWanIp` hides the Java public address in chat (default: `false`). MCStatus.io still receives the Java public IP and port being checked. Cached MCStatus.io results are marked `(cached)`.
+- NMPF does not probe UDP or additional TCP services; it only maps them. Public addresses for named external services are not displayed by NMPF.
+- The Cloth Config screen exposes every `config.txt` setting: shutdown cleanup, gateway, protocol, Java port, unlimited named external-service entries, plus the client-only WAN-IP privacy preference. Saved server settings are read when NMPF next starts; reopen the world/server after changing live mapping settings.
 
-The messages are sent only to the integrated-server host in chat; they are never broadcast to other players. The LAN IP remains visible as a separate line. Dedicated servers and proxy platforms (Velocity, BungeeCord, and Waterfall) write the same status report to the local console.
+The messages are sent only to the integrated-server host in chat; they are never broadcast to other players. The LAN IP remains visible as a separate line. NMPF does not add a client handshake or content registry: joining players do not need NMPF installed or need to match the NMPF version. Other server mods may still impose their own loader, mod, or registry requirements; NMPF does not override Fabric/Forge compatibility checks. Dedicated servers and proxy platforms (Velocity, BungeeCord, and Waterfall) write the same status report to the local console.
 
 Fabric / Quilt and Forge 1.7.x store the shared client preference in `config/nmpf/client.cfg`. Forge 1.8-1.12 stores it in `config/nmpf.cfg` and exposes it through Forge's Mods-menu Config button; Forge 1.13+ and NeoForge use native config-spec screens. Fabric detects integrated servers directly, so Fabric API / QFAPI is not required for NMPF's lifecycle hook.
 

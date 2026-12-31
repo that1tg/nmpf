@@ -15,41 +15,32 @@ public class NmpfHostReportTest {
         NmpfRuntime.PortAttempt java = opened(25565, TransportProtocol.TCP, 25565,
                 NmpfRuntime.PortAttempt.Endpoint.JAVA, "Java");
         NmpfRuntime.PortAttempt geyser = opened(19132, TransportProtocol.UDP, 19132,
-                NmpfRuntime.PortAttempt.Endpoint.GEYSER, "Geyser");
+                NmpfRuntime.PortAttempt.Endpoint.OTHER, "Geyser");
         NmpfRuntime.PortAttempt voice = opened(24454, TransportProtocol.UDP, 24454,
                 NmpfRuntime.PortAttempt.Endpoint.OTHER, "Simple Voice Chat");
         NmpfRuntime.PortAttempt blueMap = failed(8100, TransportProtocol.TCP,
                 NmpfRuntime.PortAttempt.Endpoint.OTHER, "BlueMap");
 
-        assertEquals("[NMPF] Ports: Java TCP 25565, Geyser UDP 19132, UDP 24454 (Simple Voice Chat) were opened; failed: TCP 8100 (BlueMap).",
+        assertEquals("[NMPF] Ports: Java TCP 25565, UDP 19132 (Geyser), UDP 24454 (Simple Voice Chat) were opened; failed: TCP 8100 (BlueMap).",
                 NmpfHostReport.formatPortSummary(Arrays.asList(java, geyser, voice, blueMap)));
     }
 
-    @Test public void reportsJavaAndGeyserWanStatesAndCachedResults() throws Exception {
+    @Test public void reportsOnlyJavaWanStateAndNeverProbesNamedServices() throws Exception {
         NmpfRuntime.PortAttempt java = opened(25565, TransportProtocol.TCP, 25565,
                 NmpfRuntime.PortAttempt.Endpoint.JAVA, "Java");
         NmpfRuntime.PortAttempt geyser = opened(19132, TransportProtocol.UDP, 19132,
-                NmpfRuntime.PortAttempt.Endpoint.GEYSER, "Geyser");
-        List<NmpfHostReport.PortStatus> statuses = Arrays.asList(
-                new NmpfHostReport.PortStatus(java, "PASSED", false),
-                new NmpfHostReport.PortStatus(geyser, "FAILED", true));
-
-        assertEquals("[NMPF] WAN STATE: Ports: Java TCP 25565 PASSED and Ports: Geyser UDP 19132 (cached) FAILED.",
-                NmpfHostReport.formatWanState(statuses));
-    }
-
-    @Test public void onlyJavaAndGeyserAreReachabilityTargets() throws Exception {
-        NmpfRuntime.PortAttempt java = opened(25565, TransportProtocol.TCP, 25565,
-                NmpfRuntime.PortAttempt.Endpoint.JAVA, "Java");
-        NmpfRuntime.PortAttempt geyser = opened(19132, TransportProtocol.UDP, 19132,
-                NmpfRuntime.PortAttempt.Endpoint.GEYSER, "Geyser");
+                NmpfRuntime.PortAttempt.Endpoint.OTHER, "Geyser");
         NmpfRuntime.PortAttempt voice = opened(24454, TransportProtocol.UDP, 24454,
                 NmpfRuntime.PortAttempt.Endpoint.OTHER, "Simple Voice Chat");
-        assertEquals(Arrays.asList(java, geyser),
+        List<NmpfHostReport.PortStatus> statuses = Arrays.asList(
+                new NmpfHostReport.PortStatus(java, "PASSED", false));
+        assertEquals("[NMPF] WAN STATE: Ports: Java TCP 25565 PASSED.",
+                NmpfHostReport.formatWanState(statuses));
+        assertEquals(Arrays.asList(java),
                 NmpfHostReport.filterGameEndpoints(Arrays.asList(java, voice, geyser)));
     }
 
-    @Test public void omitsOnlyDefaultJavaPortAndAlwaysShowsGeyserUdpPort() throws Exception {
+    @Test public void omitsOnlyDefaultJavaPortAndKeepsNamedUdpServicePortExplicit() throws Exception {
         InetAddress ipv4 = InetAddress.getByName("203.0.113.10");
         InetAddress ipv6 = InetAddress.getByName("2001:db8::10");
 
@@ -65,7 +56,7 @@ public class NmpfHostReportTest {
 
     @Test public void rendersNmpfChatLinesWithLegacyColors() {
         String line = NmpfHostReport.colorizeForChat(
-                "[NMPF] WAN STATE: Ports: Java TCP 25565 PASSED and Geyser UDP 19132 FAILED.");
+                "[NMPF] WAN STATE: Ports: Java TCP 25565 PASSED.");
         assertTrue(line.contains("\u00a7bNMPF"));
         assertTrue(line.contains("\u00a7aPASSED"));
         assertTrue(line.contains("\u00a7cFAILED"));

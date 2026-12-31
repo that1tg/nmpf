@@ -90,8 +90,6 @@ final class NmpfHostReport {
         String value = line == null ? "" : line;
         if (value.startsWith("[NMPF] "))
             value = "\u00a78[\u00a7bNMPF\u00a78] \u00a77" + value.substring(7);
-        else if (value.startsWith("Geyser:"))
-            value = "\u00a7bGeyser\u00a78:" + value.substring(7);
         else if (value.startsWith("Java:"))
             value = "\u00a7bJava\u00a78:" + value.substring(5);
         return value.replace("PASSED", "\u00a7aPASSED\u00a77")
@@ -344,20 +342,15 @@ final class NmpfHostReport {
         if (hideWanIp) {
             lines.add("[NMPF] Public addresses hidden because Hide WAN IP is enabled.");
         } else {
-            String geyserAddress = null;
             String javaAddress = null;
             for (PortStatus status : statuses) {
-                if (!"PASSED".equals(status.state) || !status.attempt.isOpened()) continue;
+                if (!"PASSED".equals(status.state) || !status.attempt.isOpened()
+                        || status.attempt.endpoint != NmpfRuntime.PortAttempt.Endpoint.JAVA) continue;
                 NmpfRuntime.MappedPort mapped = status.attempt.mapping;
                 InetAddress address = mapped.result.getExternalAddress();
                 if (address == null || address.isAnyLocalAddress()) continue;
-                if (status.attempt.endpoint == NmpfRuntime.PortAttempt.Endpoint.GEYSER) {
-                    geyserAddress = formatAddress(address, mapped.result.getExternalPort(), TransportProtocol.UDP);
-                } else if (status.attempt.endpoint == NmpfRuntime.PortAttempt.Endpoint.JAVA) {
-                    javaAddress = formatAddress(address, mapped.result.getExternalPort(), TransportProtocol.TCP);
-                }
+                javaAddress = formatAddress(address, mapped.result.getExternalPort(), TransportProtocol.TCP);
             }
-            lines.add(addressLine("Geyser", geyserAddress));
             lines.add(addressLine("Java", javaAddress));
         }
         publishLines(server, lines, log);
@@ -384,7 +377,7 @@ final class NmpfHostReport {
     }
 
     static String formatWanState(List<PortStatus> statuses) {
-        if (statuses.isEmpty()) return "[NMPF] WAN STATE: No configured Minecraft ports to check.";
+        if (statuses.isEmpty()) return "[NMPF] WAN STATE: No configured Java TCP port to check.";
         List<String> passed = new ArrayList<String>();
         List<String> failed = new ArrayList<String>();
         List<String> unverified = new ArrayList<String>();
@@ -413,7 +406,7 @@ final class NmpfHostReport {
         int zone = host.indexOf('%');
         if (zone >= 0) host = host.substring(0, zone);
         if (address instanceof Inet6Address) host = "[" + host + "]";
-        // Only Java's conventional TCP port omits its suffix. Geyser always shows its UDP port.
+        // Only Java's conventional TCP port omits its suffix; named UDP services stay separate.
         return protocol == TransportProtocol.TCP && port == 25565 ? host : host + ":" + port;
     }
 
@@ -447,13 +440,12 @@ final class NmpfHostReport {
         HttpURLConnection connection = null;
         long started = System.currentTimeMillis();
         try {
-            boolean javaEndpoint = attempt.endpoint == NmpfRuntime.PortAttempt.Endpoint.JAVA;
             String host = external.getHostAddress();
             int zone = host.indexOf('%');
             if (zone >= 0) host = host.substring(0, zone);
             if (external instanceof Inet6Address) host = "[" + host + "]";
-            String edition = javaEndpoint ? "java" : "bedrock";
-            String query = javaEndpoint ? "?query=false&timeout=3" : "?timeout=3";
+            String edition = "java";
+            String query = "?query=false&timeout=3";
             URL url = new URL("https://api.mcstatus.io/v2/status/" + edition + "/"
                     + host + ":" + mapped.result.getExternalPort() + query);
             connection = (HttpURLConnection) url.openConnection();
