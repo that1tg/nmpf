@@ -55,7 +55,7 @@ public class NmpfConfigScreenTest {
         ConfigBuilder.StringEntry java = stringEntry(entries, "Java port");
         assertEquals("25566", java.initialValue);
         ConfigBuilder.StringEntry other = stringEntry(entries, "Other services (PROTO PORT NAME; ...)");
-        assertEquals("UDP 19132 Geyser; UDP 24454 Simple Voice Chat; TCP 8100 BlueMap", other.initialValue);
+        assertEquals("UDP 24454 Simple Voice Chat; TCP 8100 BlueMap; UDP 19132 Geyser", other.initialValue);
         ConfigBuilder.BooleanEntry hide = booleanEntry(entries, "Hide WAN IP");
         assertFalse(hide.initialValue);
 

@@ -57,9 +57,11 @@ public class NmpfHostReportTest {
     @Test public void rendersNmpfChatLinesWithLegacyColors() {
         String line = NmpfHostReport.colorizeForChat(
                 "[NMPF] WAN STATE: Ports: Java TCP 25565 PASSED.");
+        String failed = NmpfHostReport.colorizeForChat(
+                "[NMPF] Ports: UDP 24454 (Service) FAILED.");
         assertTrue(line.contains("\u00a7bNMPF"));
         assertTrue(line.contains("\u00a7aPASSED"));
-        assertTrue(line.contains("\u00a7cFAILED"));
+        assertTrue(failed.contains("\u00a7cFAILED"));
     }
 
     private static NmpfRuntime.PortAttempt opened(int port, TransportProtocol protocol, int externalPort,
