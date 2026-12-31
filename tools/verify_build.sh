@@ -276,7 +276,7 @@ for required in 'getString' 'setString'; do
   }
 done
 forge_legacy_config_code="$(javap -p -s -v -classpath "$packed_dir:$jar" "$forge_legacy_config")"
-for required in 'enabled' 'javaPort' 'migrateLegacyGeyserProperty' 'otherServices' 'gateway' 'protocol' 'closePortsOnStop'; do
+for required in 'enabled' 'javaPort' 'geyserPort' 'otherServices' 'gateway' 'protocol' 'closePortsOnStop'; do
   grep -Fq "$required" <<< "$forge_legacy_config_code" || {
     echo "Legacy native Forge config is missing setting: $required"
     exit 1
