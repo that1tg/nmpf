@@ -4,6 +4,7 @@ import io.github.that1tg.nmpf.bootstrap.NmpfBootstrap;
 import net.minecraftforge.common.config.Configuration;
 import net.minecraftforge.common.config.Property;
 import java.io.File;
+import java.lang.reflect.Method;
 
 /** Forge 1.8-1.12 native GuiConfig backing settings. */
 final class ForgeLegacyClientConfig {
@@ -43,12 +44,7 @@ final class ForgeLegacyClientConfig {
             otherServices = configuration.get(Configuration.CATEGORY_CLIENT, "otherServices",
                     NmpfBootstrap.getString(RUNTIME, "otherServicesOption"),
                     "Additional mappings: PROTOCOL PORT NAME; PROTOCOL PORT NAME; ...");
-            if (configuration.hasKey(Configuration.CATEGORY_CLIENT, "geyserPort")) {
-                Property legacyGeyser = configuration.get(Configuration.CATEGORY_CLIENT, "geyserPort",
-                        "19132", "Migrated to otherServices as a UDP service.");
-                otherServices.set(migrateLegacyGeyserService(otherServices.getString(), legacyGeyser.getString()));
-                configuration.getCategory(Configuration.CATEGORY_CLIENT).remove("geyserPort");
-            }
+            migrateLegacyGeyserProperty();
             if (configuration.hasChanged()) configuration.save();
         }
     }
@@ -70,6 +66,24 @@ final class ForgeLegacyClientConfig {
         configuration.save();
         applyRuntimeOptions();
         return hideWanIp.getBoolean(false);
+    }
+
+    private static void migrateLegacyGeyserProperty() {
+        try {
+            Object category = configuration.getCategory(Configuration.CATEGORY_CLIENT);
+            Method containsKey = category.getClass().getMethod("containsKey", Object.class);
+            if (!Boolean.TRUE.equals(containsKey.invoke(category, "geyserPort"))) return;
+
+            Property legacyGeyser = configuration.get(Configuration.CATEGORY_CLIENT, "geyserPort",
+                    "19132", "Migrated to otherServices as a UDP service.");
+            String migrated = migrateLegacyGeyserService(
+                    otherServices.getString(), legacyGeyser.getString());
+            otherServices.getClass().getMethod("set", String.class).invoke(otherServices, migrated);
+            category.getClass().getMethod("remove", Object.class).invoke(category, "geyserPort");
+            configuration.save();
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("Could not migrate the legacy Geyser config setting.", error);
+        }
     }
 
     private static String migrateLegacyGeyserService(String current, String legacyPort) {
