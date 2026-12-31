@@ -399,11 +399,6 @@ public final class NmpfRuntime {
             for (int i = 1; i < old.length; i++)
                 addOtherService(new ServicePort(old[i], TransportProtocol.TCP, "Legacy TCP service"));
         }
-        if (geyserValue == null && legacyUdpValue != null) {
-            int[] old = parsePorts(legacyUdpValue);
-            for (int i = 1; i < old.length; i++)
-                addOtherService(new ServicePort(old[i], TransportProtocol.UDP, "Legacy UDP service"));
-        }
 
         enabledOption = configuredEnabled;
         closePortsOnStopOption = closeOnStop;
