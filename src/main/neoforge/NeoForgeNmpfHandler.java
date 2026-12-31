@@ -19,7 +19,6 @@ public final class NeoForgeNmpfHandler {
     private final ModConfigSpec.ConfigValue<String> gateway;
     private final ModConfigSpec.ConfigValue<String> protocol;
     private final ModConfigSpec.ConfigValue<String> javaPort;
-    private final ModConfigSpec.ConfigValue<String> geyserPort;
     private final ModConfigSpec.ConfigValue<String> otherServices;
     private final Path directory=FMLPaths.CONFIGDIR.get().resolve("nmpf");
 
@@ -33,7 +32,6 @@ public final class NeoForgeNmpfHandler {
         gateway = builder.define("gateway", NmpfBootstrap.getString(runtime, "gatewayOption"));
         protocol = builder.define("protocol", NmpfBootstrap.getString(runtime, "protocolOption"));
         javaPort = builder.define("javaPort", NmpfBootstrap.getString(runtime, "javaPortOption"));
-        geyserPort = builder.define("geyserPort", NmpfBootstrap.getString(runtime, "geyserPortOption"));
         otherServices = builder.define("otherServices", NmpfBootstrap.getString(runtime, "otherServicesOption"));
         clientSpec = builder.build();
         registerClientConfig(container, clientSpec);
@@ -90,7 +88,6 @@ public final class NeoForgeNmpfHandler {
             NmpfBootstrap.setString(runtime, "gatewayOption", gateway.get());
             NmpfBootstrap.setString(runtime, "protocolOption", protocol.get());
             NmpfBootstrap.setString(runtime, "javaPortOption", javaPort.get());
-            NmpfBootstrap.setString(runtime, "geyserPortOption", geyserPort.get());
             NmpfBootstrap.setString(runtime, "otherServicesOption", otherServices.get());
             NmpfBootstrap.call(runtime, "saveClientOptions", new Class<?>[0]);
         } else {
