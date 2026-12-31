@@ -65,7 +65,6 @@ public final class ForgeNmpfHandler {
             Object builder = builderType.getConstructor().newInstance();
             Method defineBoolean = builderType.getMethod("define", String.class, boolean.class);
             Method defineString = builderType.getMethod("define", String.class, String.class);
-            String runtime = "io.github.that1tg.nmpf.core.NmpfRuntime";
             modernHideWanIpValue = defineBoolean.invoke(builder, "hideWanIp",
                     NmpfBootstrap.getBoolean(runtime, "hideWanIp"));
             modernClosePortsOnStopValue = defineBoolean.invoke(builder, "closePortsOnStop",
