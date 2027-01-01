@@ -149,8 +149,7 @@ public final class UpnpIgdClient {
             x.close();
             if (bestControl==null) return null;
             URL root=base==null || base.trim().isEmpty() ? location : new URL(base.trim());
-            NetworkInterface ni=NetworkInterface.getByInetAddress(local);
-            return new Service(new URL(root,bestControl),bestType,gateway,local,ni==null ? null : ni.getName());
+            return new Service(new URL(root,bestControl),bestType,gateway,local);
         } finally { c.disconnect(); }
     }
 
@@ -246,10 +245,10 @@ public final class UpnpIgdClient {
 
     static final class Service {
         final URL control;
-        final String type,interfaceName;
+        final String type;
         final InetAddress gatewayAddress,localAddress;
-        Service(URL control,String type,InetAddress gateway,InetAddress local,String name) {
-            this.control=control; this.type=type; gatewayAddress=gateway; localAddress=local; interfaceName=name;
+        Service(URL control,String type,InetAddress gateway,InetAddress local) {
+            this.control=control; this.type=type; gatewayAddress=gateway; localAddress=local;
         }
     }
 }

@@ -125,6 +125,54 @@ def record_identity(record: dict) -> str:
     return str(record.get("identity") or record.get("version") or "")
 
 
+def integration_display_name(row: dict) -> str:
+    """Create the concise, human-readable GitHub Actions matrix job label."""
+    server_type = str(row["type"])
+    labels = {
+        "BUNGEECORD": "BungeeCord",
+        "FABRIC": "Fabric",
+        "FOLIA": "Folia",
+        "FORGE": "Forge",
+        "NEOFORGE": "NeoForge",
+        "PAPER": "Paper",
+        "PURPUR": "Purpur",
+        "QUILT": "Quilt",
+        "SPIGOT": "Spigot",
+        "SPONGE": "Sponge",
+        "SPONGECUSTOM": "Sponge",
+        "VELOCITY": "Velocity",
+        "WATERFALL": "Waterfall",
+    }
+    label = labels.get(server_type, server_type.title())
+    version = str(row["version"])
+    if server_type in {"BUNGEECORD", "VELOCITY", "WATERFALL"}:
+        return f"Server: {label}, {version}"
+
+    parts = [label, version]
+    loader_versions = {
+        "FABRIC": "fabric_loader_version",
+        "FORGE": "forge_version",
+        "NEOFORGE": "neoforge_version",
+        "QUILT": "quilt_loader_version",
+    }
+    loader_key = loader_versions.get(server_type)
+    loader_version = row.get(loader_key) if loader_key else None
+    if loader_version not in (None, ""):
+        parts.append(str(loader_version))
+    return "Server: " + ", ".join(parts)
+
+
+def client_display_name(row: dict) -> str:
+    """Create the concise label for an unauthenticated Minecraft client test."""
+    labels = {"FABRIC": "Fabric", "QUILT": "Quilt", "FORGE": "Forge", "NEOFORGE": "NeoForge"}
+    platform = labels[str(row["type"])]
+    parts = [platform, str(row["version"])]
+    loader_keys = {"FABRIC": "fabric_loader_version", "QUILT": "quilt_loader_version", "FORGE": "forge_version", "NEOFORGE": "neoforge_version"}
+    loader = row.get(loader_keys[str(row["type"])])
+    if loader not in (None, ""):
+        parts.append(str(loader))
+    return "Client: " + ", ".join(parts)
+
 def select_platform(
     platform: str,
     server_type: str,
@@ -133,6 +181,7 @@ def select_platform(
     latest: dict | None = None,
     earliest: dict | None = None,
     snapshot: dict | None = None,
+    pinned: list[tuple[str, dict]] | None = None,
     directory: str,
     proxy: bool = False,
 ) -> list[dict]:
@@ -152,12 +201,17 @@ def select_platform(
     latest_record = latest or releases[-1]
     earliest_record = earliest or releases[0]
     endpoint_ids = {record_identity(latest_record), record_identity(earliest_record)}
-    random_pool = [record for record in releases if record_identity(record) not in endpoint_ids]
+    pinned_slots = pinned or []
+    pinned_ids = {record_identity(record) for _, record in pinned_slots}
+    if endpoint_ids & pinned_ids:
+        raise RuntimeError(f"{platform} pinned generation release duplicates its latest or earliest release.")
+    reserved_ids = endpoint_ids | pinned_ids
+    random_pool = [record for record in releases if record_identity(record) not in reserved_ids]
     if len(random_pool) < 2:
         raise RuntimeError(
             f"{platform} has only {len(random_pool)} distinct recommended releases "
-            "after reserving its latest and earliest releases; two separate random "
-            "recommended selections cannot be made."
+            "after reserving its latest, earliest, and pinned generation releases; "
+            "two separate random recommended selections cannot be made."
         )
     random_picks = random.SystemRandom().sample(random_pool, 2)
 
@@ -167,6 +221,7 @@ def select_platform(
         ("latest", latest_record),
         ("earliest", earliest_record),
     ]
+    slots.extend(pinned_slots)
     if snapshot is not None:
         slots.append(("newest-snapshot", snapshot))
 
@@ -185,6 +240,7 @@ def select_platform(
             "server_url",
             "build_id",
             "forge_version",
+            "forge_maven_version",
             "neoforge_version",
             "fabric_loader_version",
             "quilt_loader_version",
@@ -194,6 +250,7 @@ def select_platform(
         ):
             if record.get(key) not in (None, ""):
                 row[key] = record[key]
+        row["display_name"] = integration_display_name(row)
         rows.append(row)
     return rows
 
@@ -390,8 +447,33 @@ def forge_runtime_image(game_version: str) -> str:
     return java_image(game_version)
 
 
+def forge_maven_artifact_version(game_version: str, forge_version: str, published: list[str]) -> str:
+    """Resolve Forge's actual Maven version; legacy releases use nonuniform suffixes."""
+    base = f"{game_version}-{forge_version}"
+    matches = [value for value in published if value == base or value.startswith(base + "-")]
+    if not matches:
+        raise RuntimeError(
+            f"Forge Maven metadata has no artifact version for Minecraft {game_version} "
+            f"Forge {forge_version}."
+        )
+    if base in matches:
+        return base
+    if len(matches) != 1:
+        raise RuntimeError(
+            f"Forge Maven metadata has ambiguous coordinates for {base}: {', '.join(matches)}"
+        )
+    return matches[0]
+
+
 def forge_versions() -> tuple[list[dict], dict, dict | None]:
     data = fetch_json("https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json")
+    maven_metadata = ET.fromstring(fetch_bytes(
+        "https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml"
+    ))
+    published_maven_versions = [
+        node.text.strip() for node in maven_metadata.findall(".//version")
+        if node.text and node.text.strip()
+    ]
     promotions = data.get("promos", {}) if isinstance(data, dict) else {}
     recommended = []
     latest = []
@@ -406,20 +488,22 @@ def forge_versions() -> tuple[list[dict], dict, dict | None]:
         # matching Minecraft version instead of forcing Java 16, which removed
         # the jdk.nashorn API and prevents older Forge releases from starting.
         forge_image = forge_runtime_image(game_version)
+        maven_version = forge_maven_artifact_version(
+            game_version, str(forge_version), published_maven_versions
+        )
         record = {
             "identity": f"{game_version}-{forge_version}",
             "version": game_version,
             "forge_version": str(forge_version),
+            "forge_maven_version": maven_version,
             "image": forge_image,
             "directory": "mods",
         }
-        # The universal JAR is backported to Java 7 bytecode so Forge 1.7.2's
-        # ASM 4.1 scanner can inspect it. Forge 1.8-1.12 still needs a separate
-        # adapter/descriptor and is intentionally excluded until implemented.
-        supported_forge = (
-            (game_version.startswith("1.7.") and version_at_least(game_version, "1.7.2"))
-            or version_at_least(game_version, "1.13")
-        )
+        # Forge 1.7.x uses the cpw.mods.fml entrypoint; Forge 1.8-1.12
+        # uses the shared Forge entrypoint with its legacy FML event bridge;
+        # Forge 1.13+ uses modern event registration. Include every promoted
+        # Minecraft release starting at 1.7.2.
+        supported_forge = version_at_least(game_version, "1.7.2")
         if channel.lower() == "recommended" and is_release_id(game_version) and supported_forge:
             recommended.append(record)
         elif channel.lower() == "latest" and is_release_id(game_version) and supported_forge:
@@ -918,6 +1002,24 @@ def sponge_records() -> tuple[list[dict], dict | None]:
     return records, snapshot
 
 
+def forge_generation_pins(releases: list[dict]) -> list[tuple[str, dict]]:
+    """Pin both the first intermediate Forge release and Minecraft 1.8.9."""
+    intermediate = [
+        record for record in releases
+        if version_at_least(record["version"], "1.8")
+        and not version_at_least(record["version"], "1.13")
+    ]
+    if not intermediate:
+        raise RuntimeError("Forge promotions metadata has no recommended 1.8-1.12 release for the lifecycle bridge test.")
+    intermediate.sort(key=lambda record: numeric_version(record["version"]))
+    forge_189 = next((record for record in intermediate if record["version"] == "1.8.9"), None)
+    if forge_189 is None:
+        raise RuntimeError("Forge promotions metadata has no recommended Minecraft 1.8.9 release for the requested compatibility test.")
+    pinned = [("generation-1.8-1.12", intermediate[0])]
+    if intermediate[0]["version"] != "1.8.9":
+        pinned.append(("generation-1.8.9", forge_189))
+    return pinned
+
 def main() -> int:
     try:
         matrix: list[dict] = []
@@ -933,6 +1035,7 @@ def main() -> int:
                 "latest": sum(row["selection"] == "latest" for row in rows),
                 "earliest": sum(row["selection"] == "earliest" for row in rows),
                 "snapshot": sum(row["selection"] == "newest-snapshot" for row in rows),
+                "pinned": sum(row["selection"].startswith("generation-") for row in rows),
             }
 
         spigot, spigot_snapshot = spigot_versions()
@@ -947,7 +1050,9 @@ def main() -> int:
         forge, forge_latest, forge_snapshot = forge_versions()
         add(
             "forge", "FORGE", forge, latest=forge_latest,
-            snapshot=forge_snapshot, directory="mods",
+            snapshot=forge_snapshot,
+            pinned=forge_generation_pins(forge),
+            directory="mods",
         )
 
         neoforge, neoforge_snapshot = neoforge_versions()
@@ -1005,7 +1110,28 @@ def main() -> int:
             if counts["snapshot"] not in (0, 1):
                 raise RuntimeError(f"{platform} produced an invalid snapshot selection count.")
 
+        client_types = {"FABRIC", "QUILT", "FORGE", "NEOFORGE"}
+        client_matrix = []
+        for row in matrix:
+            if row.get("type") not in client_types:
+                continue
+            client = {
+                key: value for key, value in row.items()
+                if key in {
+                    "type", "version", "forge_version", "forge_maven_version", "neoforge_version",
+                    "fabric_loader_version", "quilt_loader_version", "selection", "image",
+                }
+            }
+            client["java"] = java_version_for_image(row["image"])
+            client["display_name"] = client_display_name(client)
+            client_matrix.append(client)
+        if not client_matrix:
+            raise RuntimeError("The dynamically selected client matrix is empty.")
+        if len({row["display_name"] for row in client_matrix}) != len(client_matrix):
+            raise RuntimeError("The dynamically selected client matrix contains duplicate job names.")
+
         print(f"matrix={json.dumps(matrix, separators=(',', ':'))}")
+        print(f"client_matrix={json.dumps(client_matrix, separators=(',', ':'))}")
         print(
             "::notice::Dynamic matrix contains "
             + str(len(matrix))

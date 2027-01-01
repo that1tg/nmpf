@@ -8,6 +8,10 @@ plugins { id 'java' }
 // Compile-only Forge annotation contracts for multiple Forge generations.
 sourceSets {
     forgeStubs { java.srcDirs = [rootProject.file('src/compile-stubs')] }
+    bootstrap {
+        java.srcDirs = [rootProject.file('src/main/bootstrap')]
+        resources.setSrcDirs([])
+    }
 }
 def forgeStubsJar = tasks.register('forgeStubsJar', Jar) {
     archiveFileName.set('forge-api-stubs.jar')
@@ -54,6 +58,10 @@ def configureJava8Bytecode = { target ->
     }
 }
 
+configureJava8Bytecode(project)
+def bootstrapOutput = sourceSets.bootstrap.output
+def bootstrapClasses = tasks.named(sourceSets.bootstrap.classesTaskName)
+
 // Shared classes were previously compiled once in every platform module.
 // Compile them once and put that output on each adapter's compile classpath.
 def coreProject = project(':core')
@@ -82,7 +90,7 @@ modules.each { moduleName ->
             main.java.setSrcDirs([rootProject.file("src/main/${moduleName}")])
             if (moduleName == 'forge') {
                 main.resources.setSrcDirs([rootProject.file('src/main/resources')])
-                main.resources.include('META-INF/**')
+                main.resources.include('META-INF/**', 'mcmod.info')
             } else if (moduleName == 'spongelegacy') {
                 main.resources.setSrcDirs([])
             } else {
@@ -103,8 +111,8 @@ modules.each { moduleName ->
             }
         }
 
-        dependencies.add('compileOnly', files(coreOutput))
-        tasks.named('compileJava') { dependsOn coreClasses }
+        dependencies.add('compileOnly', files(coreOutput, bootstrapOutput))
+        tasks.named('compileJava') { dependsOn coreClasses, bootstrapClasses }
 
         switch (moduleName) {
             case 'bukkit':
@@ -147,6 +155,12 @@ modules.each { moduleName ->
                 filesMatching(metadataFiles[moduleName]) { expand(version: project.version) }
             }
         }
+        if (moduleName == 'forge') {
+            tasks.named('processResources') {
+                inputs.property 'version', project.version
+                filesMatching('mcmod.info') { expand(version: project.version) }
+            }
+        }
         tasks.named('jar') { enabled = false }
     }
 }
@@ -156,8 +170,9 @@ def universalStagingJar = tasks.register('universalStagingJar', Jar) {
     archiveFileName.set("NMPF-${project.version}-universal-raw.jar")
     destinationDirectory.set(layout.buildDirectory.dir('intermediates/universal'))
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    dependsOn coreClasses
+    dependsOn coreClasses, bootstrapClasses
     from(coreOutput)
+    from(bootstrapOutput)
     modules.each { moduleName ->
         def moduleProject = project(":${moduleName}")
         dependsOn moduleProject.tasks.named('classes')
@@ -172,7 +187,7 @@ def minimizeUniversalJar = tasks.register('minimizeUniversalJar', proguard.gradl
     outjars(layout.buildDirectory.file("libs/NMPF-${project.version}.jar"))
     configuration rootProject.file('proguard.pro')
     verbose
-    def sharedOutputs = coreOutput.files.collect { it.canonicalFile } as Set
+    def sharedOutputs = (coreOutput.files + bootstrapOutput.files).collect { it.canonicalFile } as Set
     def platformLibraries = modules.collectMany { moduleName ->
         project(":${moduleName}").configurations.compileClasspath.files
     }.findAll { library -> !sharedOutputs.contains(library.canonicalFile) }.toSet()

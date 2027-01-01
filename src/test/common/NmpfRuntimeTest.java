@@ -7,6 +7,7 @@ import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.SocketTimeoutException;
+import java.net.ServerSocket;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -14,6 +15,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+import java.util.logging.Logger;
 import org.junit.Assume;
 import org.junit.Rule;
 import org.junit.Test;
@@ -28,7 +31,7 @@ public class NmpfRuntimeTest {
         Files.write(directory.resolve("config.txt"), Collections.singletonList(
                 "close-ports-on-stop: maybe"), StandardCharsets.UTF_8);
         List<String> messages = Collections.synchronizedList(new ArrayList<String>());
-        NmpfRuntime runtime = new NmpfRuntime(directory, (level, message) -> messages.add(message));
+        NmpfRuntime runtime = new NmpfRuntime(directory, logger(messages::add));
 
         runtime.start();
 
@@ -38,10 +41,27 @@ public class NmpfRuntimeTest {
         assertTrue(messages.toString(), contains(messages, "Cleanup done."));
     }
 
+    @Test public void readsYamlStyleConfigWithCaseInsensitiveKeysQuotesAndInlineComments() throws Exception {
+        Path directory = temporary.newFolder().toPath();
+        Files.write(directory.resolve("config.txt"), java.util.Arrays.asList(
+                "# Existing user config",
+                "Protocol: \"pcp\" # force PCP",
+                "TCP: '' # no TCP mappings",
+                "UDP: \"\" # no UDP mappings",
+                "close-ports-on-stop: 'true'"), StandardCharsets.UTF_8);
+        List<String> messages = Collections.synchronizedList(new ArrayList<String>());
+        NmpfRuntime runtime = new NmpfRuntime(directory, logger(messages::add));
+
+        runtime.start();
+        assertTrue(messages.toString(), contains(messages, "NMPF starting."));
+        runtime.stop();
+        assertTrue(messages.toString(), contains(messages, "Cleanup done."));
+    }
+
     @Test public void stopsWhenConfigurationDirectoryCannotBeCreated() throws Exception {
         Path notDirectory = temporary.newFile().toPath();
         List<String> messages = Collections.synchronizedList(new ArrayList<String>());
-        NmpfRuntime runtime = new NmpfRuntime(notDirectory, (level, message) -> messages.add(message));
+        NmpfRuntime runtime = new NmpfRuntime(notDirectory, logger(messages::add));
 
         runtime.start();
 
@@ -55,9 +75,9 @@ public class NmpfRuntimeTest {
         Path directory = temporary.newFolder().toPath();
         Files.write(directory.resolve("config.txt"), java.util.Arrays.asList(
                 "close-ports-on-stop: true", "tcp: ''", "udp: ''"), StandardCharsets.UTF_8);
-        NmpfRuntime runtime = new NmpfRuntime(directory, (level, message) -> {
+        NmpfRuntime runtime = new NmpfRuntime(directory, logger(message -> {
             throw new IllegalStateException("simulated logger failure");
-        });
+        }));
 
         runtime.start();
         runtime.stop();
@@ -68,13 +88,13 @@ public class NmpfRuntimeTest {
         CountDownLatch startingLog = new CountDownLatch(1);
         CountDownLatch releaseStartup = new CountDownLatch(1);
         AtomicReference<Throwable> failure = new AtomicReference<Throwable>();
-        NmpfRuntime runtime = new NmpfRuntime(directory, (level, message) -> {
+        NmpfRuntime runtime = new NmpfRuntime(directory, logger(message -> {
             if ("NMPF starting.".equals(message)) {
                 startingLog.countDown();
                 try { releaseStartup.await(); }
                 catch (InterruptedException e) { Thread.currentThread().interrupt(); }
             }
-        });
+        }));
         Thread starter = new Thread(() -> {
             try { runtime.start(); }
             catch (Throwable error) { failure.set(error); }
@@ -97,13 +117,13 @@ public class NmpfRuntimeTest {
         CountDownLatch cleanupEntered = new CountDownLatch(1);
         CountDownLatch allowCleanup = new CountDownLatch(1);
         CountDownLatch secondReturned = new CountDownLatch(1);
-        NmpfRuntime runtime = new NmpfRuntime(directory, (level, message) -> {
+        NmpfRuntime runtime = new NmpfRuntime(directory, logger(message -> {
             if (message.contains("Shutdown requested.")) {
                 cleanupEntered.countDown();
                 try { allowCleanup.await(); }
                 catch (InterruptedException e) { Thread.currentThread().interrupt(); }
             }
-        });
+        }));
         runtime.start();
 
         Thread first = new Thread(runtime::stop, "NMPF-test-stop-1");
@@ -132,10 +152,10 @@ public class NmpfRuntimeTest {
                 "close-ports-on-stop: maybe"), StandardCharsets.UTF_8);
         AtomicReference<NmpfRuntime> reference = new AtomicReference<NmpfRuntime>();
         CountDownLatch cleanupDone = new CountDownLatch(1);
-        NmpfRuntime runtime = new NmpfRuntime(directory, (level, message) -> {
+        NmpfRuntime runtime = new NmpfRuntime(directory, logger(message -> {
             if (message.contains("Shutdown requested.")) reference.get().stop();
             if (message.contains("Cleanup done.")) cleanupDone.countDown();
-        });
+        }));
         reference.set(runtime);
         runtime.start();
 
@@ -144,6 +164,36 @@ public class NmpfRuntimeTest {
         assertTrue("reentrant stop blocked cleanup", cleanupDone.await(2, TimeUnit.SECONDS));
         stopper.join(2000);
         assertFalse("cleanup thread remained alive", stopper.isAlive());
+    }
+
+    @Test public void migratesLegacyGeyserConfigSpecValueIntoGenericUdpPorts() throws Exception {
+        Path configDirectory = temporary.newFolder().toPath();
+        Path config = configDirectory.resolve("nmpf-client.toml");
+        Files.write(config, java.util.Arrays.asList(
+                "[client]",
+                "hideWanIp = false",
+                "geyserPort = \"19133\"",
+                "otherServices = \"UDP 24454 Simple Voice Chat; TCP 8100 BlueMap\""),
+                StandardCharsets.UTF_8);
+
+        NmpfRuntime.migrateLegacySpecConfig(configDirectory);
+
+        List<String> migrated = Files.readAllLines(config, StandardCharsets.UTF_8);
+        String saved = String.join("\\n", migrated);
+        assertFalse(saved.contains("geyserPort"));
+        assertTrue(saved.contains("hideWanIp = false"));
+        assertTrue(saved.contains("otherServices = \"UDP 24454; TCP 8100; UDP 19133\""));
+        assertEquals("UDP 24454; TCP 8100; UDP 19133",
+                NmpfRuntime.otherServicesOption);
+    }
+
+    @Test public void detectsLocalTcpListenersBeforeForwarding() throws Exception {
+        int port;
+        try (ServerSocket listener = new ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))) {
+            port = listener.getLocalPort();
+            assertTrue(NmpfRuntime.hasTcpListener(port));
+        }
+        assertFalse(NmpfRuntime.hasTcpListener(port));
     }
 
     @Test public void removesRouterAssignedNatPmpMappingOnStop() throws Exception {
@@ -155,6 +205,7 @@ public class NmpfRuntimeTest {
             return;
         }
         gateway.setSoTimeout(200);
+        final ServerSocket localServer = new ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"));
         CountDownLatch mapped = new CountDownLatch(1);
         CountDownLatch unmapped = new CountDownLatch(1);
         AtomicInteger deleteAttempts = new AtomicInteger();
@@ -204,22 +255,32 @@ public class NmpfRuntimeTest {
         Path directory = temporary.newFolder().toPath();
         Files.write(directory.resolve("config.txt"), java.util.Arrays.asList(
                 "close-ports-on-stop: true", "gateway: 127.0.0.1",
-                "protocol: natpmp", "tcp: '45678'", "udp: ''"), StandardCharsets.UTF_8);
+                "protocol: natpmp", "tcp: '" + localServer.getLocalPort() + "'", "udp: ''", "other-services: ''"), StandardCharsets.UTF_8);
         List<String> messages = Collections.synchronizedList(new ArrayList<String>());
-        NmpfRuntime runtime = new NmpfRuntime(directory, (level, message) -> messages.add(message));
+        NmpfRuntime runtime = new NmpfRuntime(directory, logger(messages::add));
         try {
             runtime.start();
             assertTrue("NAT-PMP mapping was not created", mapped.await(5, TimeUnit.SECONDS));
             runtime.stop();
             assertTrue("NAT-PMP mapping was not removed", unmapped.await(5, TimeUnit.SECONDS));
-            assertEquals("cleanup must use the router-assigned external port", 45679, deletedExternalPort.get());
+            assertEquals("cleanup must use the router-assigned external port",
+                    localServer.getLocalPort() + 1, deletedExternalPort.get());
             assertEquals("cleanup should retry one transient router failure", 2, deleteAttempts.get());
             assertTrue(messages.toString(), contains(messages, "Cleanup done."));
         } finally {
             runtime.stop();
             gateway.close();
+            localServer.close();
             router.join(1000);
         }
+    }
+
+    private static Logger logger(Consumer<String> consumer) {
+        return new Logger("NMPF-test", null) {
+            @Override public void info(String message) { consumer.accept(message); }
+            @Override public void warning(String message) { consumer.accept(message); }
+            @Override public void severe(String message) { consumer.accept(message); }
+        };
     }
 
     private static boolean contains(List<String> messages, String text) {

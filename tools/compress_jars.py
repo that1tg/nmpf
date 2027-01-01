@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a small, deterministic universal JAR for the Actions ZIP limit."""
+"""Build a deterministic universal JAR with a compressed nested runtime JAR."""
 import binascii
 import io
 import os
@@ -9,81 +9,136 @@ import tempfile
 import zipfile
 import zlib
 
-import zopfli.zlib
 
-ITERATIONS = 50
-MAX_JAR_SIZE = 49500
-MAX_OUTER_DEFLATE_SIZE = 39750
+MAX_JAR_SIZE = 80000
+MAX_OUTER_DEFLATE_SIZE = 75000
 OUTER_COMPRESSION_LEVEL = 9
+RUNTIME_RESOURCE = "META-INF/nmpf-runtime.jar.z"
 
-# These entries benefit most from being stored in the inner JAR: the Actions
-# artifact ZIP can then compress the bytecode and descriptors as one stream.
-# ProGuard's mapping is deterministic for this build; fail closed if it changes.
-STORED_ENTRIES = {
-    "a/g.class",
-    "a/h.class",
-    "a/l.class",
-    "a/o.class",
-    "a/p.class",
-    "a/a.class",
-    "a/q.class",
-    "velocity-plugin.json",
-    "META-INF/sponge_plugins.json",
-    "fabric.mod.json",
-    "plugin.yml",
-    "bungee.yml",
-    "a/e.class",
-    "a/s.class",
-    "META-INF/neoforge.mods.toml",
-    "a/i.class",
-    "META-INF/mods.toml",
-    "a/u.class",
-    "a/f.class",
-    "a/z.class",
-    "a/r.class",
-}
-ENTRY_ORDER = (
-    "a/c.class",
-    "a/y.class",
-    "a/d.class",
-    "a/v.class",
-    "a/k.class",
-    "a/b.class",
-    "a/w.class",
-    "a/m.class",
-    "a/j.class",
-    "a/t.class",
-    "a/x.class",
-    "a/n.class",
-    "a/g.class",
-    "a/h.class",
-    "a/l.class",
-    "a/o.class",
-    "a/p.class",
-    "a/a.class",
-    "a/q.class",
-    "velocity-plugin.json",
-    "META-INF/sponge_plugins.json",
-    "fabric.mod.json",
-    "plugin.yml",
-    "bungee.yml",
-    "a/e.class",
-    "a/s.class",
-    "META-INF/neoforge.mods.toml",
-    "a/i.class",
-    "META-INF/mods.toml",
-    "a/u.class",
-    "a/f.class",
-    "a/z.class",
-    "a/r.class",
+# This deterministic order is tuned for the outer Actions ZIP compressor.
+OUTER_CLASS_ORIGINALS = (
+    "io.github.that1tg.nmpf.platform.bukkit.NmpfPlugin",
+    "io.github.that1tg.nmpf.platform.sponge.SpongeNmpf",
+    "io.github.that1tg.nmpf.platform.velocity.VelocityNmpf",
+    "io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf",
+    "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf",
+    "io.github.that1tg.nmpf.bootstrap.NmpfBootstrap",
+    "io.github.that1tg.nmpf.platform.fabric.FabricModMenu",
+    "io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf",
+    "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory",
+    "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory",
+    "io.github.that1tg.nmpf.platform.forge.ForgeNmpf",
+    "io.github.that1tg.nmpf.platform.fabric.FabricNmpf",
+    "io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf",
 )
-def patch_classfile_version(filename, data):
-    """Set Java 8 class files to major 51 for Forge 1.7.2's ASM 4.1 scanner.
+RUNTIME_CLASS_ORDER_ORIGINALS = (
+    "io.github.that1tg.nmpf.core.NmpfRuntime",
+    "io.github.that1tg.nmpflib.internal.UpnpIgdClient",
+    "io.github.that1tg.nmpflib.NmpfClient",
+    "io.github.that1tg.nmpflib.internal.GatewayDiscovery",
+    "io.github.that1tg.nmpflib.internal.DefaultGatewayResolver",
+    "io.github.that1tg.nmpf.core.NmpfHostReport",
+    "io.github.that1tg.nmpflib.internal.PcpClient",
+    "io.github.that1tg.nmpflib.internal.DatagramSupport",
+    "io.github.that1tg.nmpflib.NmpfException",
+    "io.github.that1tg.nmpflib.internal.DefaultGatewayResolver$GatewayRoute",
+    "io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig",
+    "io.github.that1tg.nmpflib.PortMappingRequest",
+    "io.github.that1tg.nmpflib.internal.UpnpIgdClient$Service",
+    "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeConfigScreen",
+    "io.github.that1tg.nmpflib.internal.NatPmpClient",
+    "io.github.that1tg.nmpflib.MappingProtocol",
+    "io.github.that1tg.nmpflib.TransportProtocol",
+    "io.github.that1tg.nmpf.core.NmpfRuntime$MappedPort",
+    "io.github.that1tg.nmpflib.GatewayInfo",
+    "io.github.that1tg.nmpf.platform.fabric.FabricNmpfHandler",
+    "io.github.that1tg.nmpf.core.NmpfConfigScreen",
+    "io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpfHandler",
+    "io.github.that1tg.nmpflib.PortMappingResult",
+    "io.github.that1tg.nmpf.platform.forge.ForgeNmpfHandler",
+    "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactoryHandler",
+    "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen",
+)
+RUNTIME_MANIFEST_ORIGINALS = (
+    "io.github.that1tg.nmpf.core.NmpfRuntime",
+    "io.github.that1tg.nmpf.core.NmpfConfigScreen",
+    "io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig",
+    "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory$ForgeConfigScreen",
+)
 
-    CONSTANT_InvokeDynamic (tag 18) and BootstrapMethods are part of the
-    Java 7 class-file format. The program still requires a Java 8 runtime for
-    LambdaMetafactory and Java 8 library APIs; only the version header changes.
-    """
+OUTER_METADATA_PRESERVE_ORIGINALS = (
+    "io.github.that1tg.nmpf.platform.sponge.SpongeNmpf",
+    "io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf",
+)
+# Keep selected outer adapter classes uncompressed in the inner JAR so the
+# GitHub Actions ZIP compressor can share a dictionary across those classes.
+STORED_CLASS_ORIGINALS = (
+    "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf",
+    "io.github.that1tg.nmpf.platform.fabric.FabricNmpf",
+    "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory",
+    "io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf",
+    "io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf",
+    "io.github.that1tg.nmpf.platform.sponge.SpongeNmpf",
+    "io.github.that1tg.nmpf.platform.velocity.VelocityNmpf",
+    "io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf",
+    "io.github.that1tg.nmpf.platform.forge.ForgeNmpf",
+    "io.github.that1tg.nmpf.platform.bukkit.NmpfPlugin",
+    "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory",
+)
+RESOURCE_ORDER = (
+    RUNTIME_RESOURCE,
+    "velocity-plugin.json",
+    "META-INF/sponge_plugins.json",
+    "mcmod.info",
+    "fabric.mod.json",
+    "META-INF/neoforge.mods.toml",
+    "plugin.yml",
+    "META-INF/mods.toml",
+    "bungee.yml",
+)
+
+
+OUTER_ENTRY_ORDER_ORIGINALS = (
+    RUNTIME_RESOURCE,
+    "io.github.that1tg.nmpf.bootstrap.NmpfBootstrap",
+    "io.github.that1tg.nmpf.platform.fabric.FabricModMenu",
+    "io.github.that1tg.nmpf.platform.bukkit.NmpfPlugin",
+    "io.github.that1tg.nmpf.platform.velocity.VelocityNmpf",
+    "io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf",
+    "io.github.that1tg.nmpf.platform.sponge.SpongeNmpf",
+    "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeGuiFactory",
+    "io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf",
+    "io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf",
+    "io.github.that1tg.nmpf.platform.forge.ForgeGuiFactory",
+    "io.github.that1tg.nmpf.platform.forge.ForgeNmpf",
+    "io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf",
+    "io.github.that1tg.nmpf.platform.fabric.FabricNmpf",
+    "bungee.yml",
+    "plugin.yml",
+    "mcmod.info",
+    "velocity-plugin.json",
+    "fabric.mod.json",
+    "META-INF/sponge_plugins.json",
+    "META-INF/neoforge.mods.toml",
+    "META-INF/mods.toml",
+)
+
+# Preserve the empirically tuned order for GitHub's outer ZIP compressor.
+# NmpfBootstrap is the only compressed outer class; the remaining entries are stored.
+STORED_RESOURCE_ENTRIES = {
+    RUNTIME_RESOURCE,
+    "mcmod.info",
+    "velocity-plugin.json",
+    "META-INF/sponge_plugins.json",
+    "fabric.mod.json",
+    "plugin.yml",
+    "bungee.yml",
+    "META-INF/neoforge.mods.toml",
+    "META-INF/mods.toml",
+}
+
+
+def patch_classfile_version(filename, data):
     if not filename.endswith(".class"):
         return data
     if len(data) < 8 or data[:4] != bytes((0xCA, 0xFE, 0xBA, 0xBE)):
@@ -100,30 +155,153 @@ def patch_classfile_version(filename, data):
     )
 
 
-def outer_deflate_size(data):
-    """Estimate the outer Actions ZIP's DEFLATE payload."""
-    compressor = zlib.compressobj(
-        OUTER_COMPRESSION_LEVEL, zlib.DEFLATED, -15
-    )
-    return len(compressor.compress(data) + compressor.flush())
+def strip_private_runtime_attributes(data):
+    """Remove generic and debug metadata not required by loader-facing classes."""
+    if len(data) < 10 or data[:4] != bytes((0xCA, 0xFE, 0xBA, 0xBE)):
+        raise RuntimeError("Invalid class file while stripping signatures")
+    cp_count = struct.unpack_from(">H", data, 8)[0]
+    offset = 10
+    utf8 = {}
+    index = 1
+    while index < cp_count:
+        tag = data[offset]
+        offset += 1
+        if tag == 1:
+            length = struct.unpack_from(">H", data, offset)[0]
+            offset += 2
+            utf8[index] = data[offset:offset + length].decode("ascii", "replace")
+            offset += length
+        elif tag in (3, 4, 9, 10, 11, 12, 17, 18):
+            offset += 4
+        elif tag in (5, 6):
+            offset += 8
+            index += 1
+        elif tag in (7, 8, 16, 19, 20):
+            offset += 2
+        elif tag == 15:
+            offset += 3
+        else:
+            raise RuntimeError("Unknown constant-pool tag while stripping signatures")
+        index += 1
+
+    output = bytearray(data[:offset])
+    output.extend(data[offset:offset + 6])
+    cursor = offset + 6
+    interfaces = struct.unpack_from(">H", data, cursor)[0]
+    output.extend(data[cursor:cursor + 2 + interfaces * 2])
+    cursor += 2 + interfaces * 2
+
+    def copy_members(cursor, count):
+        output.extend(data[cursor:cursor + 2])
+        cursor += 2
+        for _ in range(count):
+            start = cursor
+            attribute_count = struct.unpack_from(">H", data, cursor + 6)[0]
+            cursor += 8
+            attributes = []
+            for _ in range(attribute_count):
+                name_index, length = struct.unpack_from(">HI", data, cursor)
+                end = cursor + 6 + length
+                if utf8.get(name_index) not in ("Signature", "LocalVariableTable", "LocalVariableTypeTable"):
+                    attributes.append(data[cursor:end])
+                cursor = end
+            output.extend(data[start:start + 6])
+            output.extend(struct.pack(">H", len(attributes)))
+            for attribute in attributes:
+                output.extend(attribute)
+        return cursor
+
+    fields = struct.unpack_from(">H", data, cursor)[0]
+    cursor = copy_members(cursor, fields)
+    methods = struct.unpack_from(">H", data, cursor)[0]
+    cursor = copy_members(cursor, methods)
+    class_attribute_count = struct.unpack_from(">H", data, cursor)[0]
+    cursor += 2
+    attributes = []
+    for _ in range(class_attribute_count):
+        name_index, length = struct.unpack_from(">HI", data, cursor)
+        end = cursor + 6 + length
+        if utf8.get(name_index) != "Signature":
+            attributes.append(data[cursor:end])
+        cursor = end
+    output.extend(struct.pack(">H", len(attributes)))
+    for attribute in attributes:
+        output.extend(attribute)
+    if cursor != len(data):
+        raise RuntimeError("Unexpected trailing bytes while stripping signatures")
+    return bytes(output)
 
 
-def order_entries(entries):
-    """Place DEFLATE-compressed entries first and stored entries last.
+def read_mapping(path):
+    mapping = {}
+    with open(path, "r", encoding="utf-8") as source:
+        for line in source:
+            if line and not line[0].isspace() and " -> " in line and line.rstrip().endswith(":"):
+                original, obfuscated = line.rstrip()[:-1].split(" -> ", 1)
+                mapping[original] = obfuscated.replace(".", "/")
+    return mapping
 
-    The outer Actions ZIP sees the complete JAR as one DEFLATE stream.
-    Grouping stored class/descriptor entries at the end lets that stream
-    compress their repeated structures together, reducing the outer payload.
+
+def mapped_class_path(original, mapping):
+    # ProGuard omits classes whose names are deliberately preserved (for
+    # example, Forge's @Mod(guiFactory=...) annotation target).
+    value = mapping.get(original, original.replace(".", "/"))
+    return value + ".class"
+
+
+def build_runtime_bundle(class_entries, mapping):
+    """Create a normal nested JAR then compress it as one zlib stream.
+
+    A nested ZIP gives the runtime a standard URLClassLoader while retaining
+    one highly compressible payload in the outer plugin JAR.
     """
-    order = {name: index for index, name in enumerate(ENTRY_ORDER)}
-    return sorted(entries, key=lambda entry: order[entry[0].filename])
+    expected = {mapped_class_path(name, mapping) for name in RUNTIME_MANIFEST_ORIGINALS}
+    missing = expected - set(class_entries)
+    if missing:
+        raise RuntimeError("Missing nested runtime classes: " + ", ".join(sorted(missing)))
+
+    nested = io.BytesIO()
+    runtime_order = tuple(
+        mapped_class_path(name, mapping) for name in RUNTIME_CLASS_ORDER_ORIGINALS
+    )
+    if len(runtime_order) != len(class_entries) or set(runtime_order) != set(class_entries):
+        runtime_order = tuple(sorted(
+            class_entries, key=lambda name: (-len(class_entries[name]), name)
+        ))
+    with zipfile.ZipFile(nested, "w", compression=zipfile.ZIP_STORED) as archive:
+        for name in runtime_order:
+            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_STORED
+            info.create_system = 3
+            info.external_attr = 0o100644 << 16
+            archive.writestr(info, class_entries[name], compress_type=zipfile.ZIP_STORED)
+
+    raw = nested.getvalue()
+    compressed = zlib.compress(raw, level=9)
+    if zlib.decompress(compressed) != raw:
+        raise RuntimeError("Nested runtime JAR compression verification failed")
+    with zipfile.ZipFile(io.BytesIO(raw), "r") as check:
+        if set(check.namelist()) != set(class_entries):
+            raise RuntimeError("Nested runtime JAR entry list changed")
+        for name in expected:
+            check.read(name)
+    return compressed, len(raw), len(class_entries)
+
+
+def stored_entry_names(mapping):
+    return set(STORED_RESOURCE_ENTRIES) | {
+        mapped_class_path(name, mapping) for name in STORED_CLASS_ORIGINALS
+    }
+
+
+def outer_deflate_size(data):
+    compressor = zlib.compressobj(OUTER_COMPRESSION_LEVEL, zlib.DEFLATED, -15)
+    return len(compressor.compress(data) + compressor.flush())
 
 
 def build_jar(entries):
     output = io.BytesIO()
     central_entries = []
-
-    # Fixed DOS timestamp (1980-01-01), no extra fields/comments/attributes.
     dos_time, dos_date = 0, 1
     for info, name, data, compressed, stored in entries:
         method = 0 if stored else 8
@@ -131,16 +309,13 @@ def build_jar(entries):
         crc = binascii.crc32(data) & 0xFFFFFFFF
         flags = 0x800 if any(byte >= 128 for byte in name) else 0
         offset = output.tell()
-
         output.write(struct.pack(
             "<IHHHHHIIIHH", 0x04034B50, 20, flags, method,
             dos_time, dos_date, crc, len(payload), len(data), len(name), 0
         ))
         output.write(name)
         output.write(payload)
-        central_entries.append((
-            name, crc, len(payload), len(data), flags, offset, method
-        ))
+        central_entries.append((name, crc, len(payload), len(data), flags, offset, method))
 
     central_offset = output.tell()
     for name, crc, compressed_size, size, flags, offset, method in central_entries:
@@ -150,82 +325,117 @@ def build_jar(entries):
             0, 0, 0, 0, 0, offset
         ))
         output.write(name)
-
     central_size = output.tell() - central_offset
     count = len(central_entries)
     if count > 0xFFFF or central_offset > 0xFFFFFFFF or central_size > 0xFFFFFFFF:
         raise RuntimeError("JAR exceeds classic ZIP limits")
     output.write(struct.pack(
-        "<IHHHHIIH", 0x06054B50, 0, 0, count, count,
-        central_size, central_offset, 0
+        "<IHHHHIIH", 0x06054B50, 0, 0, count, count, central_size, central_offset, 0
     ))
     return output.getvalue()
 
 
-def compress_jar(path):
+def order_outer_entries(entries, preferred_order):
+    """Apply a measured deterministic order without repeated compression trials."""
+    by_name = {entry[0].filename: entry for entry in entries}
+    if len(by_name) != len(entries) or set(by_name) != set(preferred_order):
+        raise RuntimeError("Outer JAR entry set changed before deterministic ordering")
+    return [by_name[name] for name in preferred_order]
+
+
+def compress_jar(path, mapping_path=None):
     original_size = os.path.getsize(path)
+    if mapping_path is None:
+        build_dir = os.path.dirname(os.path.dirname(os.path.abspath(path)))
+        mapping_path = os.path.join(build_dir, "reports", "proguard", "universal.map")
+    mapping = read_mapping(mapping_path)
+
     with zipfile.ZipFile(path, "r") as source:
-        raw_entries = []
+        raw = {}
         for info in source.infolist():
             if info.is_dir() or info.filename == "META-INF/MANIFEST.MF":
                 continue
-            data = source.read(info.filename)
-            data = patch_classfile_version(info.filename, data)
-            raw_entries.append((info, info.filename.encode("utf-8"), data))
+            raw[info.filename] = patch_classfile_version(info.filename, source.read(info.filename))
 
-    present = {info.filename for info, _, _ in raw_entries}
-    missing = STORED_ENTRIES - present
-    if missing:
+    present_classes = {name for name in raw if name.endswith(".class")}
+    outer_class_paths = {mapped_class_path(name, mapping) for name in OUTER_CLASS_ORIGINALS}
+    missing_outer = outer_class_paths - present_classes
+    if missing_outer:
+        raise RuntimeError("Missing platform/bootstrap classes: " + ", ".join(sorted(missing_outer)))
+
+    packed_classes = present_classes - outer_class_paths
+    manifest_classes = {mapped_class_path(name, mapping) for name in RUNTIME_MANIFEST_ORIGINALS}
+    missing_manifest = manifest_classes - packed_classes
+    if missing_manifest:
+        raise RuntimeError("Missing nested runtime classes: " + ", ".join(sorted(missing_manifest)))
+
+    # Generic signatures are required on loader-visible adapters, but the
+    # private nested runtime does not expose generic reflection contracts.
+    for name in packed_classes:
+        raw[name] = strip_private_runtime_attributes(raw[name])
+
+    # Sponge scans generic listener types at runtime. Other adapters use erased
+    # method descriptors, so their optional Signature/debug tables can be dropped.
+    preserve = {
+        mapped_class_path(name, mapping)
+        for name in OUTER_METADATA_PRESERVE_ORIGINALS
+    }
+    for name in outer_class_paths - preserve:
+        raw[name] = strip_private_runtime_attributes(raw[name])
+
+    original_resources = set(raw) - present_classes
+    expected_resources = set(RESOURCE_ORDER) - {RUNTIME_RESOURCE}
+    if original_resources != expected_resources:
         raise RuntimeError(
-            "Expected deterministic ProGuard entries are missing: "
-            + ", ".join(sorted(missing))
-        )
-    if present != set(ENTRY_ORDER):
-        raise RuntimeError(
-            "ProGuard entry set changed; update the verified deterministic order. "
-            + "Missing: " + ", ".join(sorted(set(ENTRY_ORDER) - present))
-            + "; unexpected: " + ", ".join(sorted(present - set(ENTRY_ORDER)))
+            "Unexpected ProGuard resource set. Missing: "
+            + ", ".join(sorted(expected_resources - original_resources))
+            + "; unexpected: " + ", ".join(sorted(original_resources - expected_resources))
         )
 
-    # Group the stored entries at the end of the JAR for better outer ZIP
-    # compression. Keep descending sizes within each group for determinism.
-    raw_entries = order_entries(raw_entries)
+    runtime_blob, runtime_raw_size, packed_count = build_runtime_bundle(
+        {name: raw[name] for name in packed_classes}, mapping
+    )
+    outer = {name: raw[name] for name in outer_class_paths}
+    outer.update({name: raw[name] for name in original_resources})
+    outer[RUNTIME_RESOURCE] = runtime_blob
+
+    stored_entries = stored_entry_names(mapping)
+
+    raw_entries = []
+    for name, data in outer.items():
+        info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+        raw_entries.append((info, name.encode("utf-8"), data))
 
     entries = []
     for info, name, data in raw_entries:
-        stored = info.filename in STORED_ENTRIES
+        stored = info.filename in stored_entries
         compressed = None
         if not stored:
-            wrapped = zopfli.zlib.compress(
-                data, numiterations=ITERATIONS, blocksplitting=True
-            )
+            wrapped = zlib.compress(data, level=9)
             compressed = wrapped[2:-4]
             if zlib.decompress(compressed, -15) != data:
-                raise RuntimeError(
-                    "Compression verification failed: " + info.filename
-                )
+                raise RuntimeError("Compression verification failed: " + info.filename)
         entries.append((info, name, data, compressed, stored))
 
+    class_names = set(OUTER_CLASS_ORIGINALS)
+    preferred_order = tuple(
+        mapped_class_path(name, mapping) if name in class_names else name
+        for name in OUTER_ENTRY_ORDER_ORIGINALS
+    )
+    entries = order_outer_entries(entries, preferred_order)
     jar_data = build_jar(entries)
     if len(jar_data) >= MAX_JAR_SIZE:
-        raise RuntimeError(
-            "Optimized JAR is {:,} bytes; safe limit is {:,}".format(
-                len(jar_data), MAX_JAR_SIZE
-            )
-        )
-
+        raise RuntimeError("Optimized JAR is {:,} bytes; safe limit is {:,}".format(
+            len(jar_data), MAX_JAR_SIZE
+        ))
     outer_size = outer_deflate_size(jar_data)
     if outer_size >= MAX_OUTER_DEFLATE_SIZE:
-        raise RuntimeError(
-            "Estimated outer ZIP payload is {:,} bytes; safe target is below {:,}".format(
-                outer_size, MAX_OUTER_DEFLATE_SIZE
-            )
-        )
+        raise RuntimeError("Estimated outer ZIP payload is {:,} bytes; safe target is below {:,}".format(
+            outer_size, MAX_OUTER_DEFLATE_SIZE
+        ))
 
     directory = os.path.dirname(path) or "."
-    fd, temporary = tempfile.mkstemp(
-        prefix=".nmpf-", suffix=".jar", dir=directory
-    )
+    fd, temporary = tempfile.mkstemp(prefix=".nmpf-", suffix=".jar", dir=directory)
     try:
         with os.fdopen(fd, "wb") as output:
             output.write(jar_data)
@@ -233,14 +443,14 @@ def compress_jar(path):
             bad = check.testzip()
             if bad:
                 raise RuntimeError("Corrupt JAR entry: " + bad)
-            # Read every entry to verify all CRCs and decompression streams.
             for name in check.namelist():
                 check.read(name)
         os.replace(temporary, path)
-        new_size = os.path.getsize(path)
-        print("{}: {:,} -> {:,} bytes".format(path, original_size, new_size))
-        print("Inner JAR entries: {}".format(len(entries)))
-        print("Stored entries: {}".format(len(STORED_ENTRIES)))
+        print("{}: {:,} -> {:,} bytes".format(path, original_size, len(jar_data)))
+        print("Outer JAR entries: {}".format(len(entries)))
+        print("Packed runtime classes: {}".format(packed_count))
+        print("Nested runtime JAR: {:,} -> {:,} bytes".format(runtime_raw_size, len(runtime_blob)))
+        print("Stored entries: {}".format(len(stored_entries)))
         print("Estimated Actions ZIP payload: {:,} bytes (DEFLATE level {})".format(
             outer_size, OUTER_COMPRESSION_LEVEL
         ))
@@ -251,6 +461,6 @@ def compress_jar(path):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or not sys.argv[1].endswith(".jar"):
-        raise SystemExit("Usage: compress_jars.py build/libs/NMPF-<version>.jar")
-    compress_jar(sys.argv[1])
+    if len(sys.argv) not in (2, 3) or not sys.argv[1].endswith(".jar"):
+        raise SystemExit("Usage: compress_jars.py build/libs/NMPF-<version>.jar [proguard.map]")
+    compress_jar(sys.argv[1], sys.argv[2] if len(sys.argv) == 3 else None)

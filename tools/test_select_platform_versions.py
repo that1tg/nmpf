@@ -29,6 +29,53 @@ def release_records():
 
 
 class SelectPlatformTests(unittest.TestCase):
+    def test_integration_display_names_show_only_relevant_versions(self):
+        cases = [
+            ({"type": "VELOCITY", "version": "3.4.0"}, "Server: Velocity, 3.4.0"),
+            ({"type": "BUNGEECORD", "version": "821"}, "Server: BungeeCord, 821"),
+            ({"type": "PAPER", "version": "1.20.4"}, "Server: Paper, 1.20.4"),
+            ({"type": "FABRIC", "version": "26.4.1",
+              "fabric_loader_version": "0.20.1"}, "Server: Fabric, 26.4.1, 0.20.1"),
+            ({"type": "FORGE", "version": "1.8.9",
+              "forge_version": "11.15.1.2318"}, "Server: Forge, 1.8.9, 11.15.1.2318"),
+            ({"type": "QUILT", "version": "1.21.1",
+              "quilt_loader_version": "0.29.2"}, "Server: Quilt, 1.21.1, 0.29.2"),
+            ({"type": "NEOFORGE", "version": "1.21.1",
+              "neoforge_version": "21.1.207"}, "Server: NeoForge, 1.21.1, 21.1.207"),
+            ({"type": "SPONGECUSTOM", "version": "1.21.10"},
+             "Server: Sponge, 1.21.10"),
+        ]
+        for row, expected in cases:
+            with self.subTest(row=row):
+                self.assertEqual(selector.integration_display_name(row), expected)
+
+    def test_client_display_names_include_platform_game_and_loader(self):
+        cases = [
+            ({"type": "FABRIC", "version": "26.4-snapshot-10", "fabric_loader_version": "0.20.2"}, "Client: Fabric, 26.4-snapshot-10, 0.20.2"),
+            ({"type": "QUILT", "version": "1.21.1", "quilt_loader_version": "0.29.2"}, "Client: Quilt, 1.21.1, 0.29.2"),
+            ({"type": "FORGE", "version": "1.8.9", "forge_version": "11.15.1.2318"}, "Client: Forge, 1.8.9, 11.15.1.2318"),
+            ({"type": "NEOFORGE", "version": "1.21.1", "neoforge_version": "21.1.207"}, "Client: NeoForge, 1.21.1, 21.1.207"),
+        ]
+        for row, expected in cases:
+            with self.subTest(row=row):
+                self.assertEqual(selector.client_display_name(row), expected)
+
+    def test_selected_matrix_rows_include_display_name(self):
+        records = release_records()
+        with patch.object(
+            selector.random, "SystemRandom", return_value=FixedRandom()
+        ):
+            rows = selector.select_platform(
+                "fabric",
+                "FABRIC",
+                [
+                    {**record, "fabric_loader_version": "0.20.1"}
+                    for record in records
+                ],
+                directory="mods",
+            )
+        self.assertEqual(rows[0]["display_name"], "Server: Fabric, 1.2, 0.20.1")
+
     def test_future_minecraft_version_families_are_not_rejected(self):
         self.assertEqual(
             selector.java_image("27.1"),
@@ -48,31 +95,56 @@ class SelectPlatformTests(unittest.TestCase):
                     "itzg/minecraft-server:java8",
                 )
 
-    def test_forge_versions_include_172_and_skip_unsupported_versions(self):
+    def test_forge_versions_include_every_generation_from_172_onward(self):
         promotions = {
             "1.7.2-recommended": "10.12.2.1161",
             "1.7.2-latest": "10.12.2.1161",
             "1.7.10-recommended": "10.13.4.1558",
             "1.7.10-latest": "10.13.4.1614",
             "1.8.9-recommended": "11.15.1.2318",
+            "1.9.4-recommended": "12.17.0.2318",
+            "1.10.2-recommended": "12.18.3.2511",
+            "1.11.2-recommended": "13.20.1.2588",
             "1.12.2-recommended": "14.23.5.2860",
             "1.13.2-recommended": "25.0.223",
             "1.13.2-latest": "25.0.223",
         }
+        maven_versions = [
+            "1.7.2-10.12.2.1161-mc172",
+            "1.7.10-10.13.4.1558-1.7.10",
+            "1.7.10-10.13.4.1614-1.7.10",
+            "1.8.9-11.15.1.2318-1.8.9",
+            "1.9.4-12.17.0.2318",
+            "1.10.2-12.18.3.2511",
+            "1.11.2-13.20.1.2588",
+            "1.12.2-14.23.5.2860",
+            "1.13.2-25.0.223",
+        ]
+        metadata_xml = (
+            "<metadata><versioning><versions>"
+            + "".join(f"<version>{value}</version>" for value in maven_versions)
+            + "</versions></versioning></metadata>"
+        ).encode()
         with patch.object(
             selector,
             "fetch_json",
             return_value={"promos": promotions},
-        ):
+        ), patch.object(selector, "fetch_bytes", return_value=metadata_xml):
             recommended, latest, snapshot = selector.forge_versions()
 
         versions = [record["version"] for record in recommended]
-        self.assertIn("1.7.2", versions)
-        self.assertIn("1.7.10", versions)
-        self.assertIn("1.13.2", versions)
-        self.assertNotIn("1.8.9", versions)
-        self.assertNotIn("1.12.2", versions)
+        for version in ("1.7.2", "1.7.10", "1.8.9", "1.9.4",
+                        "1.10.2", "1.11.2", "1.12.2", "1.13.2"):
+            self.assertIn(version, versions)
         self.assertEqual(versions[0], "1.7.2")
+        self.assertEqual(
+            next(record for record in recommended if record["version"] == "1.7.2")["forge_maven_version"],
+            "1.7.2-10.12.2.1161-mc172",
+        )
+        self.assertEqual(
+            next(record for record in recommended if record["version"] == "1.8.9")["forge_maven_version"],
+            "1.8.9-11.15.1.2318-1.8.9",
+        )
         self.assertEqual(latest["version"], "1.13.2")
         self.assertIsNone(snapshot)
         self.assertEqual(
@@ -133,6 +205,38 @@ class SelectPlatformTests(unittest.TestCase):
         )
         identities = [row["server"] for row in rows]
         self.assertEqual(len(identities), len(set(identities)))
+
+    def test_forge_generation_pins_include_189_and_oldest_intermediate(self):
+        releases = [
+            {"version": "1.8", "forge_version": "11.14.4.1563"},
+            {"version": "1.8.9", "forge_version": "11.15.1.2318"},
+            {"version": "1.12.2", "forge_version": "14.23.5.2860"},
+            {"version": "1.13.2", "forge_version": "25.0.223"},
+        ]
+        pins = selector.forge_generation_pins(releases)
+        self.assertEqual(
+            [(role, record["version"]) for role, record in pins],
+            [("generation-1.8-1.12", "1.8"), ("generation-1.8.9", "1.8.9")],
+        )
+
+    def test_pinned_generation_release_is_reserved_from_random_slots(self):
+        records = release_records()
+        pinned = records[2]
+        fake_random = FixedRandom()
+        with patch.object(selector.random, "SystemRandom", return_value=fake_random):
+            rows = selector.select_platform(
+                "forge",
+                "FORGE",
+                records,
+                pinned=[("generation-1.8-1.12", pinned)],
+                directory="mods",
+            )
+
+        self.assertEqual(rows[2]["selection"], "latest")
+        self.assertEqual(rows[3]["selection"], "earliest")
+        self.assertEqual(rows[4]["selection"], "generation-1.8-1.12")
+        self.assertEqual(rows[4]["version"], pinned["version"])
+        self.assertNotIn(pinned["version"], [row["version"] for row in rows[:2]])
 
     def test_omits_snapshot_when_platform_has_none(self):
         records = release_records()

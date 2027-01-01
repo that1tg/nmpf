@@ -435,6 +435,7 @@ if [[ "$SERVER_TYPE" == "VELOCITY" || "$SERVER_TYPE" == "BUNGEECORD" || "$SERVER
   docker run -d --pull=never --name "$container" \
     -e "TYPE=$proxy_type" \
     -e ENABLE_RCON=false \
+    -e NMPF_SHUTDOWN_TRACE=true \
     "${proxy_jvm_args[@]}" \
     "${proxy_args[@]}" \
     -v "$workdir/server:/server" \
@@ -443,6 +444,7 @@ if [[ "$SERVER_TYPE" == "VELOCITY" || "$SERVER_TYPE" == "BUNGEECORD" || "$SERVER
 else
   docker run -d --pull=never --name "$container" \
     -e EULA=TRUE \
+    -e NMPF_SHUTDOWN_TRACE=true \
     -e TYPE="$server_type" \
     "${custom_server_args[@]}" \
     "${version_args[@]}" \
