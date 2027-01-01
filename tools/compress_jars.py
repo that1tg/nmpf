@@ -20,15 +20,62 @@ OUTER_COMPRESSION_LEVEL = 9
 # artifact ZIP can then compress the bytecode and descriptors as one stream.
 # ProGuard's mapping is deterministic for this build; fail closed if it changes.
 STORED_ENTRIES = {
-    "META-INF/mods.toml", "META-INF/neoforge.mods.toml", "META-INF/sponge_plugins.json",
-    "a/A.class", "a/D.class", "a/F.class", "a/H.class", "a/N.class",
-    "a/P.class", "a/Q.class", "a/R.class", "a/V.class", "a/W.class",
-    "a/b.class", "a/c.class", "a/g.class", "a/h.class", "a/i.class",
-    "a/j.class", "a/m.class", "a/n.class", "a/q.class", "a/r.class",
-    "a/t.class", "a/v.class", "a/w.class", "a/z.class",
-    "fabric.mod.json", "velocity-plugin.json",
+    "a/g.class",
+    "velocity-plugin.json",
+    "META-INF/sponge_plugins.json",
+    "fabric.mod.json",
+    "a/h.class",
+    "META-INF/neoforge.mods.toml",
+    "a/e.class",
+    "a/l.class",
+    "a/u.class",
+    "a/o.class",
+    "a/p.class",
+    "a/r.class",
+    "a/a.class",
+    "a/f.class",
+    "META-INF/mods.toml",
+    "a/i.class",
+    "a/z.class",
+    "a/q.class",
+    "a/s.class",
 }
 
+ENTRY_ORDER = (
+    "a/d.class",
+    "a/c.class",
+    "a/y.class",
+    "a/v.class",
+    "a/w.class",
+    "a/m.class",
+    "a/k.class",
+    "a/b.class",
+    "a/t.class",
+    "a/j.class",
+    "a/x.class",
+    "a/n.class",
+    "bungee.yml",
+    "plugin.yml",
+    "a/g.class",
+    "velocity-plugin.json",
+    "META-INF/sponge_plugins.json",
+    "fabric.mod.json",
+    "a/h.class",
+    "META-INF/neoforge.mods.toml",
+    "a/e.class",
+    "a/l.class",
+    "a/u.class",
+    "a/o.class",
+    "a/p.class",
+    "a/r.class",
+    "a/a.class",
+    "a/f.class",
+    "META-INF/mods.toml",
+    "a/i.class",
+    "a/z.class",
+    "a/q.class",
+    "a/s.class",
+)
 def patch_classfile_version(filename, data):
     """Set Java 8 class files to major 51 for Forge 1.7.2's ASM 4.1 scanner.
 
@@ -67,13 +114,8 @@ def order_entries(entries):
     Grouping stored class/descriptor entries at the end lets that stream
     compress their repeated structures together, reducing the outer payload.
     """
-    return sorted(
-        entries,
-        key=lambda entry: (
-            entry[0].filename in STORED_ENTRIES,
-            -len(entry[2]),
-        ),
-    )
+    order = {name: index for index, name in enumerate(ENTRY_ORDER)}
+    return sorted(entries, key=lambda entry: order[entry[0].filename])
 
 
 def build_jar(entries):
@@ -136,6 +178,12 @@ def compress_jar(path):
         raise RuntimeError(
             "Expected deterministic ProGuard entries are missing: "
             + ", ".join(sorted(missing))
+        )
+    if present != set(ENTRY_ORDER):
+        raise RuntimeError(
+            "ProGuard entry set changed; update the verified deterministic order. "
+            + "Missing: " + ", ".join(sorted(set(ENTRY_ORDER) - present))
+            + "; unexpected: " + ", ".join(sorted(present - set(ENTRY_ORDER)))
         )
 
     # Group the stored entries at the end of the JAR for better outer ZIP
