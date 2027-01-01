@@ -249,3 +249,32 @@
     public void announceConfigurationRefresh();
     public void stopAndUnmap();
 }
+
+
+# Keep command bridges invoked reflectively by the platform adapters.
+-keepclassmembers class io.github.that1tg.nmpf.bootstrap.NmpfBootstrap {
+    public static void executeCommand(java.lang.Object,java.lang.String[]);
+    public static void registerServerCommands(java.lang.Object);
+    public static boolean registerBrigadierDispatcher(java.lang.Object);
+}
+-keepclassmembers class io.github.that1tg.nmpf.core.NmpfRuntime {
+    public static void refreshClientRuntime();
+    public void executeCommand(java.lang.Object,java.lang.String[]);
+    public int stopAndUnmap();
+}
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.bungeecord.NmpfBungeeCommand {
+    public <init>();
+    public void execute(net.md_5.bungee.api.CommandSender,java.lang.String[]);
+}
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.velocity.NmpfVelocityCommand {
+    public <init>();
+    public void execute(com.velocitypowered.api.command.SimpleCommand$Invocation);
+    public boolean hasPermission(com.velocitypowered.api.command.SimpleCommand$Invocation);
+}
+-keepclassmembers class io.github.that1tg.nmpf.platform.sponge.SpongeNmpf {
+    @org.spongepowered.api.event.Listener
+    public void registerNmpfCommand(org.spongepowered.api.event.lifecycle.RegisterCommandEvent);
+}
+-keepclassmembers class io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf {
+    public void registerNmpfCommand();
+}

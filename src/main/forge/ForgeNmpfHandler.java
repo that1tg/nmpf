@@ -21,6 +21,7 @@ public final class ForgeNmpfHandler {
     private boolean legacyFml;
 
     private static final String[] SERVER_EVENT_CLASS_PREFIXES={
+            "net.minecraftforge.event.",
             "net.minecraftforge.event.server.",
             "net.minecraftforge.fmlserverevents.FML",
             "net.minecraftforge.fml.event.server.FML"
@@ -31,6 +32,7 @@ public final class ForgeNmpfHandler {
         if (!registerLegacyLifecycle()) {
             registerModernClientConfig();
             registerServerLifecycle();
+            registerCommandRegistration();
         }
     }
 
@@ -213,6 +215,22 @@ public final class ForgeNmpfHandler {
         }
     }
 
+
+    private void registerCommandRegistration() {
+        try {
+            registerServerEvent("RegisterCommandsEvent", event -> {
+                try {
+                    Object dispatcher = event.getClass().getMethod("getDispatcher").invoke(event);
+                    NmpfBootstrap.registerBrigadierDispatcher(dispatcher);
+                } catch (Exception error) {
+                    System.err.println("[NMPF] Could not register /nmpf: " + error.getMessage());
+                }
+            });
+        } catch (RuntimeException unavailable) {
+            // Older Forge uses the legacy ICommand registration path at server startup.
+        }
+    }
+
     private void registerServerLifecycle() {
         registerServerEvent("ServerStartedEvent",event -> startServer(event));
         registerServerEvent("ServerStoppingEvent",event -> stopServer());
@@ -293,7 +311,9 @@ public final class ForgeNmpfHandler {
             if (isClientDist()) applyModernClientConfig();
             else NmpfBootstrap.setBoolean("io.github.that1tg.nmpf.core.NmpfRuntime", "hideWanIp", false);
         }
-        NmpfBootstrap.start(new File("config","nmpf").toPath(), serverFrom(event));
+        Object server = serverFrom(event);
+        NmpfBootstrap.start(new File("config","nmpf").toPath(), server);
+        NmpfBootstrap.registerServerCommands(server);
     }
 
     private static boolean isClientDist() {

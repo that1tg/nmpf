@@ -8,6 +8,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import java.lang.reflect.Method;
 import java.util.function.Consumer;
 import java.nio.file.Path;
@@ -46,6 +47,8 @@ public final class NeoForgeNmpfHandler {
         registerClientScreen(container);
         NeoForge.EVENT_BUS.addListener((ServerStartedEvent event)->startServer(event));
         NeoForge.EVENT_BUS.addListener((ServerStoppingEvent event)->stopServer());
+        NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent event)->
+                NmpfBootstrap.registerBrigadierDispatcher(event.getDispatcher()));
     }
 
     private void registerClientConfigReloadListener() {
@@ -155,7 +158,9 @@ public final class NeoForgeNmpfHandler {
         } else {
             NmpfBootstrap.setBoolean("io.github.that1tg.nmpf.core.NmpfRuntime", "hideWanIp", false);
         }
-        NmpfBootstrap.start(directory, serverFrom(event));
+        Object server = serverFrom(event);
+        NmpfBootstrap.start(directory, server);
+        NmpfBootstrap.registerServerCommands(server);
     }
     private void stopServer() {
         NmpfBootstrap.stop();

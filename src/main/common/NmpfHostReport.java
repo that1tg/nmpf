@@ -67,71 +67,20 @@ final class NmpfHostReport {
         }
     }
 
-    static void publishStarting(Object server, Logger log) {
-        publishLines(server, java.util.Collections.singletonList(
-                "[NMPF] Starting port mapping and listener checks..."), log);
-    }
-
-    static void publishLoading(Object server, List<String> targets, Logger log) {
-        publishLines(server, formatLoading(targets), log, true);
-    }
-
-    static List<String> formatLoading(List<String> targets) {
-        String line = "[NMPF] State Loading...";
-        if (targets == null || targets.isEmpty())
-            line += " No ports are configured.";
-        else
-            line += " Preparing to open: " + joinSimple(targets) + ".";
-        return java.util.Collections.singletonList(line);
-    }
-
-    static void publishMappingDetails(Object server, List<NmpfRuntime.PortAttempt> attempts, Logger log) {
-        publishLines(server, formatMappingDetails(attempts), log);
-    }
-
-    static List<String> formatMappingDetails(List<NmpfRuntime.PortAttempt> attempts) {
-        List<String> lines = new ArrayList<String>();
-        if (attempts == null || attempts.isEmpty()) return lines;
-        final int maxLength = 300;
-        String normalPrefix = "[NMPF] Protocol attempts: ";
-        String continuedPrefix = "[NMPF] Protocol attempts continued: ";
-        String currentPrefix = normalPrefix;
-        StringBuilder line = new StringBuilder(currentPrefix);
-        for (NmpfRuntime.PortAttempt attempt : attempts) {
-            String trace = attempt.mappingTrace == null || attempt.mappingTrace.isEmpty()
-                    ? "not attempted" : attempt.mappingTrace;
-            String entry = attempt.mappingLabel() + ": " + trace;
-            int extra = entry.length() + (line.length() == currentPrefix.length() ? 0 : 2);
-            if (line.length() > currentPrefix.length() && line.length() + extra > maxLength) {
-                lines.add(line.append('.').toString());
-                currentPrefix = continuedPrefix;
-                line = new StringBuilder(currentPrefix);
-                extra = entry.length();
-            }
-            if (line.length() > currentPrefix.length()) line.append(", ");
-            line.append(entry);
-        }
-        if (line.length() > currentPrefix.length()) lines.add(line.append('.').toString());
-        return lines;
-    }
-
     static void publishProgress(Object server, String line, Logger log) {
         publishLines(server, java.util.Collections.singletonList(line), log);
     }
 
-    static void publishOpening(Object server, List<NmpfRuntime.PortAttempt> attempts, Logger log) {
-        String summary = formatPortSummary(attempts);
-        if (summary.endsWith(".")) summary = summary.substring(0, summary.length() - 1);
-        publishLines(server, java.util.Collections.singletonList(summary + "; State Ready."), log);
+    static void publishClosed(Object server, List<String> closed, List<String> failed, Logger log) {
+        StringBuilder line = new StringBuilder("[NMPF] Closed: ");
+        line.append(closed == null || closed.isEmpty() ? "none" : joinCompact(closed));
+        if (failed != null && !failed.isEmpty())
+            line.append("; Failed: ").append(joinCompact(failed));
+        publishLines(server, java.util.Collections.singletonList(line.append('.').toString()), log);
     }
 
-    static void publishChecking(Object server, List<NmpfRuntime.PortAttempt> attempts, Logger log) {
-        List<String> labels = new ArrayList<String>();
-        for (NmpfRuntime.PortAttempt attempt : filterGameEndpoints(attempts))
-            labels.add(attempt.displayLabel());
-        if (!labels.isEmpty())
-            publishLines(server, java.util.Collections.singletonList(
-                    "[NMPF] Checking external reachability through mcstatus.io: " + joinSimple(labels) + "."), log);
+    static void publishOpening(Object server, List<NmpfRuntime.PortAttempt> attempts, Logger log) {
+        publishLines(server, java.util.Collections.singletonList(formatPortSummary(attempts)), log);
     }
 
     static String colorizeForChat(String line) {
@@ -140,16 +89,14 @@ final class NmpfHostReport {
             value = "\u00a78[\u00a7bNMPF\u00a78] \u00a77" + value.substring(7);
         else if (value.startsWith("Listen port:"))
             value = "\u00a7bListen port\u00a78:" + value.substring(12);
-        return value.replace("PASSED", "\u00a7aPASSED\u00a77")
+        return value.replace("Opened:", "\u00a7aOpened:\u00a77")
+                .replace("Failed:", "\u00a7cFailed:\u00a77")
+                .replace("PASSED", "\u00a7aPASSED\u00a77")
                 .replace("FAILED", "\u00a7cFAILED\u00a77")
                 .replace("UNVERIFIED", "\u00a7eUNVERIFIED\u00a77")
-                .replace("State Loading...", "State \u00a76Loading...\u00a77")
-                .replace("State Ready.", "State \u00a7aReady.\u00a77")
-                .replace("OPENED", "\u00a7aOPENED\u00a77")
-                .replace("Joinable addresses:", "\u00a7bJoinable addresses:\u00a77")
-                .replace("WAN STATE:", "\u00a7bWAN status:\u00a77")
                 .replace("LAN: ", "LAN: \u00a7a")
                 .replace("WAN: ", "WAN: \u00a7a")
+                .replace("Closed:", "Closed: \u00a7a")
                 .replace(" (click to copy)", "\u00a77 (click to copy)");
     }
 
@@ -190,8 +137,7 @@ final class NmpfHostReport {
                 }
             }
             if (!motdApplied) {
-                publishProgress(server,
-                        "[NMPF] MOTD could not be updated through this server's API.", log);
+                log.fine("NMPF could not update the server-list MOTD through this server API.");
                 return;
             }
             invokeOptional(motdTarget, "invalidateStatus", "method_3856", "forcePlayerSampleUpdate");
@@ -205,11 +151,9 @@ final class NmpfHostReport {
                 }
             }
             replaceLanPinger(motdTarget, port, configuredMotd);
-            publishProgress(server,
-                    "[NMPF] Server-list MOTD and LAN announcement updated.", log);
+            log.fine("NMPF server-list MOTD updated.");
         } catch (Exception error) {
-            publishProgress(server,
-                    "[NMPF] MOTD update failed: " + error.getClass().getSimpleName() + ".", log);
+            log.fine("NMPF MOTD update failed: " + error.getClass().getSimpleName());
         }
     }
 
@@ -409,16 +353,17 @@ final class NmpfHostReport {
     }
 
     static void publishFinal(Object server, List<PortStatus> statuses, boolean hideWanIp, Logger log) {
-        String summary = formatWanState(statuses);
-        if (summary.endsWith(".")) summary = summary.substring(0, summary.length() - 1);
+        List<String> lines = new ArrayList<String>();
+        lines.add(formatWanState(statuses));
         int listenPort = 25565;
         try { listenPort = Integer.parseInt(NmpfRuntime.javaPortOption); } catch (Exception ignored) {}
-        String lanHost = localAddress();
-        if (lanHost.indexOf(':') >= 0 && !lanHost.startsWith("[")) lanHost = "[" + lanHost + "]";
-        StringBuilder line = new StringBuilder(summary)
-                .append("; Joinable addresses: LAN ").append(lanHost).append(':').append(listenPort);
+        if (listenPort > 0) {
+            String lanHost = localAddress();
+            if (lanHost.indexOf(':') >= 0 && !lanHost.startsWith("[")) lanHost = "[" + lanHost + "]";
+            lines.add("[NMPF] LAN: " + lanHost + ":" + listenPort + " (click to copy)");
+        }
         if (hideWanIp) {
-            line.append("; WAN hidden");
+            lines.add("[NMPF] WAN: hidden");
         } else {
             String javaAddress = null;
             for (PortStatus status : statuses) {
@@ -429,9 +374,10 @@ final class NmpfHostReport {
                 if (address == null || address.isAnyLocalAddress()) continue;
                 javaAddress = formatAddress(address, mapped.result.getExternalPort(), TransportProtocol.TCP);
             }
-            line.append("; WAN ").append(javaAddress == null ? "No public address verified" : javaAddress);
+            lines.add(javaAddress == null ? "[NMPF] WAN: unavailable"
+                    : "[NMPF] WAN: " + javaAddress + " (click to copy)");
         }
-        publishLines(server, java.util.Collections.singletonList(line.append('.').toString()), log);
+        publishLines(server, lines, log);
     }
 
     static String formatPortSummary(List<NmpfRuntime.PortAttempt> attempts) {
@@ -441,41 +387,25 @@ final class NmpfHostReport {
             if (attempt.isOpened()) opened.add(attempt.displayLabel());
             else failed.add(attempt.displayLabel());
         }
-        if (opened.isEmpty() && failed.isEmpty()) return "[NMPF] Ports: no ports configured.";
-        StringBuilder out = new StringBuilder("[NMPF] Ports: ");
-        if (opened.isEmpty()) {
-            out.append("no ports were opened");
-        } else {
-            out.append(joinSimple(opened));
-            out.append(opened.size() == 1 ? " was opened" : " were opened");
-        }
-        if (!failed.isEmpty()) out.append("; failed: ").append(joinSimple(failed));
-        out.append('.');
+        StringBuilder out = new StringBuilder("[NMPF] ");
+        out.append("Opened: ").append(opened.isEmpty() ? "none" : joinCompact(opened));
+        if (!failed.isEmpty()) out.append("; Failed: ").append(joinCompact(failed));
         return out.toString();
     }
 
     static String formatWanState(List<PortStatus> statuses) {
-        if (statuses.isEmpty()) return "[NMPF] WAN STATE: No configured listen port to check.";
-        List<String> passed = new ArrayList<String>();
-        List<String> failed = new ArrayList<String>();
-        List<String> unverified = new ArrayList<String>();
+        if (statuses == null || statuses.isEmpty()) return "[NMPF] WAN: UNVERIFIED";
+        boolean passed = false, failed = false, unverified = false;
         for (PortStatus status : statuses) {
-            String value = status.attempt.displayLabel();
-            if (status.cached) value += " (cached)";
-            if ("PASSED".equals(status.state)) passed.add(value);
-            else if ("FAILED".equals(status.state)) failed.add(value);
-            else unverified.add(value);
+            if ("PASSED".equals(status.state)) passed = true;
+            else if ("FAILED".equals(status.state)) failed = true;
+            else unverified = true;
         }
-        List<String> groups = new ArrayList<String>();
-        if (!passed.isEmpty()) groups.add("Ports: " + joinSimple(passed) + " PASSED");
-        if (!failed.isEmpty()) groups.add("Ports: " + joinSimple(failed) + " FAILED");
-        if (!unverified.isEmpty()) groups.add("Ports: " + joinSimple(unverified) + " UNVERIFIED");
-        StringBuilder out = new StringBuilder("[NMPF] WAN STATE: ");
-        for (int i = 0; i < groups.size(); i++) {
-            if (i > 0) out.append(" and ");
-            out.append(groups.get(i));
-        }
-        return out.append('.').toString();
+        List<String> states = new ArrayList<String>();
+        if (passed) states.add("PASSED");
+        if (failed) states.add("FAILED");
+        if (unverified) states.add("UNVERIFIED");
+        return "[NMPF] WAN: " + joinCompact(states);
     }
 
     static String formatAddress(InetAddress address, int port, TransportProtocol protocol) {
@@ -489,6 +419,18 @@ final class NmpfHostReport {
 
     private static String addressLine(String label, String address) {
         return "[NMPF] " + label + ": " + (address == null ? "No public address verified" : address + " (click to copy)");
+    }
+
+    private static String joinCompact(List<String> values) {
+        if (values == null || values.isEmpty()) return "";
+        StringBuilder out = new StringBuilder();
+        int shown = Math.min(values.size(), 8);
+        for (int i = 0; i < shown; i++) {
+            if (i > 0) out.append(", ");
+            out.append(values.get(i));
+        }
+        if (values.size() > shown) out.append(" +").append(values.size() - shown).append(" more");
+        return out.toString();
     }
 
     private static String joinSimple(List<String> values) {
@@ -713,6 +655,64 @@ final class NmpfHostReport {
         } catch (Exception error) {
             log.warning("NMPF could not send a chat line: " + error.getMessage());
         }
+    }
+
+
+    static void reply(Object sender, String line) {
+        if (sender == null) return;
+        String plain = line == null ? "" : line.replaceAll("\\u00a7.", "");
+        String colored = colorizeForChat(plain);
+        for (Method method : sender.getClass().getMethods()) {
+            if (!"sendMessage".equals(method.getName()) || method.getParameterTypes().length != 1
+                    || method.getParameterTypes()[0] != String.class) continue;
+            try { method.invoke(sender, colored); return; }
+            catch (Exception ignored) {}
+        }
+        try {
+            ClassLoader loader = sender.getClass().getClassLoader();
+            Class<?> component = Class.forName("net.kyori.adventure.text.Component", false, loader);
+            Object value = component.getMethod("text", String.class).invoke(null, plain);
+            for (Method method : sender.getClass().getMethods()) {
+                if (!"sendMessage".equals(method.getName()) || method.getParameterTypes().length != 1
+                        || !method.getParameterTypes()[0].isInstance(value)) continue;
+                method.invoke(sender, value);
+                return;
+            }
+        } catch (Exception ignored) {}
+        try {
+            ClassLoader loader = sender.getClass().getClassLoader();
+            Class<?> spongeText = Class.forName("org.spongepowered.api.text.Text", false, loader);
+            Object value = spongeText.getMethod("of", Object[].class)
+                    .invoke(null, (Object) new Object[] { plain });
+            for (Method method : sender.getClass().getMethods()) {
+                if ("sendMessage".equals(method.getName()) && method.getParameterTypes().length == 1
+                        && method.getParameterTypes()[0].isInstance(value)) {
+                    method.invoke(sender, value);
+                    return;
+                }
+            }
+        } catch (Exception ignored) {}
+        try {
+            Class<?> type = textType();
+            Object value = literal(type, colored);
+            for (String name : new String[] {"sendSystemMessage", "sendMessage",
+                    "addChatMessage", "sendFeedback"}) {
+                for (Method method : sender.getClass().getMethods()) {
+                    if (!name.equals(method.getName()) || method.getParameterTypes().length != 1
+                            || !method.getParameterTypes()[0].isInstance(value)) continue;
+                    method.invoke(sender, value);
+                    return;
+                }
+            }
+            for (Method method : sender.getClass().getMethods()) {
+                if (!"sendSuccess".equals(method.getName()) || method.getParameterTypes().length != 2
+                        || method.getParameterTypes()[0] != java.util.function.Supplier.class
+                        || method.getParameterTypes()[1] != boolean.class) continue;
+                final Object text = value;
+                method.invoke(sender, (java.util.function.Supplier<Object>) () -> text, Boolean.FALSE);
+                return;
+            }
+        } catch (Exception ignored) {}
     }
 
     private static Class<?> textType() throws ClassNotFoundException {

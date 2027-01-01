@@ -2,3 +2,12 @@ name: NMPF
 version: ${version}
 main: io.github.that1tg.nmpf.platform.bukkit.NmpfPlugin
 folia-supported: true
+commands:
+  nmpf:
+    description: NMPF port mapping control
+    usage: /nmpf
+    permission: nmpf.admin
+permissions:
+  nmpf.admin:
+    description: Manage NMPF port mappings
+    default: op

@@ -23,6 +23,7 @@ public final class LegacyForgeNmpf {
             server = event.getClass().getMethod("getServer").invoke(event);
         } catch (Exception ignored) { }
         NmpfBootstrap.start(directory.toPath(), server);
+        NmpfBootstrap.registerServerCommands(server);
     }
 
     @Mod.EventHandler

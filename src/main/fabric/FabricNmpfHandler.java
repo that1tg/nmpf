@@ -2,6 +2,7 @@ package io.github.that1tg.nmpf.platform.fabric;
 
 import io.github.that1tg.nmpf.bootstrap.NmpfBootstrap;
 import java.nio.file.Path;
+import java.lang.reflect.Method;
 import net.fabricmc.loader.api.FabricLoader;
 
 /** Fabric server and integrated-server lifecycle implementation. */
@@ -11,12 +12,53 @@ public final class FabricNmpfHandler {
         Path directory=loader.getConfigDir().resolve("nmpf");
         NmpfBootstrap.call("io.github.that1tg.nmpf.core.NmpfRuntime", "loadClientOptions", new Class<?>[] { Path.class }, directory);
         if ("SERVER".equals(loader.getEnvironmentType().name())) {
-            NmpfBootstrap.start(directory,null);
+            if (!registerDedicatedServerLifecycle(directory))
+                NmpfBootstrap.start(directory, null);
             return;
         }
         Thread watcher=new Thread(() -> watchIntegratedServer(directory),"NMPF-Server-Watcher");
         watcher.setDaemon(true);
         watcher.start();
+    }
+
+
+    /** Register server lifecycle callbacks when Fabric API is installed. */
+    private static boolean registerDedicatedServerLifecycle(Path directory) {
+        try {
+            ClassLoader loader = FabricNmpfHandler.class.getClassLoader();
+            Class<?> events = Class.forName(
+                    "net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents", false, loader);
+            for (String eventName : new String[] {"SERVER_STARTED", "SERVER_STOPPING"}) {
+                Object event = events.getField(eventName).get(null);
+                Method register = null;
+                for (Method method : event.getClass().getMethods()) {
+                    if ("register".equals(method.getName()) && method.getParameterTypes().length == 1
+                            && method.getParameterTypes()[0].isInterface()) {
+                        register = method;
+                        break;
+                    }
+                }
+                if (register == null) return false;
+                Class<?> callback = register.getParameterTypes()[0];
+                Object listener = java.lang.reflect.Proxy.newProxyInstance(loader,
+                        new Class<?>[] { callback }, (proxy, method, args) -> {
+                            if (args != null && args.length > 0 && args[0] != null) {
+                                if ("SERVER_STARTED".equals(eventName)) {
+                                    Object server = args[0];
+                                    NmpfBootstrap.start(directory, server);
+                                    NmpfBootstrap.registerServerCommands(server);
+                                } else {
+                                    NmpfBootstrap.stop();
+                                }
+                            }
+                            return null;
+                        });
+                register.invoke(event, listener);
+            }
+            return true;
+        } catch (Throwable unavailable) {
+            return false;
+        }
     }
 
     private static FabricLoader fabricLoader() {
@@ -37,6 +79,7 @@ public final class FabricNmpfHandler {
                 if (server!=null) {
                     allowVanillaClientsWithoutXaero();
                     NmpfBootstrap.start(directory,server);
+                    NmpfBootstrap.registerServerCommands(server);
                 }
                 active=server;
             }

@@ -28,7 +28,7 @@ public class NmpfHostReportTest {
         NmpfRuntime.PortAttempt blueMap = failed(8100, TransportProtocol.TCP,
                 NmpfRuntime.PortAttempt.Endpoint.OTHER, "BlueMap");
 
-        assertEquals("[NMPF] Ports: Listen port TCP 25565, UDP 19132, UDP 24454 were opened; failed: TCP 8100.",
+        assertEquals("[NMPF] Opened: Java TCP 25565, UDP 19132, UDP 24454; Failed: TCP 8100",
                 NmpfHostReport.formatPortSummary(Arrays.asList(java, geyser, voice, blueMap)));
     }
 
@@ -55,7 +55,7 @@ public class NmpfHostReportTest {
                 NmpfRuntime.PortAttempt.Endpoint.OTHER, "Simple Voice Chat");
         List<NmpfHostReport.PortStatus> statuses = Arrays.asList(
                 new NmpfHostReport.PortStatus(java, "PASSED", false));
-        assertEquals("[NMPF] WAN STATE: Ports: Listen port TCP 25565 PASSED.",
+        assertEquals("[NMPF] WAN: PASSED",
                 NmpfHostReport.formatWanState(statuses));
         assertEquals(Arrays.asList(java),
                 NmpfHostReport.filterGameEndpoints(Arrays.asList(java, voice, geyser)));

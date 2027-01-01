@@ -159,6 +159,165 @@ public final class NmpfBootstrap {
         }
     }
 
+
+    public static void executeCommand(Object sender, String[] arguments) {
+        Object current = activeRuntime;
+        if (current == null) return;
+        try {
+            current.getClass().getMethod("executeCommand", Object.class, String[].class)
+                    .invoke(current, sender, arguments == null ? new String[0] : arguments);
+        } catch (Exception error) {
+            throw failure("execute command", error);
+        }
+    }
+
+    public static void registerServerCommands(Object server) {
+        if (server == null) return;
+        Object manager = invokeNoArgs(server, "getCommands", "getCommandManager",
+                "getCommandHandler", "method_3738", "func_71187_D");
+        if (manager == null) manager = server;
+        Object dispatcher = invokeNoArgs(manager, "getDispatcher", "getCommandDispatcher");
+        if (dispatcher == null && isBrigadierDispatcher(manager)) dispatcher = manager;
+        if (dispatcher != null && registerBrigadierDispatcher(dispatcher)) {
+            syncCommandTree(server, manager);
+            return;
+        }
+        registerLegacyCommand(manager, server);
+    }
+
+    public static boolean registerBrigadierDispatcher(Object dispatcher) {
+        if (dispatcher == null) return false;
+        try {
+            Object rootNode = dispatcher.getClass().getMethod("getRoot").invoke(dispatcher);
+            Object existing = rootNode.getClass().getMethod("getChild", String.class).invoke(rootNode, "nmpf");
+            if (existing != null) return true;
+            ClassLoader loader = dispatcher.getClass().getClassLoader();
+            Class<?> argumentType = Class.forName("com.mojang.brigadier.arguments.ArgumentType", false, loader);
+            Class<?> commandType = Class.forName("com.mojang.brigadier.Command", false, loader);
+            Class<?> literalType = Class.forName("com.mojang.brigadier.builder.LiteralArgumentBuilder", false, loader);
+            Class<?> requiredType = Class.forName("com.mojang.brigadier.builder.RequiredArgumentBuilder", false, loader);
+            Class<?> argumentBuilderType = Class.forName("com.mojang.brigadier.builder.ArgumentBuilder", false, loader);
+            Class<?> stringType = Class.forName("com.mojang.brigadier.arguments.StringArgumentType", false, loader);
+            Object greedy = stringType.getMethod("greedyString").invoke(null);
+            Object root = literalType.getMethod("literal", String.class).invoke(null, "nmpf");
+            root.getClass().getMethod("executes", commandType).invoke(root,
+                    brigadierAction(commandType, stringType, false));
+            Object argument = requiredType.getMethod("argument", String.class, argumentType)
+                    .invoke(null, "args", greedy);
+            argument.getClass().getMethod("executes", commandType).invoke(argument,
+                    brigadierAction(commandType, stringType, true));
+            root.getClass().getMethod("then", argumentBuilderType).invoke(root, argument);
+            dispatcher.getClass().getMethod("register", literalType).invoke(dispatcher, root);
+            return true;
+        } catch (Exception error) {
+            System.err.println("[NMPF] Could not register /nmpf: " + error.getMessage());
+            return false;
+        }
+    }
+
+    private static Object brigadierAction(Class<?> commandType, Class<?> stringType, boolean hasArguments) {
+        return java.lang.reflect.Proxy.newProxyInstance(commandType.getClassLoader(),
+                new Class<?>[] { commandType }, (proxy, method, args) -> {
+                    if (!"run".equals(method.getName())) return 0;
+                    Object context = args[0];
+                    Object source = context.getClass().getMethod("getSource").invoke(context);
+                    String raw = "";
+                    if (hasArguments) {
+                        Class<?> contextType = Class.forName("com.mojang.brigadier.context.CommandContext",
+                                false, commandType.getClassLoader());
+                        raw = String.valueOf(stringType.getMethod("getString", contextType, String.class)
+                                .invoke(null, context, "args"));
+                    }
+                    executeCommand(source, splitArguments(raw));
+                    return 1;
+                });
+    }
+
+    private static String[] splitArguments(String raw) {
+        String value = raw == null ? "" : raw.trim();
+        return value.isEmpty() ? new String[0] : value.split("\\s+");
+    }
+
+    private static boolean isBrigadierDispatcher(Object value) {
+        return value.getClass().getName().contains("CommandDispatcher")
+                && hasMethod(value.getClass(), "register", 1);
+    }
+
+    private static void registerLegacyCommand(Object manager, Object server) {
+        try {
+            ClassLoader loader = server.getClass().getClassLoader();
+            Class<?> commandType = Class.forName("net.minecraft.command.ICommand", false, loader);
+            Object command = java.lang.reflect.Proxy.newProxyInstance(loader,
+                    new Class<?>[] { commandType }, (proxy, method, args) -> {
+                        String name = method.getName();
+                        if ("getCommandName".equals(name)) return "nmpf";
+                        if ("getCommandUsage".equals(name)) return "/nmpf";
+                        if ("getCommandAliases".equals(name)) return java.util.Collections.emptyList();
+                        if ("canCommandSenderUseCommand".equals(name)) return Boolean.TRUE;
+                        if ("addTabCompletionOptions".equals(name)) return java.util.Collections.emptyList();
+                        if ("isUsernameIndex".equals(name)) return Boolean.FALSE;
+                        if ("compareTo".equals(name)) return 0;
+                        if ("processCommand".equals(name) || "execute".equals(name)) {
+                            Object sender = args[0];
+                            String[] tokens = args.length > 1 && args[1] instanceof String[]
+                                    ? (String[]) args[1] : new String[0];
+                            executeCommand(sender, tokens);
+                            return null;
+                        }
+                        Class<?> result = method.getReturnType();
+                        if (result == boolean.class) return Boolean.FALSE;
+                        if (result == int.class) return 0;
+                        if (java.util.List.class.isAssignableFrom(result)) return java.util.Collections.emptyList();
+                        if (java.util.Set.class.isAssignableFrom(result)) return java.util.Collections.emptySet();
+                        return null;
+                    });
+            for (java.lang.reflect.Method method : manager.getClass().getMethods()) {
+                if (!(method.getName().equals("registerCommand") || method.getName().equals("func_71560_a"))
+                        || method.getParameterTypes().length != 1
+                        || !method.getParameterTypes()[0].isInstance(command)) continue;
+                method.invoke(manager, command);
+                return;
+            }
+            throw new NoSuchMethodException("legacy command registration method");
+        } catch (ClassNotFoundException unavailable) {
+            System.err.println("[NMPF] This server did not expose a legacy command API.");
+        } catch (Exception error) {
+            System.err.println("[NMPF] Could not register legacy /nmpf: " + error.getMessage());
+        }
+    }
+
+    private static void syncCommandTree(Object server, Object manager) {
+        Object playerList = invokeNoArgs(server, "getPlayerList", "getPlayerManager", "method_3760");
+        Object players = invokeNoArgs(playerList, "getPlayers", "method_14571");
+        Object commands = invokeNoArgs(server, "getCommands", "getCommandManager");
+        if (commands == null) commands = manager;
+        if (!(players instanceof Iterable)) return;
+        for (Object player : (Iterable<?>) players) {
+            for (java.lang.reflect.Method method : commands.getClass().getMethods()) {
+                if (!(method.getName().equals("sendCommands") || method.getName().equals("sendCommandTree"))
+                        || method.getParameterTypes().length != 1
+                        || !method.getParameterTypes()[0].isInstance(player)) continue;
+                try { method.invoke(commands, player); }
+                catch (Exception ignored) {}
+                break;
+            }
+        }
+    }
+
+    private static Object invokeNoArgs(Object target, String... names) {
+        if (target == null) return null;
+        for (String name : names) try {
+            return target.getClass().getMethod(name).invoke(target);
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    private static boolean hasMethod(Class<?> type, String name, int count) {
+        for (java.lang.reflect.Method method : type.getMethods())
+            if (name.equals(method.getName()) && method.getParameterTypes().length == count) return true;
+        return false;
+    }
+
     private static Class<?> type(String name) throws IOException, ClassNotFoundException {
         return runtimeLoader().loadClass(name);
     }

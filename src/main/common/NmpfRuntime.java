@@ -309,6 +309,10 @@ public final class NmpfRuntime {
      */
     public static void saveClientOptionsAndRefresh() {
         saveClientOptions();
+        refreshClientRuntime();
+    }
+
+    public static void refreshClientRuntime() {
         Thread refresh = new Thread(() -> {
             try {
                 String bootstrapName = "io.github.that1tg.nmpf.bootstrap.NmpfBootstrap";
@@ -344,6 +348,121 @@ public final class NmpfRuntime {
         }, "NMPF-Config-Refresh");
         refresh.setDaemon(true);
         refresh.start();
+    }
+
+
+    /** Shared command implementation used by all platform adapters. */
+    public void executeCommand(Object sender, String[] arguments) {
+        String[] args = arguments == null ? new String[0] : arguments;
+        if (!hasNmpfPermission(sender)) {
+            NmpfHostReport.reply(sender, "[NMPF] No permission.");
+            return;
+        }
+        if (args.length == 1 && "reload".equalsIgnoreCase(args[0])) {
+            refreshClientRuntime();
+            return;
+        }
+        if (args.length == 4 && "port".equalsIgnoreCase(args[0])
+                && "java".equalsIgnoreCase(args[1]) && "set".equalsIgnoreCase(args[2])) {
+            Integer port = commandPort(args[3]);
+            if (port == null) {
+                NmpfHostReport.reply(sender, "[NMPF] Port must be 1-65535.");
+                return;
+            }
+            for (ServicePort service : collectConfiguredServices()) {
+                if (service.protocol == TransportProtocol.TCP && service.port == port.intValue()) {
+                    NmpfHostReport.reply(sender, "[NMPF] TCP " + port + " is already an additional port.");
+                    return;
+                }
+            }
+            javaPortOption = Integer.toString(port.intValue());
+            tcpPortsOption = javaPortOption;
+            saveClientOptions();
+            refreshClientRuntime();
+            return;
+        }
+        if (args.length == 5 && "port".equalsIgnoreCase(args[0])
+                && "set".equalsIgnoreCase(args[2])) {
+            int slot;
+            try { slot = Integer.parseInt(args[1]); }
+            catch (NumberFormatException invalid) { slot = -1; }
+            String protocol = args[3].toUpperCase(Locale.ROOT);
+            Integer port = commandPort(args[4]);
+            if (slot < 1 || slot > GUI_SERVICE_PORT_LIMIT
+                    || !("TCP".equals(protocol) || "UDP".equals(protocol)) || port == null) {
+                NmpfHostReport.reply(sender,
+                        "[NMPF] Use /nmpf port <1-25> set <TCP|UDP> <port>.");
+                return;
+            }
+            if ("TCP".equals(protocol) && port.intValue() == parseConfiguredJavaPort()) {
+                NmpfHostReport.reply(sender, "[NMPF] That duplicates the Java port.");
+                return;
+            }
+            String[] slots = servicePortOptions == null ? new String[0] : servicePortOptions;
+            for (int i = 0; i < slots.length; i++) {
+                if (i == slot - 1 || slots[i] == null) continue;
+                java.util.regex.Matcher existing = java.util.regex.Pattern
+                        .compile("(?i)^\\s*(TCP|UDP)\\s+([0-9]{1,5})$")
+                        .matcher(slots[i].trim());
+                if (existing.matches() && protocol.equalsIgnoreCase(existing.group(1))
+                        && port.toString().equals(existing.group(2))) {
+                    NmpfHostReport.reply(sender, "[NMPF] That port is already configured.");
+                    return;
+                }
+            }
+            for (ServicePort extra : overflowServicePorts) {
+                if (extra.port == port.intValue() && extra.protocol.name().equals(protocol)) {
+                    NmpfHostReport.reply(sender, "[NMPF] That port is already configured.");
+                    return;
+                }
+            }
+            setServicePortOption(slot - 1, protocol + " " + port);
+            saveClientOptions();
+            refreshClientRuntime();
+            return;
+        }
+        NmpfHostReport.reply(sender,
+                "[NMPF] Usage: /nmpf reload | /nmpf port java set <port> | /nmpf port <1-25> set <TCP|UDP> <port>.");
+    }
+
+    private static Integer commandPort(String value) {
+        try {
+            int port = Integer.parseInt(value);
+            return port >= 1 && port <= 65535 ? Integer.valueOf(port) : null;
+        } catch (Exception invalid) {
+            return null;
+        }
+    }
+
+    private static int parseConfiguredJavaPort() {
+        try { return Integer.parseInt(javaPortOption.trim()); }
+        catch (Exception invalid) { return -1; }
+    }
+
+    private static boolean hasNmpfPermission(Object sender) {
+        if (sender == null) return false;
+        for (java.lang.reflect.Method method : sender.getClass().getMethods()) {
+            String name = method.getName();
+            Class<?>[] parameters = method.getParameterTypes();
+            try {
+                if ("hasPermission".equals(name) && parameters.length == 1
+                        && parameters[0] == String.class)
+                    return Boolean.TRUE.equals(method.invoke(sender, "nmpf.admin"));
+                if ("hasPermission".equals(name) && parameters.length == 1
+                        && (parameters[0] == int.class || parameters[0] == Integer.class))
+                    return Boolean.TRUE.equals(method.invoke(sender, 2));
+                if ("canCommandSenderUseCommand".equals(name) && parameters.length == 2
+                        && (parameters[0] == int.class || parameters[0] == Integer.class)
+                        && parameters[1] == String.class)
+                    return Boolean.TRUE.equals(method.invoke(sender, 2, "nmpf.admin"));
+            } catch (Exception ignored) {}
+        }
+        for (String methodName : new String[] {"isOp", "isConsole"}) try {
+            Object value = sender.getClass().getMethod(methodName).invoke(sender);
+            if (Boolean.TRUE.equals(value)) return true;
+        } catch (Exception ignored) {}
+        String type = sender.getClass().getName().toLowerCase(Locale.ROOT);
+        return type.contains("console") || type.contains("dedicatedserversource");
     }
 
     private static String configValue(String value, String fallback) {
@@ -456,6 +575,8 @@ public final class NmpfRuntime {
     private boolean closeOnStop = true, started;
     private volatile boolean stopped;
     private volatile boolean forceCloseOnStop;
+    private volatile List<String> lastClosedMappings = Collections.emptyList();
+    private volatile List<String> lastFailedClosures = Collections.emptyList();
     private ScheduledExecutorService executor;
     private ExecutorService mappingExecutor;
     private Thread shutdownHook, networkThread, cleanupThread;
@@ -538,10 +659,12 @@ public final class NmpfRuntime {
         writeLog(0, "[NMPF] Configuration saved; refreshing port mappings and server MOTD.");
     }
 
-    /** Force-remove mappings when refreshing settings, even if normal shutdown cleanup is disabled. */
-    public void stopAndUnmap() {
+    /** Force-remove mappings and report exactly which removals succeeded. */
+    public int stopAndUnmap() {
         forceCloseOnStop = true;
         stop();
+        NmpfHostReport.publishClosed(reportServer, lastClosedMappings, lastFailedClosures, log);
+        return lastClosedMappings.size();
     }
 
     public void stop() {
@@ -597,11 +720,21 @@ public final class NmpfRuntime {
                 mappings = Collections.emptyList();
             }
             shutdownLog("Shutdown: closing " + remaining.size() + " mapped ports.");
+            List<String> closed = new ArrayList<String>();
+            List<String> failedClosures = new ArrayList<String>();
             if (closeOnStop || forceCloseOnStop) {
-                for (int i = remaining.size() - 1; i >= 0; i--) unmap(remaining.get(i));
+                for (int i = remaining.size() - 1; i >= 0; i--) {
+                    MappedPort mapped = remaining.get(i);
+                    String label = mapped.request.getProtocol().name() + " "
+                            + mapped.result.getExternalPort();
+                    if (unmap(mapped)) closed.add(label);
+                    else failedClosures.add(label);
+                }
             } else {
                 shutdownLog("Leaving mappings open.");
             }
+            lastClosedMappings = Collections.unmodifiableList(closed);
+            lastFailedClosures = Collections.unmodifiableList(failedClosures);
         } finally {
             shutdownLog("Cleanup done.");
             synchronized (this) {
@@ -672,10 +805,7 @@ public final class NmpfRuntime {
         List<MappingTask> pending = new ArrayList<MappingTask>();
         try {
             if (stopped) return;
-            // First in-game message: deliver before readiness checks or router traffic.
-            NmpfHostReport.publishLoading(reportServer, configuredPortLabels(), log);
             if (stopped) return;
-
             boolean integrated = isIntegratedServer();
             boolean integratedHostReady = !integrated || awaitIntegratedHost();
             if (integrated && !integratedHostReady) {
@@ -765,7 +895,6 @@ public final class NmpfRuntime {
         } finally {
             writeLog(0, "Port mapping attempts finished.");
             if (!stopped) {
-                NmpfHostReport.publishMappingDetails(reportServer, attempts, log);
                 NmpfHostReport.publishOpening(reportServer, attempts, log);
                 startStatusReport(gameAttempts);
             }
@@ -1012,7 +1141,6 @@ public final class NmpfRuntime {
 
     private void startStatusReport(final List<PortAttempt> attempts) {
         final boolean hideWan = hideWanIp;
-        NmpfHostReport.publishChecking(reportServer, attempts, log);
         Thread worker = new Thread(() -> {
             try {
                 List<NmpfHostReport.PortStatus> statuses = NmpfHostReport.verify(attempts);
@@ -1131,19 +1259,20 @@ public final class NmpfRuntime {
         }
     }
 
-    private void unmap(MappedPort mapped) {
+    private boolean unmap(MappedPort mapped) {
         Throwable failure = null;
         for (int attempt = 0; attempt < 2; attempt++) {
             try {
                 client.unmap(mapped.request, mapped.result);
                 shutdownLog("Closed " + mapped.request.getProtocol() + " port "
                         + mapped.request.getExternalPort() + ".");
-                return;
+                return true;
             } catch (Exception e) {
                 failure = e;
             }
         }
         shutdownLog("Close port " + mapped.request.getExternalPort() + ": " + message(failure));
+        return false;
     }
 
     private void shutdownLog(String message) {
@@ -1234,7 +1363,7 @@ public final class NmpfRuntime {
         boolean isGameEndpoint() { return endpoint == Endpoint.JAVA; }
 
         String displayLabel() {
-            if (endpoint == Endpoint.JAVA) return "Listen port TCP " + getExternalPort();
+            if (endpoint == Endpoint.JAVA) return "Java TCP " + getExternalPort();
             return request.getProtocol().name() + " " + getExternalPort();
         }
 
