@@ -309,7 +309,7 @@ public final class NmpfRuntime {
     public static synchronized String effectiveMotd() {
         String first = motdLine1Option == null ? "" : motdLine1Option.trim();
         String second = motdLine2Option == null ? "" : motdLine2Option.trim();
-        String watermark = "\u00a77This instance uses NMPF";
+        String watermark = "\u00a7bThis instance uses NMPF";
         if (first.isEmpty() && second.isEmpty()) return watermark;
         if (first.isEmpty()) return watermark + "\n" + second;
         if (second.isEmpty()) return first + "\n" + watermark;
