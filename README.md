@@ -24,7 +24,7 @@ The library is bundled and relocated inside the universal JAR. **You do not need
 | Forge | Minecraft 1.7.2, 1.7.10, 1.13+ |
 | NeoForge | Minecraft 1.20.2+ |
 | Sponge | SpongeAPI 7.4+ |
-| BungeeCord | Build #821+ |
+| BungeeCord | Build #219+ |
 | Waterfall | Minecraft 1.8+ |
 | Velocity | 3.4.0+ |
 

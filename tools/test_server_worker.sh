@@ -75,7 +75,21 @@ print_server_diagnostics() {
   fi
 }
 mkdir -p "$workdir/data" "$workdir/server" "$workdir/plugins" "$workdir/mods"
-cp "${jars[0]}" "$workdir/$SERVER_DIRECTORY/$(basename "${jars[0]}")"
+proxy_jar="$workdir/$SERVER_DIRECTORY/$(basename "${jars[0]}")"
+cp "${jars[0]}" "$proxy_jar"
+if [[ "$SERVER_TYPE" == "BUNGEECORD" && "$SERVER_VERSION" =~ ^[0-9]+$ ]] &&
+   (( SERVER_VERSION < 821 )); then
+  # Early BungeeCord builds deserialize plugin.yml as a Bungee descriptor.
+  # Keep bungee.yml and omit only the unrelated Bukkit descriptor in this
+  # temporary proxy-test copy; the published universal JAR is not modified.
+  zip -qd "$proxy_jar" plugin.yml
+  if unzip -l "$proxy_jar" bungee.yml | grep -q 'bungee.yml'; then
+    echo "::notice title=$SERVER_NAME::Using the legacy Bungee descriptor-only test copy."
+  else
+    echo "::error title=$SERVER_NAME::The legacy Bungee test copy is missing bungee.yml."
+    exit 1
+  fi
+fi
 
 if [[ "$SERVER_TYPE" == "PAPER" && "$SERVER_VERSION" =~ ^1\.12\.[01]$ ]]; then
   # Paperclip 1.12.0/1.12.1 still points at Mojang's retired S3 URL for the

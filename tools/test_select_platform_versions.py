@@ -274,7 +274,7 @@ class SelectPlatformTests(unittest.TestCase):
         self.assertEqual(matrix[5]["image"], "itzg/minecraft-server:java21")
         self.assertEqual(matrix[6]["image"], "itzg/mc-proxy:java21")
 
-    def test_bungeecord_earliest_build_supports_bungee_yml_descriptor(self):
+    def test_bungeecord_earliest_build_219_is_selected(self):
         release = {
             "tag_name": "build/b2119",
             "draft": False,
@@ -288,11 +288,11 @@ class SelectPlatformTests(unittest.TestCase):
         with patch.object(selector, "fetch_json", return_value=[release]):
             records, snapshot = selector.bungee_records()
 
-        self.assertEqual(records[0]["version"], "821")
-        self.assertEqual(records[0]["identity"], "build-821")
+        self.assertEqual(records[0]["version"], "219")
+        self.assertEqual(records[0]["identity"], "build-219")
         self.assertEqual(
             records[0]["bungee_commit"],
-            "4c5689d10e5c3b54bf253a646f4e4963bf3986fe",
+            "e7887fbbb49e81cd1700a24988ffc9e7f371652e",
         )
         self.assertNotIn("server_url", records[0])
         self.assertEqual(records[0]["image"], "itzg/mc-proxy:java17")
