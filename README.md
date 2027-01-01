@@ -10,27 +10,21 @@ NMPF discovers a compatible network gateway and creates the port mappings requir
 
 The library is bundled and relocated inside the universal JAR. **You do not need to download or install a separate library JAR.**
 
-## Supported platforms and environments
+## Supported platforms
 
-NMPF ships one universal JAR. Platform support is bounded by the platform's published API/loader and by the entrypoints included in that JAR; a platform is not claimed for game versions that predate the platform itself.
-
-| Platform | Supported Minecraft/platform range | Environment |
-|---|---|---|
-| Bukkit | Bukkit API versions supported by the shared Bukkit adapter; exercised through Spigot/Paper-family servers | Server |
-| Spigot | Minecraft 1.7.10+ (1.7.2 is excluded because its bundled launcher exits before mod loading in the current CI runtime) | Server |
-| Paper | Minecraft 1.7.10+ | Server |
-| Purpur | Published Purpur releases compatible with the Bukkit adapter | Server |
-| Folia | Minecraft 1.19.4+ | Server |
-| Fabric | Minecraft 1.14+ where a server loader profile is published | Both |
-| Quilt | Minecraft 1.14.4+ where a server loader profile is published | Both |
-| Forge | Minecraft 1.7.10+ where the legacy or modern Forge entrypoint is published; Forge 1.8–1.12 is not currently claimed | Both |
-| NeoForge | Minecraft 1.20.2+ where NeoForge publishes a compatible release | Both |
-| Sponge | SpongeAPI 7.4.x (Minecraft 1.12.2) through supported SpongeAPI releases, using API-specific entrypoints | Server |
-| BungeeCord | Published stable builds supported by its plugin API | Server |
-| Waterfall | Published archived builds supported by its BungeeCord-compatible API; end-of-life | Server |
-| Velocity | Published releases compatible with the Velocity 3.4 API baseline | Server |
-
-“Both” means the universal JAR includes client and dedicated-server entrypoint paths. Bukkit-family, Sponge, and proxy adapters are server-side only. Client-side support does not imply every loader/game combination exists: the matrix only selects combinations for which upstream publishes a usable loader/server profile.
+- Bukkit: Minecraft 1.7.10+
+- Spigot: Minecraft 1.7.10+
+- Paper: Minecraft 1.7.10+
+- Purpur: Minecraft 1.14.1+
+- Folia: Minecraft 1.19.4+
+- Fabric: Minecraft 1.14+
+- Quilt: Minecraft 1.14.4+
+- Forge: Minecraft 1.7.10 and 1.13+
+- NeoForge: Minecraft 1.20.2+
+- Sponge: SpongeAPI 7.4+
+- BungeeCord: Stable builds
+- Waterfall: Archived builds (EOL)
+- Velocity: 3.4.0+
 
 ## Verified server versions
 
