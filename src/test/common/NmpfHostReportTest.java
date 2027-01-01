@@ -21,11 +21,11 @@ public class NmpfHostReportTest {
         NmpfRuntime.PortAttempt blueMap = failed(8100, TransportProtocol.TCP,
                 NmpfRuntime.PortAttempt.Endpoint.OTHER, "BlueMap");
 
-        assertEquals("[NMPF] Ports: Java TCP 25565, UDP 19132 (Geyser), UDP 24454 (Simple Voice Chat) were opened; failed: TCP 8100 (BlueMap).",
+        assertEquals("[NMPF] Ports: Java TCP 25565, UDP 19132, UDP 24454 were opened; failed: TCP 8100.",
                 NmpfHostReport.formatPortSummary(Arrays.asList(java, geyser, voice, blueMap)));
     }
 
-    @Test public void reportsOnlyJavaWanStateAndNeverProbesNamedServices() throws Exception {
+    @Test public void reportsOnlyJavaWanStateAndNeverProbesAdditionalServices() throws Exception {
         NmpfRuntime.PortAttempt java = opened(25565, TransportProtocol.TCP, 25565,
                 NmpfRuntime.PortAttempt.Endpoint.JAVA, "Java");
         NmpfRuntime.PortAttempt geyser = opened(19132, TransportProtocol.UDP, 19132,
@@ -40,7 +40,7 @@ public class NmpfHostReportTest {
                 NmpfHostReport.filterGameEndpoints(Arrays.asList(java, voice, geyser)));
     }
 
-    @Test public void omitsOnlyDefaultJavaPortAndKeepsNamedUdpServicePortExplicit() throws Exception {
+    @Test public void omitsOnlyDefaultJavaPortAndKeepsUdpServicePortExplicit() throws Exception {
         InetAddress ipv4 = InetAddress.getByName("203.0.113.10");
         InetAddress ipv6 = InetAddress.getByName("2001:db8::10");
 
@@ -58,7 +58,7 @@ public class NmpfHostReportTest {
         String line = NmpfHostReport.colorizeForChat(
                 "[NMPF] WAN STATE: Ports: Java TCP 25565 PASSED.");
         String failed = NmpfHostReport.colorizeForChat(
-                "[NMPF] Ports: UDP 24454 (Service) FAILED.");
+                "[NMPF] Ports: UDP 24454 FAILED.");
         assertTrue(line.contains("\u00a7bNMPF"));
         assertTrue(line.contains("\u00a7aPASSED"));
         assertTrue(failed.contains("\u00a7cFAILED"));

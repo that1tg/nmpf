@@ -27,8 +27,6 @@ import java.util.logging.Logger;
 final class NmpfHostReport {
     private static final Pattern ONLINE = Pattern.compile("\\\"online\\\"\\s*:\\s*(true|false)");
     private static final long MIN_PROBE_INTERVAL_MS = 250L;
-    private static final String NMPF_MOTD =
-            "\u00a7bThis server uses \u00a7lNMPF\u00a7r \u00a78| \u00a77Automatic port forwarding";
     private static final ExecutorService CHAT_DELIVERY = Executors.newSingleThreadExecutor(task -> {
         Thread thread = new Thread(task, "NMPF-Chat-Delivery");
         thread.setDaemon(true);
@@ -101,15 +99,17 @@ final class NmpfHostReport {
                 .replace("LAN IP:", "\u00a7bLAN IP:\u00a77");
     }
 
-    static void configureMotd(Object server, int port, Logger log) {
+    static void configureMotd(Object server, int port, String motd, Logger log) {
         if (server == null || port < 1 || port > 65535) return;
+        String configuredMotd = motd == null || motd.trim().isEmpty()
+                ? "A Minecraft Server\n\u00a7bTHIS PLUGIN USES NMPF" : motd;
         try {
             boolean motdApplied = false;
             for (Method method : server.getClass().getMethods()) {
                 if (!(method.getName().equals("setMotd") || method.getName().equals("method_3834"))
                         || method.getParameterTypes().length != 1
                         || method.getParameterTypes()[0] != String.class) continue;
-                method.invoke(server, NMPF_MOTD);
+                method.invoke(server, configuredMotd);
                 motdApplied = true;
                 break;
             }
@@ -117,7 +117,7 @@ final class NmpfHostReport {
                 Field motd = findField(server.getClass(), "motd", "field_4564", "serverMotd");
                 if (motd != null) {
                     motd.setAccessible(true);
-                    motd.set(server, NMPF_MOTD);
+                    motd.set(server, configuredMotd);
                     motdApplied = true;
                 }
             }
@@ -125,21 +125,21 @@ final class NmpfHostReport {
             invokeOptional(server, "invalidateStatus", "method_3856", "forcePlayerSampleUpdate");
             Object metadata = invokeOptional(server, "getStatus", "method_3765", "getServerMetadata");
             if (metadata != null) {
-                Object replacement = withMotdDescription(metadata);
+                Object replacement = withMotdDescription(metadata, configuredMotd);
                 Field status = findField(server.getClass(), "status", "field_4593", "metadata");
                 if (replacement != null && status != null) {
                     status.setAccessible(true);
                     status.set(server, replacement);
                 }
             }
-            replaceLanPinger(server, port);
+            replaceLanPinger(server, port, configuredMotd);
             log.info("NMPF configured the Java server-list MOTD and LAN announcement.");
         } catch (Exception error) {
             log.warning("NMPF could not configure the Java server-list MOTD: " + error.getMessage());
         }
     }
 
-    private static Object withMotdDescription(Object metadata) {
+    private static Object withMotdDescription(Object metadata, String motd) {
         try {
             Method description = findMethod(metadata.getClass(), "description", "comp_1273", "getDescription");
             Method players = findMethod(metadata.getClass(), "players", "comp_1274");
@@ -148,7 +148,7 @@ final class NmpfHostReport {
             Method secure = findMethod(metadata.getClass(), "enforcesSecureChat", "comp_1277");
             if (description == null || players == null || version == null || favicon == null || secure == null)
                 return null;
-            Object styled = legacyText(description.getReturnType(), NMPF_MOTD);
+            Object styled = legacyText(description.getReturnType(), motd);
             Object oldPlayers = players.invoke(metadata);
             Object oldVersion = version.invoke(metadata);
             Object oldFavicon = favicon.invoke(metadata);
@@ -166,7 +166,7 @@ final class NmpfHostReport {
         return null;
     }
 
-    private static void replaceLanPinger(Object server, int port) {
+    private static void replaceLanPinger(Object server, int port, String motd) {
         String name = server.getClass().getName();
         if (!name.contains("IntegratedServer") && !name.endsWith(".class_1132")) return;
         try {
@@ -176,7 +176,7 @@ final class NmpfHostReport {
             Object old = field.get(server);
             if (old instanceof Thread) ((Thread) old).interrupt();
             Constructor<?> constructor = field.getType().getConstructor(String.class, String.class);
-            Thread pinger = (Thread) constructor.newInstance(NMPF_MOTD, Integer.toString(port));
+            Thread pinger = (Thread) constructor.newInstance(motd, Integer.toString(port));
             pinger.setName("NMPF-LAN-MOTD");
             pinger.setDaemon(true);
             field.set(server, pinger);

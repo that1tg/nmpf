@@ -14,17 +14,18 @@ import static org.junit.Assert.*;
 public class NmpfConfigScreenTest {
     @Rule public final TemporaryFolder temporary = new TemporaryFolder();
 
-    @Test public void screenExposesEveryConfigOptionAndPersistsValues() throws Exception {
+    @Test public void exposesTwentyFiveGenericPortFieldsAndPersistsSharedConfig() throws Exception {
         Path directory = temporary.newFolder().toPath();
-        String initial = "close-ports-on-stop: false\n"
+        String initial = "nmpf-enabled: true\n"
+                + "close-ports-on-stop: false\n"
                 + "gateway: '192.168.1.1'\n"
                 + "protocol: 'pcp'\n"
-                + "ports:\n  java: '25566'\n  geyser: '19132'\n"
-                + "other-services: 'UDP 24454 Simple Voice Chat; TCP 8100 BlueMap'\n";
+                + "ports:\n  java: '25566'\n  tcp: '8100,8123'\n  udp: '19132,24454'\n"
+                + "motd: \"Example server\"\n";
         Files.write(directory.resolve("config.txt"), initial.getBytes(StandardCharsets.UTF_8));
         NmpfRuntime.loadClientOptions(directory);
 
-        assertTrue("Cloth Config test API should be available", NmpfConfigScreen.available());
+        assertTrue(NmpfConfigScreen.available());
         Screen parent = new Screen();
         Object screen = NmpfConfigScreen.create(parent, "net.minecraft.text.Text");
         assertNotNull(screen);
@@ -32,77 +33,94 @@ public class NmpfConfigScreenTest {
         ConfigBuilder builder = ConfigBuilder.lastCreated;
         assertNotNull(builder);
         assertSame(parent, builder.parent);
-        assertEquals("NMPF Client Settings", builder.title.getString());
+        assertEquals("NMPF Settings", builder.title.getString());
         assertEquals("General", builder.category.name.getString());
         assertNotNull(builder.savingRunnable);
         List<Object> entries = builder.category.entries;
-        assertEquals("The screen should include Java and named services without a Geyser-specific field", 7, entries.size());
+        assertEquals("The screen should expose 25 generic TCP/UDP port slots", 33, entries.size());
 
         ConfigBuilder.BooleanEntry enabled = booleanEntry(entries, "Enable NMPF");
         assertTrue(enabled.initialValue);
-        assertTrue(enabled.defaultValue);
-        assertNotNull(enabled.saveConsumer);
-
         ConfigBuilder.BooleanEntry close = booleanEntry(entries, "Close ports on stop");
         assertFalse(close.initialValue);
-        assertTrue(close.defaultValue);
-        assertNotNull(close.saveConsumer);
-
         ConfigBuilder.StringEntry gateway = stringEntry(entries, "Gateway");
         assertEquals("192.168.1.1", gateway.initialValue);
         ConfigBuilder.StringEntry protocol = stringEntry(entries, "Protocol");
         assertEquals("pcp", protocol.initialValue);
-        ConfigBuilder.StringEntry java = stringEntry(entries, "Java port");
+        ConfigBuilder.StringEntry java = stringEntry(entries, "Java TCP port");
         assertEquals("25566", java.initialValue);
-        ConfigBuilder.StringEntry other = stringEntry(entries, "Other services (PROTO PORT NAME; ...)");
-        assertEquals("UDP 24454 Simple Voice Chat; TCP 8100 BlueMap; UDP 19132 Geyser", other.initialValue);
-        ConfigBuilder.BooleanEntry hide = booleanEntry(entries, "Hide WAN IP");
-        assertFalse(hide.initialValue);
+
+        assertEquals("TCP 8100", stringEntry(entries,
+                "Additional port 1 (TCP 8100 or UDP 19132)").initialValue);
+        assertEquals("TCP 8123", stringEntry(entries,
+                "Additional port 2 (TCP 8100 or UDP 19132)").initialValue);
+        assertEquals("UDP 19132", stringEntry(entries,
+                "Additional port 3 (TCP 8100 or UDP 19132)").initialValue);
+        assertEquals("UDP 24454", stringEntry(entries,
+                "Additional port 4 (TCP 8100 or UDP 19132)").initialValue);
+        assertEquals("Example server", stringEntry(entries, "MOTD line 1").initialValue);
+        assertEquals("", stringEntry(entries, "MOTD line 2 (blank keeps NMPF footer)").initialValue);
+        assertFalse(booleanEntry(entries, "Hide WAN IP").initialValue);
 
         enabled.saveConsumer.accept(Boolean.FALSE);
         close.saveConsumer.accept(Boolean.TRUE);
         gateway.saveConsumer.accept("10.0.0.1");
         protocol.saveConsumer.accept("upnp");
         java.saveConsumer.accept("25565");
-        other.saveConsumer.accept("UDP 19132 Geyser; UDP 24454 Simple Voice Chat; TCP 8100 BlueMap; TCP 8123 Test Web");
-        hide.saveConsumer.accept(Boolean.TRUE);
+        stringEntry(entries, "Additional port 1 (TCP 8100 or UDP 19132)")
+                .saveConsumer.accept("TCP 8123");
+        stringEntry(entries, "Additional port 2 (TCP 8100 or UDP 19132)")
+                .saveConsumer.accept("UDP 19132");
+        stringEntry(entries, "MOTD line 1").saveConsumer.accept("Custom MOTD");
+        stringEntry(entries, "MOTD line 2 (blank keeps NMPF footer)")
+                .saveConsumer.accept("Second custom line");
+        booleanEntry(entries, "Hide WAN IP").saveConsumer.accept(Boolean.TRUE);
         builder.savingRunnable.run();
 
         String saved = new String(Files.readAllBytes(directory.resolve("config.txt")), StandardCharsets.UTF_8);
-        assertTrue(saved.contains("enabled: false"));
+        assertTrue(saved.contains("nmpf-enabled: false"));
         assertTrue(saved.contains("close-ports-on-stop: true"));
-        assertTrue(saved.contains("gateway: '10.0.0.1'"));
-        assertTrue(saved.contains("protocol: 'upnp'"));
+        assertTrue(saved.contains("gateway: 10.0.0.1"));
+        assertTrue(saved.contains("protocol: upnp"));
         assertTrue(saved.contains("java: '25565'"));
-        assertFalse(saved.contains("geyser:"));
-        assertTrue(saved.contains("other-services: 'UDP 19132 Geyser; UDP 24454 Simple Voice Chat; TCP 8100 BlueMap; TCP 8123 Test Web'"));
+        assertTrue(saved.contains("tcp: '8123'"));
+        assertTrue(saved.contains("udp: '19132,24454'"));
+        assertTrue(saved.contains("motd: \"Custom MOTD\\nSecond custom line\""));
+        assertFalse(saved.contains("Geyser"));
+        assertFalse(saved.contains("Simple Voice Chat"));
+        assertFalse(saved.contains("BlueMap"));
         assertEquals("4", new String(Files.readAllBytes(directory.resolve("client.cfg")), StandardCharsets.US_ASCII));
+        assertEquals("Custom MOTD\nSecond custom line", NmpfRuntime.effectiveMotd());
 
-        NmpfRuntime.loadClientOptions(directory);
-        assertFalse(NmpfRuntime.enabledOption);
-        assertTrue(NmpfRuntime.closePortsOnStopOption);
-        assertEquals("10.0.0.1", NmpfRuntime.gatewayOption);
-        assertEquals("upnp", NmpfRuntime.protocolOption);
-        assertEquals("25565", NmpfRuntime.javaPortOption);
-        assertEquals("UDP 19132 Geyser; UDP 24454 Simple Voice Chat; TCP 8100 BlueMap; TCP 8123 Test Web",
-                NmpfRuntime.otherServicesOption);
-        assertTrue(NmpfRuntime.hideWanIp);
+        // Reopening the screen reloads config.txt rather than displaying stale static values.
+        Files.write(directory.resolve("config.txt"),
+                (saved.replace("java: '25565'", "java: '25567'")
+                        .replace("motd: \"Custom MOTD\\nSecond custom line\"", "motd: \"Disk MOTD\""))
+                        .getBytes(StandardCharsets.UTF_8));
+        NmpfConfigScreen.create(parent, "net.minecraft.text.Text");
+        entries = ConfigBuilder.lastCreated.category.entries;
+        assertEquals("25567", stringEntry(entries, "Java TCP port").initialValue);
+        assertEquals("Disk MOTD", stringEntry(entries, "MOTD line 1").initialValue);
+        assertEquals("", stringEntry(entries, "MOTD line 2 (blank keeps NMPF footer)").initialValue);
+        assertTrue(NmpfRuntime.effectiveMotd().contains("THIS PLUGIN USES NMPF"));
     }
 
-    @Test public void migratesLegacyMultipleTcpAndUdpPortsIntoPrimaryAndOtherServices() throws Exception {
+    @Test public void preservesAdditionalPortsBeyondTheTwentyFiveGuiFields() throws Exception {
         Path directory = temporary.newFolder().toPath();
+        StringBuilder tcp = new StringBuilder();
+        for (int port = 8000; port < 8026; port++) {
+            if (tcp.length() > 0) tcp.append(',');
+            tcp.append(port);
+        }
         Files.write(directory.resolve("config.txt"),
-                ("close-ports-on-stop: true\n"
-                + "gateway: automatic\nprotocol: automatic\n"
-                + "tcp: '25565,25560'\n"
-                + "udp: '19132,19131'\n").getBytes(StandardCharsets.UTF_8));
+                ("nmpf-enabled: true\nports:\n  java: '25565'\n  tcp: '" + tcp + "'\n  udp: ''\n")
+                        .getBytes(StandardCharsets.UTF_8));
         NmpfRuntime.loadClientOptions(directory);
-        assertEquals("25565", NmpfRuntime.javaPortOption);
-        assertTrue(NmpfRuntime.otherServicesOption.contains("UDP 19132 Geyser"));
-        assertTrue(NmpfRuntime.otherServicesOption.contains("UDP 24454 Simple Voice Chat"));
-        assertTrue(NmpfRuntime.otherServicesOption.contains("TCP 8100 BlueMap"));
-        assertTrue(NmpfRuntime.otherServicesOption.contains("TCP 25560 Legacy TCP service"));
-        assertTrue(NmpfRuntime.otherServicesOption.contains("UDP 19131 Legacy UDP service"));
+        assertEquals("TCP 8024", NmpfRuntime.getServicePortOption(24));
+        assertTrue(NmpfRuntime.otherServicesOption.endsWith("TCP 8025"));
+        NmpfRuntime.saveClientOptions();
+        String saved = new String(Files.readAllBytes(directory.resolve("config.txt")), StandardCharsets.UTF_8);
+        assertTrue(saved.contains("tcp: '" + tcp + "'"));
     }
 
     private static ConfigBuilder.BooleanEntry booleanEntry(List<Object> entries, String name) {

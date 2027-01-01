@@ -16,17 +16,24 @@ public final class NmpfRuntime {
     public static volatile String gatewayOption = "automatic";
     public static volatile String protocolOption = "automatic";
     public static volatile String javaPortOption = "25565";
-    public static volatile String otherServicesOption =
-            "UDP 19132 Geyser; UDP 24454 Simple Voice Chat; TCP 8100 BlueMap";
-    // Legacy TCP-only UI alias is retained for migration compatibility.
+    public static volatile String otherServicesOption = "TCP 8100; UDP 19132; UDP 24454";
+    public static volatile String motdLine1Option = "A Minecraft Server";
+    public static volatile String motdLine2Option = "";
+    public static volatile String[] servicePortOptions = new String[25];
+    // Compatibility alias for older platform adapters; entries are generic TCP/UDP pairs.
     public static volatile String tcpPortsOption = "25565";
-    private static final String DEFAULT_OTHER_SERVICES =
-            "UDP 19132 Geyser; UDP 24454 Simple Voice Chat; TCP 8100 BlueMap";
+    private static final int GUI_SERVICE_PORT_LIMIT = 25;
+    private static final String DEFAULT_TCP_PORTS = "8100";
+    private static final String DEFAULT_UDP_PORTS = "19132,24454";
+    private static final String DEFAULT_MOTD = "A Minecraft Server";
+    private static List<ServicePort> overflowServicePorts = new ArrayList<ServicePort>();
     private static Path clientOptionsFile;
     private static Path serverOptionsFile;
+    private static String configurationError;
 
-    /** Load the same persistent settings shown in the client configuration screen. */
+    /** Load the exact config.txt values used by both the GUI and the running mapper. */
     public static synchronized void loadClientOptions(Path directory) {
+        if (directory == null) return;
         serverOptionsFile = directory.resolve("config.txt");
         clientOptionsFile = directory.resolve("client.cfg");
         enabledOption = true;
@@ -34,99 +41,287 @@ public final class NmpfRuntime {
         gatewayOption = "automatic";
         protocolOption = "automatic";
         javaPortOption = "25565";
-        otherServicesOption = DEFAULT_OTHER_SERVICES;
-        String legacyTcp = null, legacyUdp = null, configuredJava = null, configuredGeyser = null;
-        String configuredOther = null;
+        motdLine1Option = DEFAULT_MOTD;
+        motdLine2Option = "";
+        hideWanIp = false;
+        configurationError = null;
+
+        Map<String, String> values = new LinkedHashMap<String, String>();
         try {
             if (Files.isRegularFile(serverOptionsFile)) {
                 for (String line : Files.readAllLines(serverOptionsFile, StandardCharsets.UTF_8)) {
-                    int comment = line.indexOf('#');
-                    String raw = (comment < 0 ? line : line.substring(0, comment)).trim();
+                    String raw = withoutYamlComment(line).trim();
                     int colon = raw.indexOf(':');
-                    if (colon < 0) continue;
+                    if (colon <= 0) continue;
                     String key = raw.substring(0, colon).trim().toLowerCase(Locale.ROOT);
-                    String value = raw.substring(colon + 1).replace("'", "").replace("\"", "").trim();
-                    if ("enabled".equals(key)) {
-                        enabledOption = Boolean.parseBoolean(value);
-                    } else if ("close-ports-on-stop".equals(key)) {
-                        closePortsOnStopOption = Boolean.parseBoolean(value);
-                    } else if ("gateway".equals(key)) {
-                        gatewayOption = value.isEmpty() ? "automatic" : value;
-                    } else if ("protocol".equals(key)) {
-                        protocolOption = value.isEmpty() ? "automatic" : value;
-                    } else if ("java".equals(key)) {
-                        configuredJava = value;
-                    } else if ("geyser".equals(key)) {
-                        configuredGeyser = value;
-                    } else if ("other-services".equals(key)) {
-                        configuredOther = value;
-                    } else if ("tcp".equals(key)) {
-                        legacyTcp = value;
-                    } else if ("udp".equals(key)) {
-                        legacyUdp = value;
-                    }
+                    if (!key.isEmpty()) values.put(key, parseYamlScalar(raw.substring(colon + 1)));
                 }
             }
-        } catch (Exception ignored) {}
-        if (configuredJava != null) javaPortOption = configuredJava;
-        else if (legacyTcp != null) javaPortOption = firstLegacyPort(legacyTcp);
-        otherServicesOption = configuredOther == null ? DEFAULT_OTHER_SERVICES : configuredOther;
-        if (configuredGeyser != null) {
-            otherServicesOption = migrateLegacyGeyserService(otherServicesOption, configuredGeyser);
-        } else if (legacyUdp != null) {
-            otherServicesOption = migrateLegacyGeyserService(
-                    otherServicesOption, firstLegacyPort(legacyUdp));
-            otherServicesOption = appendLegacyServices(
-                    otherServicesOption, legacyUdp, TransportProtocol.UDP);
+        } catch (IOException error) {
+            configurationError = "Could not read config.txt: " + error.getMessage();
         }
-        if (configuredJava == null && legacyTcp != null)
-            otherServicesOption = appendLegacyServices(otherServicesOption, legacyTcp, TransportProtocol.TCP);
+
+        String enabled = values.containsKey("nmpf-enabled")
+                ? values.get("nmpf-enabled") : values.get("enabled");
+        if (enabled != null) enabledOption = Boolean.parseBoolean(enabled);
+        String close = values.get("close-ports-on-stop");
+        if (close != null) {
+            if ("true".equalsIgnoreCase(close)) closePortsOnStopOption = true;
+            else if ("false".equalsIgnoreCase(close)) closePortsOnStopOption = false;
+            else configurationError = "close-ports-on-stop must be true or false";
+        }
+        String gateway = values.get("gateway");
+        if (gateway != null && !gateway.trim().isEmpty()) gatewayOption = gateway.trim();
+        String protocol = values.get("protocol");
+        if (protocol != null && !protocol.trim().isEmpty()) protocolOption = protocol.trim();
+        String java = values.get("java");
+        if (java != null) javaPortOption = java.trim();
+
+        String motd = values.get("motd");
+        if (motd != null) {
+            int newline = motd.indexOf('\n');
+            if (newline < 0) motdLine1Option = motd.trim();
+            else {
+                motdLine1Option = motd.substring(0, newline).trim();
+                motdLine2Option = motd.substring(newline + 1).replace("\r", "").trim();
+            }
+        }
+        if (motdLine1Option.isEmpty()) motdLine1Option = DEFAULT_MOTD;
+
+        List<ServicePort> services = new ArrayList<ServicePort>();
+        String tcp = values.get("tcp");
+        String udp = values.get("udp");
+        String legacyOther = values.get("other-services");
+        String legacyGeyser = values.get("geyser");
+        boolean hasPortSettings = values.containsKey("tcp") || values.containsKey("udp")
+                || values.containsKey("other-services") || values.containsKey("geyser");
+        boolean legacyTcpLayout = tcp != null && java == null && !values.containsKey("nmpf-enabled");
+
+        if (!hasPortSettings) {
+            addCsvPorts(services, DEFAULT_TCP_PORTS, TransportProtocol.TCP);
+            addCsvPorts(services, DEFAULT_UDP_PORTS, TransportProtocol.UDP);
+        } else {
+            if (tcp != null) {
+                if (legacyTcpLayout) {
+                    String[] old = tcp.split(",");
+                    if (old.length > 0) javaPortOption = old[0].trim();
+                    for (int i = 1; i < old.length; i++)
+                        addCsvPorts(services, old[i], TransportProtocol.TCP);
+                } else addCsvPorts(services, tcp, TransportProtocol.TCP);
+            }
+            if (udp != null) addCsvPorts(services, udp, TransportProtocol.UDP);
+            if (legacyOther != null) addGenericServices(services, legacyOther);
+            if (legacyGeyser != null) addCsvPorts(services, legacyGeyser, TransportProtocol.UDP);
+        }
+
+        setServicePortOptions(services);
+        otherServicesOption = genericServiceText(collectConfiguredServices());
         tcpPortsOption = javaPortOption;
-        hideWanIp = false;
+
         try {
             int flags = Integer.parseInt(new String(Files.readAllBytes(clientOptionsFile),
                     StandardCharsets.US_ASCII).trim());
             hideWanIp = (flags & 4) != 0;
         } catch (Exception ignored) {}
+
+        // Rewrite older layouts immediately so the GUI, config file, and runtime share one schema.
+        if (Files.isRegularFile(serverOptionsFile) && !values.containsKey("nmpf-enabled")
+                && configurationError == null) saveClientOptions();
     }
 
-    private static String firstLegacyPort(String value) {
+    /** Reload config.txt when the user opens the settings screen. */
+    public static synchronized void reloadClientOptions() {
+        if (serverOptionsFile != null) loadClientOptions(serverOptionsFile.getParent());
+    }
+
+    private static String withoutYamlComment(String line) {
+        if (line == null) return "";
+        boolean single = false, doubled = false, escaped = false;
+        for (int i = 0; i < line.length(); i++) {
+            char ch = line.charAt(i);
+            if (escaped) { escaped = false; continue; }
+            if (doubled && ch == '\\') { escaped = true; continue; }
+            if (ch == '\'' && !doubled) single = !single;
+            else if (ch == '"' && !single) doubled = !doubled;
+            else if (ch == '#' && !single && !doubled) return line.substring(0, i);
+        }
+        return line;
+    }
+
+    private static String parseYamlScalar(String value) {
+        String result = value == null ? "" : value.trim();
+        if (result.length() >= 2 && result.charAt(0) == '\'' && result.charAt(result.length() - 1) == '\'')
+            return result.substring(1, result.length() - 1).replace("''", "'");
+        if (result.length() >= 2 && result.charAt(0) == '"' && result.charAt(result.length() - 1) == '"') {
+            StringBuilder decoded = new StringBuilder();
+            boolean escaped = false;
+            for (int i = 1; i < result.length() - 1; i++) {
+                char ch = result.charAt(i);
+                if (escaped) {
+                    if (ch == 'n') decoded.append('\n');
+                    else if (ch == 'r') decoded.append('\r');
+                    else if (ch == 't') decoded.append('\t');
+                    else decoded.append(ch);
+                    escaped = false;
+                } else if (ch == '\\') escaped = true;
+                else decoded.append(ch);
+            }
+            if (escaped) decoded.append('\\');
+            return decoded.toString();
+        }
+        return result;
+    }
+
+    private static void addCsvPorts(List<ServicePort> target, String value, TransportProtocol protocol) {
+        if (value == null || value.trim().isEmpty()) return;
         for (String part : value.split(",")) {
             String token = part.trim();
-            try {
-                int port = Integer.parseInt(token);
-                if (port >= 1 && port <= 65535) return Integer.toString(port);
-            } catch (NumberFormatException ignored) {}
+            try { addServicePort(target, Integer.parseInt(token), protocol); }
+            catch (NumberFormatException ignored) {}
         }
-        return "";
     }
 
-    private static String migrateLegacyGeyserService(String current, String legacyPort) {
-        StringBuilder result = new StringBuilder();
-        boolean duplicatePort = false;
-        for (String item : (current == null ? "" : current).split(";")) {
-            String entry = item.trim();
-            if (entry.isEmpty() || entry.matches("(?i)^UDP\\s+[0-9]{1,5}\\s+Geyser$")) continue;
+    private static void addGenericServices(List<ServicePort> target, String value) {
+        if (value == null || value.trim().isEmpty()) return;
+        for (String entry : value.split("[;,]")) {
             java.util.regex.Matcher matcher = java.util.regex.Pattern
-                    .compile("(?i)^UDP\\s+([0-9]{1,5})(?:\\s+.*)?$").matcher(entry);
-            if (matcher.matches() && matcher.group(1).equals(legacyPort)) duplicatePort = true;
-            if (result.length() > 0) result.append("; ");
-            result.append(entry);
+                    .compile("(?i)^\\s*(TCP|UDP)\\s+([0-9]{1,5})(?:\\s+.*)?$")
+                    .matcher(entry.trim());
+            if (!matcher.matches()) continue;
+            TransportProtocol transport = "TCP".equalsIgnoreCase(matcher.group(1))
+                    ? TransportProtocol.TCP : TransportProtocol.UDP;
+            try { addServicePort(target, Integer.parseInt(matcher.group(2)), transport); }
+            catch (NumberFormatException ignored) {}
         }
-        int port = 0;
-        try { port = Integer.parseInt(legacyPort == null ? "" : legacyPort.trim()); }
-        catch (NumberFormatException ignored) {}
-        if (port >= 1 && port <= 65535 && !duplicatePort) {
+    }
+
+    private static void addServicePort(List<ServicePort> target, int port, TransportProtocol protocol) {
+        if (port < 1 || port > 65535 || protocol == null) return;
+        for (ServicePort current : target)
+            if (current.port == port && current.protocol == protocol) return;
+        target.add(new ServicePort(port, protocol, "Service"));
+    }
+
+    private static synchronized void setServicePortOptions(List<ServicePort> services) {
+        String[] slots = new String[GUI_SERVICE_PORT_LIMIT];
+        Arrays.fill(slots, "");
+        overflowServicePorts = new ArrayList<ServicePort>();
+        for (int i = 0; i < services.size(); i++) {
+            ServicePort service = services.get(i);
+            String value = service.protocol.name() + " " + service.port;
+            if (i < slots.length) slots[i] = value;
+            else overflowServicePorts.add(service);
+        }
+        servicePortOptions = slots;
+        otherServicesOption = genericServiceText(services);
+    }
+
+    public static synchronized String getServicePortOption(int index) {
+        return index < 0 || index >= GUI_SERVICE_PORT_LIMIT ? "" : servicePortOptions[index];
+    }
+
+    public static synchronized void setServicePortOption(int index, String value) {
+        if (index < 0 || index >= GUI_SERVICE_PORT_LIMIT) return;
+        String[] updated = Arrays.copyOf(servicePortOptions, GUI_SERVICE_PORT_LIMIT);
+        updated[index] = value == null ? "" : value.trim();
+        servicePortOptions = updated;
+        refreshOtherServicesOption();
+    }
+
+    /** Compatibility bridge for older Forge single-field service editors. */
+    public static synchronized void setAdditionalPortsFromText(String value) {
+        List<ServicePort> services = new ArrayList<ServicePort>();
+        addGenericServices(services, value);
+        setServicePortOptions(services);
+    }
+
+    public static synchronized void refreshOtherServicesOption() {
+        otherServicesOption = genericServiceText(collectConfiguredServices());
+    }
+
+    private static synchronized List<ServicePort> collectConfiguredServices() {
+        List<ServicePort> result = new ArrayList<ServicePort>();
+        String[] slots = servicePortOptions == null ? new String[0] : servicePortOptions;
+        for (String entry : slots) addGenericServices(result, entry);
+        for (ServicePort service : overflowServicePorts)
+            addServicePort(result, service.port, service.protocol);
+        return result;
+    }
+
+    private static String genericServiceText(List<ServicePort> services) {
+        StringBuilder result = new StringBuilder();
+        for (ServicePort service : services) {
             if (result.length() > 0) result.append("; ");
-            result.append("UDP ").append(port).append(" Geyser");
+            result.append(service.protocol.name()).append(' ').append(service.port);
         }
         return result.toString();
     }
 
-    /**
-     * Move the former Forge/NeoForge ModConfigSpec geyserPort value into the
-     * generic otherServices list before the new config specification is registered.
-     */
+    private static String csvPorts(List<ServicePort> services, TransportProtocol protocol) {
+        StringBuilder result = new StringBuilder();
+        for (ServicePort service : services) {
+            if (service.protocol != protocol) continue;
+            if (result.length() > 0) result.append(',');
+            result.append(service.port);
+        }
+        return result.toString();
+    }
+
+    private static String yamlQuoted(String value) {
+        return "\"" + (value == null ? "" : value).replace("\\", "\\\\")
+                .replace("\"", "\\\"").replace("\r", "\\r")
+                .replace("\n", "\\n").replace("\t", "\\t") + "\"";
+    }
+
+    /** Save the same source of truth used by the mapper and the settings GUI. */
+    public static synchronized void saveClientOptions() {
+        if (serverOptionsFile != null) try {
+            List<ServicePort> services = collectConfiguredServices();
+            otherServicesOption = genericServiceText(services);
+            Files.createDirectories(serverOptionsFile.getParent());
+            String config = "nmpf-enabled: " + enabledOption + "\n"
+                    + "close-ports-on-stop: " + closePortsOnStopOption + "\n"
+                    + "gateway: " + configValue(gatewayOption, "automatic") + "\n"
+                    + "protocol: " + configValue(protocolOption, "automatic") + "\n"
+                    + "ports:\n"
+                    + "  java: '" + configValue(javaPortOption, "25565") + "'\n"
+                    + "  tcp: '" + csvPorts(services, TransportProtocol.TCP) + "'\n"
+                    + "  udp: '" + csvPorts(services, TransportProtocol.UDP) + "'\n"
+                    + "motd: " + yamlQuoted(motdLine2Option == null || motdLine2Option.trim().isEmpty()
+                            ? configValue(motdLine1Option, DEFAULT_MOTD)
+                            : configValue(motdLine1Option, DEFAULT_MOTD) + "\n" + configValue(motdLine2Option, "")) + "\n";
+            Files.write(serverOptionsFile, config.getBytes(StandardCharsets.UTF_8));
+        } catch (Exception ignored) {}
+        if (clientOptionsFile != null) try {
+            Files.createDirectories(clientOptionsFile.getParent());
+            int flags = hideWanIp ? 4 : 0;
+            Files.write(clientOptionsFile, Integer.toString(flags).getBytes(StandardCharsets.US_ASCII));
+        } catch (Exception ignored) {}
+    }
+
+    private static String configValue(String value, String fallback) {
+        if (value == null) return fallback;
+        String safe = value.trim().replace("\r", "").replace("\n", "")
+                .replace("'", "").replace("\"", "");
+        return safe.isEmpty() && !"".equals(fallback) ? fallback : safe;
+    }
+
+    /** Append the NMPF footer only when the custom MOTD has fewer than two lines. */
+    public static synchronized String effectiveMotd() {
+        String first = configValue(motdLine1Option, DEFAULT_MOTD);
+        String second = motdLine2Option == null ? "" : motdLine2Option.trim();
+        if (!second.isEmpty()) return first + "\n" + second;
+        return first + "\n\u00a7bTHIS PLUGIN USES NMPF";
+    }
+
+    private static String migrateLegacyGeyserService(String current, String legacyPort) {
+        List<ServicePort> services = new ArrayList<ServicePort>();
+        addGenericServices(services, current);
+        addCsvPorts(services, legacyPort, TransportProtocol.UDP);
+        return genericServiceText(services);
+    }
+
+    /** Move the old Forge/NeoForge Geyser port setting into the generic TCP/UDP list. */
     public static synchronized void migrateLegacySpecConfig(Path configDirectory) {
         if (configDirectory == null) return;
         Path file = configDirectory.resolve("nmpf-client.toml");
@@ -142,8 +337,8 @@ public final class NmpfRuntime {
             }
             if (legacyPort == null) return;
 
-            String currentServices = configuredServices == null ? otherServicesOption : configuredServices;
-            String migratedServices = migrateLegacyGeyserService(currentServices, legacyPort);
+            String migratedServices = migrateLegacyGeyserService(
+                    configuredServices == null ? otherServicesOption : configuredServices, legacyPort);
             List<String> migrated = new ArrayList<String>();
             boolean wroteServices = false;
             for (String line : lines) {
@@ -152,13 +347,13 @@ public final class NmpfRuntime {
                 if ("otherServices".equalsIgnoreCase(key)) {
                     migrated.add("otherServices = \"" + escapeTomlString(migratedServices) + "\"");
                     wroteServices = true;
-                } else {
-                    migrated.add(line);
-                }
+                } else migrated.add(line);
             }
-            if (!wroteServices) migrated.add("otherServices = \"" + escapeTomlString(migratedServices) + "\"");
+            if (!wroteServices)
+                migrated.add("otherServices = \"" + escapeTomlString(migratedServices) + "\"");
             Files.write(file, migrated, StandardCharsets.UTF_8);
-            otherServicesOption = migratedServices;
+            setAdditionalPortsFromText(migratedServices);
+            saveClientOptions();
         } catch (IOException error) {
             throw new IllegalStateException("Could not migrate legacy Geyser settings in " + file, error);
         }
@@ -187,13 +382,9 @@ public final class NmpfRuntime {
                 else if (ch == 't') result.append('\t');
                 else result.append(ch);
                 escaped = false;
-            } else if (ch == '\\') {
-                escaped = true;
-            } else if (ch == '"') {
-                return result.toString();
-            } else {
-                result.append(ch);
-            }
+            } else if (ch == '\\') escaped = true;
+            else if (ch == '"') return result.toString();
+            else result.append(ch);
         }
         return null;
     }
@@ -202,62 +393,6 @@ public final class NmpfRuntime {
         return (value == null ? "" : value).replace("\\", "\\\\")
                 .replace("\"", "\\\"").replace("\r", "\\r")
                 .replace("\n", "\\n").replace("\t", "\\t");
-    }
-
-    private static String appendLegacyServices(String current, String legacy, TransportProtocol protocol) {
-        StringBuilder result = new StringBuilder(current == null ? "" : current.trim());
-        boolean skippedPrimary = false;
-        for (String part : legacy.split(",")) {
-            String token = part.trim();
-            int port;
-            try { port = Integer.parseInt(token); }
-            catch (NumberFormatException ignored) { continue; }
-            if (port < 1 || port > 65535) continue;
-            if (!skippedPrimary) {
-                skippedPrimary = true;
-                continue;
-            }
-            if (result.length() > 0) result.append("; ");
-            result.append(protocol.name()).append(' ').append(port)
-                    .append(" Legacy ").append(protocol.name()).append(" service");
-        }
-        return result.toString();
-    }
-
-    /** Persist all config.txt values and the client-only WAN privacy preference. */
-    public static synchronized void saveClientOptions() {
-        if (serverOptionsFile != null) try {
-            Files.createDirectories(serverOptionsFile.getParent());
-            String config = "enabled: " + enabledOption + "\n"
-                    + "close-ports-on-stop: " + closePortsOnStopOption + "\n"
-                    + "gateway: '" + configValue(gatewayOption, "automatic") + "'\n"
-                    + "protocol: '" + configValue(protocolOption, "automatic") + "'\n"
-                    + "ports:\n"
-                    + "  java: '" + configValue(javaPortOption, "") + "'\n"
-                    + "other-services: '" + configValue(otherServicesOption, "") + "'\n";
-            Files.write(serverOptionsFile, config.getBytes(StandardCharsets.UTF_8));
-        } catch (Exception ignored) {}
-        if (clientOptionsFile != null) try {
-            Files.createDirectories(clientOptionsFile.getParent());
-            int flags = hideWanIp ? 4 : 0;
-            Files.write(clientOptionsFile, Integer.toString(flags).getBytes(StandardCharsets.US_ASCII));
-        } catch (Exception ignored) {}
-    }
-
-    private static String configValue(String value, String fallback) {
-        if (value == null) return fallback;
-        String safe = value.trim().replace("\r", "").replace("\n", "").replace("'", "")
-                .replace("\"", "");
-        return safe.isEmpty() && !"".equals(fallback) ? fallback : safe;
-    }
-
-    private static String portList(int[] ports) {
-        StringBuilder value = new StringBuilder();
-        for (int port : ports) {
-            if (value.length() > 0) value.append(',');
-            value.append(port);
-        }
-        return value.toString();
     }
 
     private final Path directory;
@@ -401,94 +536,38 @@ public final class NmpfRuntime {
             Path previous = parent.resolve("UPnP").resolve("config.txt");
             if (Files.isRegularFile(previous)) Files.copy(previous, config);
         }
-        if (!Files.exists(config)) Files.write(config,
-                ("close-ports-on-stop: true\n"
-                + "gateway: automatic\nprotocol: automatic\nports:\n"
-                + "  java: '25565'\n"
-                + "other-services: '" + DEFAULT_OTHER_SERVICES + "'\n").getBytes(StandardCharsets.UTF_8));
+        loadClientOptions(directory);
+        if (!Files.exists(config)) saveClientOptions();
+        if (configurationError != null) throw new IOException(configurationError);
 
-        boolean configuredEnabled = true;
-        String configuredGateway = null;
-        String javaValue = null, legacyGeyserValue = null, legacyTcpValue = null, legacyUdpValue = null;
-        String servicesValue = null;
-        MappingProtocol configuredProtocol = null;
-        for (String line : Files.readAllLines(config, StandardCharsets.UTF_8)) {
-            int comment = line.indexOf('#');
-            String raw = (comment < 0 ? line : line.substring(0, comment)).trim();
-            int colon = raw.indexOf(':');
-            if (colon < 0) continue;
-            String key = raw.substring(0, colon).trim();
-            String value = raw.substring(colon + 1).replace("'", "").replace("\"", "").trim();
-            if ("enabled".equalsIgnoreCase(key)) {
-                configuredEnabled = "true".equalsIgnoreCase(value);
-            } else if ("close-ports-on-stop".equalsIgnoreCase(key)) {
-                if ("true".equalsIgnoreCase(value)) closeOnStop = true;
-                else if ("false".equalsIgnoreCase(value)) closeOnStop = false;
-                else throw new IOException("close-ports-on-stop must be true or false");
-            } else if ("gateway".equalsIgnoreCase(key)) {
-                configuredGateway = value.isEmpty() || "automatic".equalsIgnoreCase(value)
-                        || "auto".equalsIgnoreCase(value) ? null : value;
-            } else if ("protocol".equalsIgnoreCase(key)) {
-                if (value.isEmpty() || "automatic".equalsIgnoreCase(value) || "auto".equalsIgnoreCase(value)) {
-                    configuredProtocol = null;
-                } else if ("upnp".equalsIgnoreCase(value) || "upnp-igd".equalsIgnoreCase(value)) {
-                    configuredProtocol = MappingProtocol.UPNP_IGD;
-                } else if ("natpmp".equalsIgnoreCase(value) || "nat-pmp".equalsIgnoreCase(value)) {
-                    configuredProtocol = MappingProtocol.NAT_PMP;
-                } else if ("pcp".equalsIgnoreCase(value)) {
-                    configuredProtocol = MappingProtocol.PCP;
-                } else {
-                    throw new IOException("Unknown protocol " + value);
-                }
-            } else if ("java".equalsIgnoreCase(key)) {
-                javaValue = value;
-            } else if ("geyser".equalsIgnoreCase(key)) {
-                legacyGeyserValue = value;
-            } else if ("other-services".equalsIgnoreCase(key)) {
-                servicesValue = value;
-            } else if ("tcp".equalsIgnoreCase(key)) {
-                legacyTcpValue = value;
-            } else if ("udp".equalsIgnoreCase(key)) {
-                legacyUdpValue = value;
+        closeOnStop = closePortsOnStopOption;
+        javaPort = parseSinglePort(javaPortOption, "Java");
+        String configuredGateway = gatewayOption == null ? "" : gatewayOption.trim();
+        if (configuredGateway.isEmpty() || "automatic".equalsIgnoreCase(configuredGateway)
+                || "auto".equalsIgnoreCase(configuredGateway)) client = NmpfClient.create();
+        else client = NmpfClient.forGateway(configuredGateway);
+
+        String configuredProtocol = protocolOption == null ? "automatic" : protocolOption.trim();
+        if (configuredProtocol.isEmpty() || "automatic".equalsIgnoreCase(configuredProtocol)
+                || "auto".equalsIgnoreCase(configuredProtocol)) mappingProtocol = null;
+        else if ("upnp".equalsIgnoreCase(configuredProtocol) || "upnp-igd".equalsIgnoreCase(configuredProtocol))
+            mappingProtocol = MappingProtocol.UPNP_IGD;
+        else if ("natpmp".equalsIgnoreCase(configuredProtocol) || "nat-pmp".equalsIgnoreCase(configuredProtocol))
+            mappingProtocol = MappingProtocol.NAT_PMP;
+        else if ("pcp".equalsIgnoreCase(configuredProtocol)) mappingProtocol = MappingProtocol.PCP;
+        else throw new IOException("Unknown protocol " + configuredProtocol);
+
+        otherServices = collectConfiguredServices();
+        for (Iterator<ServicePort> iterator = otherServices.iterator(); iterator.hasNext();) {
+            ServicePort service = iterator.next();
+            if (service.protocol == TransportProtocol.TCP && service.port == javaPort) {
+                writeLog(1, "Additional TCP port duplicates the configured Java port " + service.port
+                        + "; ignoring the duplicate.");
+                iterator.remove();
             }
         }
-
-        if (javaValue != null) javaPort = parseSinglePort(javaValue, "Java");
-        else if (legacyTcpValue != null) {
-            int[] old = parsePorts(legacyTcpValue);
-            javaPort = old.length == 0 ? 0 : old[0];
-        } else javaPort = 25565;
-
-        if (configuredGateway != null) client = NmpfClient.forGateway(configuredGateway);
-        mappingProtocol = configuredProtocol;
-        otherServices = parseOtherServices(servicesValue == null ? DEFAULT_OTHER_SERVICES : servicesValue);
-        if (legacyGeyserValue != null) {
-            removeNamedOtherService("Geyser");
-            int legacyGeyserPort = parseSinglePort(legacyGeyserValue, "Legacy Geyser");
-            if (legacyGeyserPort > 0)
-                addOtherService(new ServicePort(legacyGeyserPort, TransportProtocol.UDP, "Geyser"));
-        } else if (legacyUdpValue != null) {
-            removeNamedOtherService("Geyser");
-            int[] old = parsePorts(legacyUdpValue);
-            if (old.length > 0)
-                addOtherService(new ServicePort(old[0], TransportProtocol.UDP, "Geyser"));
-            for (int i = 1; i < old.length; i++)
-                addOtherService(new ServicePort(old[i], TransportProtocol.UDP, "Legacy UDP service"));
-        }
-        if (javaValue == null && legacyTcpValue != null) {
-            int[] old = parsePorts(legacyTcpValue);
-            for (int i = 1; i < old.length; i++)
-                addOtherService(new ServicePort(old[i], TransportProtocol.TCP, "Legacy TCP service"));
-        }
-
-        enabledOption = configuredEnabled;
-        closePortsOnStopOption = closeOnStop;
-        gatewayOption = configuredGateway == null ? "automatic" : configuredGateway;
-        protocolOption = configuredProtocol == null ? "automatic" : configuredProtocol.name().toLowerCase(Locale.ROOT)
-                .replace("_igd", "").replace("nat_pmp", "natpmp");
-        javaPortOption = javaPort == 0 ? "" : Integer.toString(javaPort);
         tcpPortsOption = javaPortOption;
-        otherServicesOption = serviceList(otherServices);
+        otherServicesOption = genericServiceText(otherServices);
         writeLog(0, "Config: " + config.toAbsolutePath());
     }
 
@@ -501,85 +580,6 @@ public final class NmpfRuntime {
         } catch (NumberFormatException ignored) {}
         writeLog(1, "Bad " + label + " port " + token + "; disabling that endpoint.");
         return 0;
-    }
-
-    private List<ServicePort> parseOtherServices(String value) {
-        List<ServicePort> parsed = new ArrayList<ServicePort>();
-        if (value == null || value.trim().isEmpty()) return parsed;
-        for (String item : value.split(";")) {
-            String entry = item.trim();
-            if (entry.isEmpty()) continue;
-            java.util.regex.Matcher matcher = java.util.regex.Pattern
-                    .compile("(?i)^(TCP|UDP)\\s+([0-9]{1,5})(?:\\s+(.+))?$")
-                    .matcher(entry);
-            if (!matcher.matches()) {
-                writeLog(1, "Bad other-services entry '" + entry + "'; expected TCP/UDP PORT NAME.");
-                continue;
-            }
-            TransportProtocol transport = "TCP".equalsIgnoreCase(matcher.group(1))
-                    ? TransportProtocol.TCP : TransportProtocol.UDP;
-            int port = parseSinglePort(matcher.group(2), "Other service");
-            if (port == 0) continue;
-            String name = matcher.group(3) == null ? "Other service" : matcher.group(3).trim();
-            if (name.isEmpty()) name = "Other service";
-            if (name.length() > 48) name = name.substring(0, 48);
-            addOtherService(parsed, new ServicePort(port, transport, name));
-        }
-        return parsed;
-    }
-
-    private void addOtherService(ServicePort service) {
-        addOtherService(otherServices, service);
-    }
-
-    private void removeNamedOtherService(String name) {
-        for (Iterator<ServicePort> iterator = otherServices.iterator(); iterator.hasNext();) {
-            if (name.equalsIgnoreCase(iterator.next().name)) iterator.remove();
-        }
-    }
-
-    private void addOtherService(List<ServicePort> target, ServicePort service) {
-        if (service.protocol == TransportProtocol.TCP && service.port == javaPort) {
-            writeLog(1, "Other service duplicates the configured Java TCP port " + service.port + "; ignoring it.");
-            return;
-        }
-        for (ServicePort existing : target) {
-            if (existing.protocol == service.protocol && existing.port == service.port) {
-                writeLog(1, "Duplicate other service " + service.protocol + " port " + service.port + "; ignoring it.");
-                return;
-            }
-        }
-        target.add(service);
-    }
-
-    private static String serviceList(List<ServicePort> services) {
-        StringBuilder out = new StringBuilder();
-        for (ServicePort service : services) {
-            if (out.length() > 0) out.append("; ");
-            out.append(service.protocol.name()).append(' ').append(service.port).append(' ').append(service.name);
-        }
-        return out.toString();
-    }
-
-    private int[] parsePorts(String value) {
-        if (value.isEmpty()) return new int[0];
-        String[] parts = value.split(",");
-        int[] result = new int[parts.length];
-        int count = 0;
-        for (String part : parts) {
-            String token = part.trim();
-            int port = 0;
-            try { port = Integer.parseInt(token); }
-            catch (NumberFormatException ignored) {}
-            if (port < 1 || port > 65535) {
-                writeLog(1, "Bad port " + token);
-                continue;
-            }
-            boolean duplicate = false;
-            for (int i = 0; i < count; i++) if (result[i] == port) { duplicate = true; break; }
-            if (!duplicate) result[count++] = port;
-        }
-        return Arrays.copyOf(result, count);
     }
 
     private void mapConfiguredPorts() {
@@ -620,7 +620,7 @@ public final class NmpfRuntime {
             for (ServicePort service : otherServices) {
                 if (stopped) break;
                 attempts.add(map(service.port, service.port, service.protocol,
-                        PortAttempt.Endpoint.OTHER, service.name));
+                        PortAttempt.Endpoint.OTHER, "Service"));
             }
         } finally {
             writeLog(0, "Port mapping attempts finished.");
@@ -774,14 +774,14 @@ public final class NmpfRuntime {
     private void configureServerMotd(final int port) {
         if (reportServer == null) return;
         FutureTask<Boolean> task = new FutureTask<>(() -> {
-            NmpfHostReport.configureMotd(reportServer, port, log);
+            NmpfHostReport.configureMotd(reportServer, port, effectiveMotd(), log);
             return Boolean.TRUE;
         });
         try {
             reportServer.getClass().getMethod("execute", Runnable.class).invoke(reportServer, task);
             task.get(5, TimeUnit.SECONDS);
         } catch (NoSuchMethodException unavailable) {
-            NmpfHostReport.configureMotd(reportServer, port, log);
+            NmpfHostReport.configureMotd(reportServer, port, effectiveMotd(), log);
         } catch (Exception error) {
             writeLog(1, "Could not schedule the NMPF server MOTD: " + message(error));
         }
@@ -871,7 +871,7 @@ public final class NmpfRuntime {
 
     private PortAttempt map(int internalPort, int externalPort, TransportProtocol transport,
                             PortAttempt.Endpoint endpoint, String serviceName) {
-        String description = "NMPF " + (serviceName == null ? "service" : serviceName);
+        String description = "NMPF " + transport.name() + " " + internalPort;
         if (description.length() > 64) description = description.substring(0, 64);
         PortMappingRequest request = PortMappingRequest.of(internalPort, transport, description);
         if (externalPort != internalPort) request = request.withExternalPort(externalPort);
@@ -994,7 +994,7 @@ public final class NmpfRuntime {
         ServicePort(int port, TransportProtocol protocol, String name) {
             this.port = port;
             this.protocol = protocol;
-            this.name = name == null || name.trim().isEmpty() ? "Other service" : name.trim();
+            this.name = "Service";
         }
     }
 
@@ -1025,7 +1025,7 @@ public final class NmpfRuntime {
 
         String displayLabel() {
             if (endpoint == Endpoint.JAVA) return "Java TCP " + getExternalPort();
-            return request.getProtocol().name() + " " + getExternalPort() + " (" + serviceName + ")";
+            return request.getProtocol().name() + " " + getExternalPort();
         }
 
         int getExternalPort() {

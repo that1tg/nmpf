@@ -14,11 +14,12 @@ public final class NmpfConfigScreen {
 
     public static Object create(Object parent, String textType) {
         try {
+            NmpfRuntime.reloadClientOptions();
             Class<?> text = Class.forName(textType);
             Object builder = Class.forName("me.shedaniel.clothconfig2.api.ConfigBuilder")
                     .getMethod("create").invoke(null);
             call(builder, "setParentScreen", parent);
-            call(builder, "setTitle", literal(text, "NMPF Client Settings"));
+            call(builder, "setTitle", literal(text, "NMPF Settings"));
             call(builder, "setSavingRunnable", (Runnable) NmpfRuntime::saveClientOptions);
 
             Object category = call(builder, "getOrCreateCategory", literal(text, "General"));
@@ -36,16 +37,24 @@ public final class NmpfConfigScreen {
             addString(category, entries, text, "Protocol",
                     NmpfRuntime.protocolOption, "automatic",
                     value -> NmpfRuntime.protocolOption = value);
-            addString(category, entries, text, "Java port",
+            addString(category, entries, text, "Java TCP port",
                     NmpfRuntime.javaPortOption, "25565",
-                    value -> {
-                        NmpfRuntime.javaPortOption = value;
-                        NmpfRuntime.tcpPortsOption = value;
-                    });
-            addString(category, entries, text, "Other services (PROTO PORT NAME; ...)",
-                    NmpfRuntime.otherServicesOption,
-                    "UDP 19132 Geyser; UDP 24454 Simple Voice Chat; TCP 8100 BlueMap",
-                    value -> NmpfRuntime.otherServicesOption = value);
+                    value -> NmpfRuntime.javaPortOption = value);
+
+            for (int i = 0; i < 25; i++) {
+                final int index = i;
+                addString(category, entries, text,
+                        "Additional port " + (i + 1) + " (TCP 8100 or UDP 19132)",
+                        NmpfRuntime.getServicePortOption(i), "",
+                        value -> NmpfRuntime.setServicePortOption(index, value));
+            }
+
+            addString(category, entries, text, "MOTD line 1",
+                    NmpfRuntime.motdLine1Option, "A Minecraft Server",
+                    value -> NmpfRuntime.motdLine1Option = value);
+            addString(category, entries, text, "MOTD line 2 (blank keeps NMPF footer)",
+                    NmpfRuntime.motdLine2Option, "",
+                    value -> NmpfRuntime.motdLine2Option = value);
             addBoolean(category, entries, text, "Hide WAN IP",
                     NmpfRuntime.hideWanIp, false,
                     value -> NmpfRuntime.hideWanIp = value);
@@ -67,7 +76,7 @@ public final class NmpfConfigScreen {
     private static void addString(Object category, Object entries, Class<?> text,
                                   String label, String value, String defaultValue,
                                   Consumer<String> save) throws Exception {
-        Object option = call(entries, "startStrField", literal(text, label), value);
+        Object option = call(entries, "startStrField", literal(text, label), value == null ? "" : value);
         option = call(option, "setDefaultValue", defaultValue);
         option = call(option, "setSaveConsumer", save);
         call(category, "addEntry", call(option, "build"));

@@ -166,7 +166,7 @@ public class NmpfRuntimeTest {
         assertFalse("cleanup thread remained alive", stopper.isAlive());
     }
 
-    @Test public void migratesLegacyGeyserConfigSpecValueIntoNamedUdpServices() throws Exception {
+    @Test public void migratesLegacyGeyserConfigSpecValueIntoGenericUdpPorts() throws Exception {
         Path configDirectory = temporary.newFolder().toPath();
         Path config = configDirectory.resolve("nmpf-client.toml");
         Files.write(config, java.util.Arrays.asList(
@@ -182,8 +182,8 @@ public class NmpfRuntimeTest {
         String saved = String.join("\\n", migrated);
         assertFalse(saved.contains("geyserPort"));
         assertTrue(saved.contains("hideWanIp = false"));
-        assertTrue(saved.contains("otherServices = \"UDP 24454 Simple Voice Chat; TCP 8100 BlueMap; UDP 19133 Geyser\""));
-        assertEquals("UDP 24454 Simple Voice Chat; TCP 8100 BlueMap; UDP 19133 Geyser",
+        assertTrue(saved.contains("otherServices = \"UDP 24454; TCP 8100; UDP 19133\""));
+        assertEquals("UDP 24454; TCP 8100; UDP 19133",
                 NmpfRuntime.otherServicesOption);
     }
 

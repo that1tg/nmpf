@@ -34,13 +34,103 @@ public final class FabricNmpfHandler {
             Object server=integratedServer();
             if (server!=active) {
                 NmpfBootstrap.stop();
-                if (server!=null) NmpfBootstrap.start(directory,server);
+                if (server!=null) {
+                    allowVanillaClientsWithoutXaero();
+                    NmpfBootstrap.start(directory,server);
+                }
                 active=server;
             }
             try { Thread.sleep(750L); }
             catch (InterruptedException error) { Thread.currentThread().interrupt(); }
         }
         NmpfBootstrap.stop();
+    }
+
+    /**
+     * Xaero's client HUD/map registries contain client-only metadata. Fabric API
+     * otherwise disconnects vanilla clients when those registries are required
+     * for synchronization. Mark only registries whose non-vanilla entries are
+     * exclusively from Xaero; never relax registries used by gameplay mods.
+     */
+    private static void allowVanillaClientsWithoutXaero() {
+        try {
+            ClassLoader loader=FabricNmpfHandler.class.getClassLoader();
+            Class<?> builtins=Class.forName("net.minecraft.core.registries.BuiltInRegistries",false,loader);
+            java.lang.reflect.Field registryField=builtins.getField("REGISTRY");
+            Object registryRoot=registryField.get(null);
+            Object registryIds=invokeNoArgs(registryRoot,"keySet");
+            if (!(registryIds instanceof Iterable)) return;
+
+            Class<?> holderType=Class.forName(
+                    "net.fabricmc.fabric.api.event.registry.RegistryAttributeHolder",false,loader);
+            Class<?> attributeType=Class.forName(
+                    "net.fabricmc.fabric.api.event.registry.RegistryAttribute",false,loader);
+            @SuppressWarnings({"rawtypes","unchecked"})
+            Object synced=Enum.valueOf((Class<? extends Enum>)attributeType.asSubclass(Enum.class),"SYNCED");
+            @SuppressWarnings({"rawtypes","unchecked"})
+            Object modded=Enum.valueOf((Class<? extends Enum>)attributeType.asSubclass(Enum.class),"MODDED");
+            @SuppressWarnings({"rawtypes","unchecked"})
+            Object optional=Enum.valueOf((Class<? extends Enum>)attributeType.asSubclass(Enum.class),"OPTIONAL");
+
+            java.util.Set<String> xaeroNamespaces=new java.util.HashSet<String>();
+            xaeroNamespaces.add("xaerominimap");
+            xaeroNamespaces.add("xaeroworldmap");
+            xaeroNamespaces.add("xaerolib");
+            int marked=0;
+
+            for (Object registryId:(Iterable<?>)registryIds) {
+                Object registry=invokeCompatible(registryRoot,"getValue",registryId);
+                if (!(registry instanceof Iterable)) continue;
+                Object holder=invokeStaticCompatible(holderType,"get",registry);
+                if (holder==null || !Boolean.TRUE.equals(invokeCompatible(holder,"hasAttribute",synced))
+                        || !Boolean.TRUE.equals(invokeCompatible(holder,"hasAttribute",modded))) continue;
+
+                java.util.Set<String> namespaces=new java.util.HashSet<String>();
+                for (Object value:(Iterable<?>)registry) {
+                    Object identifier=invokeCompatible(registry,"getKey",value);
+                    if (identifier==null) continue;
+                    Object namespace;
+                    try { namespace=invokeNoArgs(identifier,"getNamespace"); }
+                    catch (Exception unavailable) {
+                        String id=String.valueOf(identifier);
+                        int separator=id.indexOf(':');
+                        namespace=separator<0?"minecraft":id.substring(0,separator);
+                    }
+                    String name=String.valueOf(namespace);
+                    if (!"minecraft".equals(name)) namespaces.add(name);
+                }
+
+                if (!namespaces.isEmpty() && xaeroNamespaces.containsAll(namespaces)) {
+                    invokeCompatible(holder,"addAttribute",optional);
+                    marked++;
+                }
+            }
+            if (marked>0)
+                System.out.println("[NMPF] Marked "+marked+" Xaero-only Fabric registries optional for vanilla clients.");
+        } catch (ClassNotFoundException unavailable) {
+            // Fabric API is optional; NMPF must continue to work without it.
+        } catch (Throwable error) {
+            System.err.println("[NMPF] Could not adjust Xaero-only optional registries: "+error.getClass().getSimpleName());
+        }
+    }
+
+    private static Object invokeStaticCompatible(Class<?> type,String name,Object argument) throws Exception {
+        for (java.lang.reflect.Method method:type.getMethods()) {
+            if (!name.equals(method.getName()) || !java.lang.reflect.Modifier.isStatic(method.getModifiers())
+                    || method.getParameterTypes().length!=1
+                    || !method.getParameterTypes()[0].isInstance(argument)) continue;
+            return method.invoke(null,argument);
+        }
+        throw new NoSuchMethodException(name);
+    }
+
+    private static Object invokeCompatible(Object target,String name,Object argument) throws Exception {
+        for (java.lang.reflect.Method method:target.getClass().getMethods()) {
+            if (!name.equals(method.getName()) || method.getParameterTypes().length!=1
+                    || !method.getParameterTypes()[0].isInstance(argument)) continue;
+            return method.invoke(target,argument);
+        }
+        throw new NoSuchMethodException(name);
     }
 
     private static Object integratedServer() {

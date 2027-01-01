@@ -43,7 +43,7 @@ final class ForgeLegacyClientConfig {
                     NmpfBootstrap.getString(RUNTIME, "javaPortOption"), "Single Java TCP server port.");
             otherServices = configuration.get(Configuration.CATEGORY_CLIENT, "otherServices",
                     NmpfBootstrap.getString(RUNTIME, "otherServicesOption"),
-                    "Additional mappings: PROTOCOL PORT NAME; PROTOCOL PORT NAME; ...");
+                    "Additional mappings: TCP 8100; UDP 19132; UDP 24454; ...");
             migrateLegacyGeyserProperty();
             if (configuration.hasChanged()) configuration.save();
         }
@@ -88,32 +88,35 @@ final class ForgeLegacyClientConfig {
 
     private static String migrateLegacyGeyserService(String current, String legacyPort) {
         StringBuilder result = new StringBuilder();
-        boolean duplicatePort = false;
-        for (String item : (current == null ? "" : current).split(";")) {
-            String entry = item.trim();
-            if (entry.isEmpty() || entry.matches("(?i)^UDP\\s+[0-9]{1,5}\\s+Geyser$")) continue;
-            java.util.regex.Matcher matcher = java.util.regex.Pattern
-                    .compile("(?i)^UDP\\s+([0-9]{1,5})(?:\\s+.*)?$").matcher(entry);
-            if (matcher.matches() && matcher.group(1).equals(legacyPort)) duplicatePort = true;
+        java.util.regex.Matcher matcher = java.util.regex.Pattern
+                .compile("(?i)(TCP|UDP)\\s+([0-9]{1,5})(?:\\s+[^;]*)?")
+                .matcher(current == null ? "" : current);
+        while (matcher.find()) {
+            String entry = matcher.group(1).toUpperCase(java.util.Locale.ROOT) + " " + matcher.group(2);
             if (result.length() > 0) result.append("; ");
             result.append(entry);
         }
         int port = 0;
         try { port = Integer.parseInt(legacyPort == null ? "" : legacyPort.trim()); }
         catch (NumberFormatException ignored) {}
-        if (port >= 1 && port <= 65535 && !duplicatePort) {
-            if (result.length() > 0) result.append("; ");
-            result.append("UDP ").append(port).append(" Geyser");
+        if (port >= 1 && port <= 65535) {
+            String entry = "UDP " + port;
+            if (!result.toString().contains(entry)) {
+                if (result.length() > 0) result.append("; ");
+                result.append(entry);
+            }
         }
         return result.toString();
     }
-
     private static void applyRuntimeOptions() {
         NmpfBootstrap.setBoolean(RUNTIME, "enabledOption", enabled.getBoolean(true));
+        NmpfBootstrap.setBoolean(RUNTIME, "hideWanIp", hideWanIp.getBoolean(false));
         NmpfBootstrap.setBoolean(RUNTIME, "closePortsOnStopOption", closePortsOnStop.getBoolean(true));
         NmpfBootstrap.setString(RUNTIME, "gatewayOption", gateway.getString());
         NmpfBootstrap.setString(RUNTIME, "protocolOption", protocol.getString());
         NmpfBootstrap.setString(RUNTIME, "javaPortOption", javaPort.getString());
-        NmpfBootstrap.setString(RUNTIME, "otherServicesOption", otherServices.getString());
+        NmpfBootstrap.call(RUNTIME, "setAdditionalPortsFromText",
+                new Class<?>[] { String.class }, otherServices.getString());
+        NmpfBootstrap.call(RUNTIME, "saveClientOptions", new Class<?>[0]);
     }
 }

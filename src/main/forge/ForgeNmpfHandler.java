@@ -8,12 +8,15 @@ import java.util.function.Consumer;
 
 /** Reflective lifecycle bridge for the Forge 1.8 through current Forge generations. */
 public final class ForgeNmpfHandler {
+    private Object modernEnabledValue;
     private Object modernHideWanIpValue;
     private Object modernClosePortsOnStopValue;
     private Object modernGatewayValue;
     private Object modernProtocolValue;
     private Object modernJavaPortValue;
-    private Object modernOtherServicesValue;
+    private final Object[] modernServicePortValues = new Object[25];
+    private Object modernMotdLine1Value;
+    private Object modernMotdLine2Value;
     private boolean legacyFml;
 
     private static final String[] SERVER_EVENT_CLASS_PREFIXES={
@@ -65,6 +68,8 @@ public final class ForgeNmpfHandler {
             Object builder = builderType.getConstructor().newInstance();
             Method defineBoolean = builderType.getMethod("define", String.class, boolean.class);
             Method defineString = builderType.getMethod("define", String.class, String.class);
+            modernEnabledValue = defineBoolean.invoke(builder, "enabled",
+                    NmpfBootstrap.getBoolean(runtime, "enabledOption"));
             modernHideWanIpValue = defineBoolean.invoke(builder, "hideWanIp",
                     NmpfBootstrap.getBoolean(runtime, "hideWanIp"));
             modernClosePortsOnStopValue = defineBoolean.invoke(builder, "closePortsOnStop",
@@ -75,8 +80,15 @@ public final class ForgeNmpfHandler {
                     NmpfBootstrap.getString(runtime, "protocolOption"));
             modernJavaPortValue = defineString.invoke(builder, "javaPort",
                     NmpfBootstrap.getString(runtime, "javaPortOption"));
-            modernOtherServicesValue = defineString.invoke(builder, "otherServices",
-                    NmpfBootstrap.getString(runtime, "otherServicesOption"));
+            for (int i=0;i<modernServicePortValues.length;i++) {
+                String initial=String.valueOf(NmpfBootstrap.call(runtime,"getServicePortOption",
+                        new Class<?>[] { int.class },i));
+                modernServicePortValues[i]=defineString.invoke(builder,"additionalPort"+(i+1),initial);
+            }
+            modernMotdLine1Value=defineString.invoke(builder,"motdLine1",
+                    NmpfBootstrap.getString(runtime,"motdLine1Option"));
+            modernMotdLine2Value=defineString.invoke(builder,"motdLine2",
+                    NmpfBootstrap.getString(runtime,"motdLine2Option"));
             Object clientSpec = builderType.getMethod("build").invoke(builder);
 
             Object context = null;
@@ -113,22 +125,30 @@ public final class ForgeNmpfHandler {
     }
 
     private void clearModernConfigValues() {
+        modernEnabledValue = null;
         modernHideWanIpValue = null;
         modernClosePortsOnStopValue = null;
         modernGatewayValue = null;
         modernProtocolValue = null;
         modernJavaPortValue = null;
-        modernOtherServicesValue = null;
+        for (int i=0;i<modernServicePortValues.length;i++) modernServicePortValues[i]=null;
+        modernMotdLine1Value = null;
+        modernMotdLine2Value = null;
     }
 
     private void applyModernClientConfig() {
         String runtime = "io.github.that1tg.nmpf.core.NmpfRuntime";
+        NmpfBootstrap.setBoolean(runtime, "enabledOption", readBooleanValue(modernEnabledValue));
         NmpfBootstrap.setBoolean(runtime, "hideWanIp", readBooleanValue(modernHideWanIpValue));
         NmpfBootstrap.setBoolean(runtime, "closePortsOnStopOption", readBooleanValue(modernClosePortsOnStopValue));
         NmpfBootstrap.setString(runtime, "gatewayOption", readStringValue(modernGatewayValue));
         NmpfBootstrap.setString(runtime, "protocolOption", readStringValue(modernProtocolValue));
         NmpfBootstrap.setString(runtime, "javaPortOption", readStringValue(modernJavaPortValue));
-        NmpfBootstrap.setString(runtime, "otherServicesOption", readStringValue(modernOtherServicesValue));
+        for (int i=0;i<modernServicePortValues.length;i++)
+            NmpfBootstrap.call(runtime,"setServicePortOption",
+                    new Class<?>[] { int.class, String.class },i,readStringValue(modernServicePortValues[i]));
+        NmpfBootstrap.setString(runtime,"motdLine1Option",readStringValue(modernMotdLine1Value));
+        NmpfBootstrap.setString(runtime,"motdLine2Option",readStringValue(modernMotdLine2Value));
         NmpfBootstrap.call(runtime, "saveClientOptions", new Class<?>[0]);
     }
 
