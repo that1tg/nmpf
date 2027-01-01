@@ -77,6 +77,26 @@ print_server_diagnostics() {
 mkdir -p "$workdir/data" "$workdir/server" "$workdir/plugins" "$workdir/mods"
 proxy_jar="$workdir/$SERVER_DIRECTORY/$(basename "${jars[0]}")"
 cp "${jars[0]}" "$proxy_jar"
+
+if [[ "$SERVER_TYPE" == "FORGE" && "$SERVER_VERSION" == "1.7.2" ]]; then
+  # Forge 1.7.2 predates the Java 8u20 Collections.sort behavior change.
+  # Its FMLInjectionAndSortingTweaker can throw ConcurrentModificationException
+  # before normal mods are loaded. Use Forge's official LegacyJavaFixer coremod
+  # for this test so the run reaches NMPF's own mod initialization.
+  fixer_jar="$workdir/mods/LegacyJavaFixer-2.0.1.jar"
+  fixer_url="https://maven.minecraftforge.net/net/minecraftforge/legacyjavafixer/2.0.1/legacyjavafixer-2.0.1.jar"
+  if ! curl --fail --location --retry 3 --retry-all-errors --silent --show-error \
+    --output "$fixer_jar" "$fixer_url"; then
+    echo "::error title=$SERVER_NAME::Could not download the pinned LegacyJavaFixer 2.0.1 compatibility coremod."
+    exit 1
+  fi
+  if [[ ! -s "$fixer_jar" ]] || ! unzip -tq "$fixer_jar" >/dev/null ||
+     ! unzip -p "$fixer_jar" META-INF/MANIFEST.MF | grep -Fq 'TweakClass: net.minecraftforge.legacyjavafixer.Tweaker'; then
+    echo "::error title=$SERVER_NAME::LegacyJavaFixer 2.0.1 is missing its expected coremod manifest or is invalid."
+    exit 1
+  fi
+  echo "::notice title=$SERVER_NAME::Using LegacyJavaFixer for Forge 1.7.2's upstream Java 8 sorting bug."
+fi
 if [[ "$SERVER_TYPE" == "BUNGEECORD" && "$SERVER_VERSION" =~ ^[0-9]+$ ]] &&
    (( SERVER_VERSION < 821 )); then
   # Early BungeeCord builds deserialize plugin.yml as a Bungee descriptor.
