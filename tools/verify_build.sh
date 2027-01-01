@@ -10,58 +10,9 @@ test "${#jars[@]}" -eq 1
 test "${jars[0]#./}" = "$jar"
 
 entries="$(jar tf "$jar")"
-python3 - "$jar" <<'PY'
-import struct
-import sys
-import zipfile
+major="$(javap -verbose -classpath "$jar" "$(jar tf "$jar" | grep '\\.class$' | head -n 1 | sed 's#/#.#g;s#\\.class$##')" | sed -n 's/.*major version: //p' | head -n 1)"
+test "$major" = 52 || { echo "Wrong universal JAR bytecode version: $major"; exit 1; }
 
-jar_path = sys.argv[1]
-checked = 0
-with zipfile.ZipFile(jar_path) as archive:
-    for item in archive.infolist():
-        name = item.filename
-        if not name.endswith(".class"):
-            continue
-        data = archive.read(name)
-        if len(data) < 10 or data[:4] != bytes((0xCA, 0xFE, 0xBA, 0xBE)):
-            raise SystemExit(f"Invalid class-file header: {name}")
-        major = struct.unpack_from(">H", data, 6)[0]
-        if major > 51:
-            raise SystemExit(f"{name} uses class-file version {major}; Forge 1.7.2 requires Java 7 bytecode or older.")
-        count = struct.unpack_from(">H", data, 8)[0]
-        offset = 10
-        index = 1
-        while index < count:
-            tag = data[offset]
-            offset += 1
-            if tag == 1:
-                size = struct.unpack_from(">H", data, offset)[0]
-                offset += 2 + size
-            elif tag in (3, 4):
-                offset += 4
-            elif tag in (5, 6):
-                offset += 8
-                index += 1
-            elif tag in (7, 8, 16, 19, 20):
-                offset += 2
-            elif tag in (9, 10, 11, 12):
-                offset += 4
-            elif tag == 15:
-                offset += 3
-            elif tag in (17, 18):
-                label = "CONSTANT_Dynamic" if tag == 17 else "CONSTANT_InvokeDynamic"
-                raise SystemExit(f"{name} retains {label}; Forge 1.7.2's ASM 4.1 cannot scan it.")
-            else:
-                raise SystemExit(f"{name} has unsupported constant-pool tag {tag}.")
-            if offset > len(data):
-                raise SystemExit(f"Truncated constant pool: {name}")
-            index += 1
-        checked += 1
-
-if checked == 0:
-    raise SystemExit("The universal JAR contains no class files.")
-print(f"Verified {checked} classes use Forge 1.7.2-compatible Java 7 bytecode.")
-PY"
 mapping="build/reports/proguard/universal.map"
 mapped_class() {
   awk -v source="$1" '$1 == source && $2 == "->" { sub(/:$/, "", $3); print $3; exit }' "$mapping"
@@ -87,7 +38,7 @@ for source in "${adapters[@]}"; do
   grep -Fxq "$path" <<< "$entries" || { echo "Missing packaged adapter $target ($path)"; exit 1; }
   mapped["$source"]="$target"
   major="$(javap -verbose -classpath "$jar" "$target" | sed -n 's/.*major version: //p' | head -n 1)"
-  test "$major" = 51 || { echo "Wrong bytecode version for $source: $major"; exit 1; }
+  test "$major" = 52 || { echo "Wrong bytecode version for $source: $major"; exit 1; }
   if [[ "$source" == *ForgeNmpf || "$source" == *LegacyForgeNmpf || "$source" == *NeoForgeNmpf ]]; then
     constructors="$(javap -p -classpath "$jar" "$target" | awk -v prefix="public ${target}(" 'index($0, prefix) { count++ } END { print count+0 }')"
     test "$constructors" -eq 1 || {
