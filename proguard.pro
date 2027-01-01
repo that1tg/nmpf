@@ -2,10 +2,10 @@
 -keepattributes RuntimeVisibleAnnotations,Signature,LocalVariableTable,LocalVariableTypeTable
 -adaptresourcefilecontents fabric.mod.json,plugin.yml,bungee.yml,velocity-plugin.json,META-INF/sponge_plugins.json
 
-# Forge 1.7.2 ships ASM 4.1, so the single universal JAR must be Java 7
-# bytecode. ProGuard desugars Java 8 lambdas/method references for that target.
--target 1.7
--dontpreverify
+# Keep the Java 8 runtime bytecode compact, then the deterministic JAR
+# compressor changes only the class-file major version 52 -> 51. ASM 4.1
+# supports Java 7 CONSTANT_InvokeDynamic; Java 8 remains the minimum runtime.
+-target 1.8
 
 # Repackage into a short, non-empty package. Velocity 3.4's legacy lambda
 # generator defines helper classes in the plugin package and rejects the default package.
