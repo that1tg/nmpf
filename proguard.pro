@@ -247,7 +247,7 @@
 -keepclassmembers class io.github.that1tg.nmpf.core.NmpfRuntime {
     public static void saveClientOptionsAndRefresh();
     public void announceConfigurationRefresh();
-    public void stopAndUnmap();
+    public int stopAndUnmap();
 }
 
 
