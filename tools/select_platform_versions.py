@@ -591,6 +591,59 @@ def paper_mc_project_versions(project: str) -> tuple[list[dict], dict | None]:
     return records, snapshot_record
 
 
+def purpur_versions() -> tuple[list[dict], dict | None]:
+    """Discover runnable Purpur builds from Purpur's official version/build API."""
+    base = "https://api.purpurmc.org/v2/purpur"
+    versions_data = fetch_json(base)
+    version_names = versions_data.get("versions", []) if isinstance(versions_data, dict) else []
+    versions = sorted(
+        {str(value) for value in version_names if is_release_id(str(value))},
+        key=numeric_version,
+    )
+    if len(versions) < 2:
+        raise RuntimeError("Purpur metadata exposes fewer than two stable Minecraft releases.")
+
+    def latest_build(version: str) -> dict | None:
+        data = fetch_json(f"{base}/{version}")
+        builds = data.get("builds", {}) if isinstance(data, dict) else {}
+        all_builds = builds.get("all", []) if isinstance(builds, dict) else []
+        build_numbers = [int(value) for value in all_builds if str(value).isdigit()]
+        if not build_numbers:
+            return None
+        build_id = str(max(build_numbers))
+        return {
+            "identity": f"{version}-build-{build_id}",
+            "version": version,
+            "build_id": build_id,
+            "server_url": f"{base}/{version}/{build_id}/download",
+            "image": java_image(version),
+            "directory": "plugins",
+        }
+
+    records = []
+    failures = []
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        futures = {pool.submit(latest_build, version): version for version in versions}
+        for future in as_completed(futures):
+            version = futures[future]
+            try:
+                record = future.result()
+                if record:
+                    records.append(record)
+                else:
+                    failures.append(version)
+            except RuntimeError:
+                failures.append(version)
+    records.sort(key=lambda item: numeric_version(item["version"]))
+    if len(records) < 4:
+        raise RuntimeError(
+            "Purpur exposes fewer than four runnable Minecraft/build combinations. "
+            + (f"Unavailable: {', '.join(failures[:8])}" if failures else "")
+        )
+    # Purpur publishes numbered builds, not a distinct snapshot channel.
+    return records, None
+
+
 def bungee_records() -> tuple[list[dict], dict | None]:
     releases = fetch_json(
         "https://api.github.com/repos/SpigotMC/BungeeCord/releases?per_page=100"
@@ -804,6 +857,9 @@ def main() -> int:
 
         paper, paper_snapshot = paper_mc_project_versions("paper")
         add("paper", "PAPER", paper, snapshot=paper_snapshot, directory="plugins")
+
+        purpur, purpur_snapshot = purpur_versions()
+        add("purpur", "PURPUR", purpur, snapshot=purpur_snapshot, directory="plugins")
 
         folia, folia_snapshot = paper_mc_project_versions("folia")
         add("folia", "FOLIA", folia, snapshot=folia_snapshot, directory="plugins")

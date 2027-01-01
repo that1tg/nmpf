@@ -10,27 +10,37 @@ NMPF discovers a compatible network gateway and creates the port mappings requir
 
 The library is bundled and relocated inside the universal JAR. **You do not need to download or install a separate library JAR.**
 
-## Supported platforms
+## Supported platforms and environments
 
-- Bukkit / Spigot: Minecraft 1.7.2+
-- Paper: Minecraft 1.7.10+
-- Folia: Minecraft 1.19.4+
-- Fabric: Minecraft 1.14+
-- Quilt: Minecraft 1.14.4+
-- Forge: Minecraft 1.7.2+
-- NeoForge: Minecraft 1.20.2+
-- Sponge: SpongeAPI 7.4.x (Minecraft 1.12.2) through current SpongeAPI releases, using API-specific entrypoints.
-- BungeeCord: current stable builds, with older successful Jenkins builds sampled for compatibility.
-- Waterfall: archived Minecraft-version streams; Waterfall is end-of-life.
-- Velocity: 3.4.0+
+NMPF ships one universal JAR. Platform support is bounded by the platform's published API/loader and by the entrypoints included in that JAR; a platform is not claimed for game versions that predate the platform itself.
+
+| Platform | Supported Minecraft/platform range | Environment |
+|---|---|---|
+| Bukkit | Bukkit API versions supported by the shared Bukkit adapter; exercised through Spigot/Paper-family servers | Server |
+| Spigot | Minecraft 1.7.10+ (1.7.2 is excluded because its bundled launcher exits before mod loading in the current CI runtime) | Server |
+| Paper | Minecraft 1.7.10+ | Server |
+| Purpur | Published Purpur releases compatible with the Bukkit adapter | Server |
+| Folia | Minecraft 1.19.4+ | Server |
+| Fabric | Minecraft 1.14+ where a server loader profile is published | Both |
+| Quilt | Minecraft 1.14.4+ where a server loader profile is published | Both |
+| Forge | Minecraft 1.7.10+ where the legacy or modern Forge entrypoint is published; Forge 1.8–1.12 is not currently claimed | Both |
+| NeoForge | Minecraft 1.20.2+ where NeoForge publishes a compatible release | Both |
+| Sponge | SpongeAPI 7.4.x (Minecraft 1.12.2) through supported SpongeAPI releases, using API-specific entrypoints | Server |
+| BungeeCord | Published stable builds supported by its plugin API | Server |
+| Waterfall | Published archived builds supported by its BungeeCord-compatible API; end-of-life | Server |
+| Velocity | Published releases compatible with the Velocity 3.4 API baseline | Server |
+
+“Both” means the universal JAR includes client and dedicated-server entrypoint paths. Bukkit-family, Sponge, and proxy adapters are server-side only. Client-side support does not imply every loader/game combination exists: the matrix only selects combinations for which upstream publishes a usable loader/server profile.
 
 ## Verified server versions
 
-The integration matrix is selected dynamically from each platform's upstream release metadata on every push, pull request, manual run, and weekly scheduled run. Each platform receives **two randomly selected recommended/stable releases**, its **latest release**, and its **earliest NMPF-supported release**. A **newest snapshot** job is added when the upstream platform publishes one.
+The integration matrix is selected dynamically from upstream release metadata on every push, pull request, manual run, and weekly scheduled run. Each matrix platform receives **two randomly selected recommended/stable releases**, its **latest release**, and its **earliest supported release**. A **newest snapshot** job is added only when upstream metadata publishes a runnable snapshot.
 
-The selector respects NMPF's declared compatibility floors and metadata channels. Fabric and Quilt use stable game releases paired with published stable loader versions; Forge uses its recommended promotion channel plus the legacy Forge 1.7.10 entrypoint (1.7.2's bundled launcher exits before mod loading in the current CI runtime); Paper, Folia, Velocity, and Waterfall use PaperMC's stable build channel; Sponge uses its latest recommended SpongeVanilla build; BungeeCord uses stable GitHub releases; and Spigot uses its official version index with source builds for versions no longer available from download mirrors.
+The matrix exercises Spigot (the shared Bukkit adapter), Paper, Purpur, Folia, Fabric, Quilt, Forge, NeoForge, Sponge, BungeeCord, Waterfall, and Velocity. Purpur builds are selected from Purpur's official version/build API. Bukkit is an API compatibility target rather than a separate server distribution, so it is covered through the Spigot/Paper/Purpur server family rather than by inventing independent Bukkit server binaries.
 
-Snapshot jobs are optional and are emitted only when the relevant upstream metadata identifies a snapshot. The Minecraft and proxy lifecycle checks remain in one combined `minecraft-integration` matrix job.
+Fabric and Quilt selections require an actual server installer profile; Forge uses its recommended promotion channel plus the legacy Forge 1.7.10 entrypoint; Paper, Folia, Velocity, and Waterfall use PaperMC's stable build metadata; Sponge uses recommended SpongeVanilla builds; BungeeCord uses stable GitHub releases; and Spigot uses its official version index with source builds for older revisions.
+
+Minecraft version identifiers are discovered dynamically, including future numeric version families. Unreleased versions are not reported as verified until upstream publishes a runnable release and CI completes. Runtime Java selection follows the currently known Minecraft Java-baseline transitions and is covered by regression tests for legacy, modern, snapshot, and future-style identifiers. The workflow remains a single combined `minecraft-integration` matrix job, with workers allowed to run concurrently subject to GitHub's runner limits.
 
 ## Features
 

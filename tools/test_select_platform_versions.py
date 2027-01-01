@@ -29,6 +29,17 @@ def release_records():
 
 
 class SelectPlatformTests(unittest.TestCase):
+    def test_future_minecraft_version_families_are_not_rejected(self):
+        self.assertEqual(
+            selector.java_image("27.1"),
+            "itzg/minecraft-server:java25",
+        )
+        self.assertEqual(
+            selector.java_image("26.4-snapshot-10"),
+            "itzg/minecraft-server:java25",
+        )
+        self.assertTrue(selector.version_at_least("27.1", "1.7.10"))
+
     def test_legacy_forge_uses_java8_with_nashorn(self):
         for version in ("1.13.2", "1.14.4", "1.15.2", "1.16.5"):
             with self.subTest(version=version):
@@ -181,6 +192,29 @@ class SelectPlatformTests(unittest.TestCase):
         self.assertEqual(versions["1.20.5"]["quilt_loader_version"], "0.30.1")
         self.assertEqual(snapshot["version"], "26.4-snapshot-9")
         self.assertEqual(snapshot["quilt_loader_version"], "0.30.2")
+
+    def test_purpur_uses_official_build_metadata_and_download_url(self):
+        base = "https://api.purpurmc.org/v2/purpur"
+
+        def fake_fetch_json(url):
+            if url == base:
+                return {"versions": ["1.20.1", "1.20.2", "1.20.3", "1.20.4", "invalid"]}
+            if url.startswith(base + "/"):
+                return {"builds": {"all": [1, 2, 7]}}
+            raise AssertionError(f"Unexpected Purpur metadata URL: {url}")
+
+        with patch.object(selector, "fetch_json", side_effect=fake_fetch_json):
+            records, snapshot = selector.purpur_versions()
+
+        self.assertEqual([row["version"] for row in records], [
+            "1.20.1", "1.20.2", "1.20.3", "1.20.4"
+        ])
+        self.assertEqual(records[-1]["build_id"], "7")
+        self.assertEqual(
+            records[-1]["server_url"],
+            base + "/1.20.4/7/download",
+        )
+        self.assertIsNone(snapshot)
 
     def test_external_latest_release_does_not_reduce_random_recommended_pool(self):
         records = release_records()[:3]
