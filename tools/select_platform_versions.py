@@ -501,7 +501,11 @@ def apply_minecraft_java_metadata(matrix: list[dict]) -> None:
 
         # Quilt's installer requires Java 17, even when the old game itself
         # advertises Java 8 as its runtime baseline.
-        if row.get("type") == "QUILT" and row["image"].endswith(":java8"):
+        if row.get("type") == "QUILT" and (
+            row["image"].endswith(":java8") or row["image"].endswith(":java16")
+        ):
+            # The Quilt installer itself needs Java 17, even for Minecraft
+            # versions whose vanilla runtime metadata specifies Java 8 or 16.
             row["image"] = "itzg/minecraft-server:java17"
 
         # Forge 1.16.3-1.16.5 is affected by a JDK 8u321+ internal API
