@@ -23,7 +23,7 @@ with zipfile.ZipFile(jar_path) as archive:
         if not name.endswith(".class"):
             continue
         data = archive.read(name)
-        if len(data) < 10 or data[:4] != b"\\xca\\xfe\\xba\\xbe":
+        if len(data) < 10 or data[:4] != bytes((0xCA, 0xFE, 0xBA, 0xBE)):
             raise SystemExit(f"Invalid class-file header: {name}")
         major = struct.unpack_from(">H", data, 6)[0]
         if major > 51:
