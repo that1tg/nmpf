@@ -99,7 +99,7 @@ public class NmpfConfigScreenTest {
                         .getBytes(StandardCharsets.UTF_8));
         NmpfConfigScreen.create(parent, "net.minecraft.text.Text");
         entries = ConfigBuilder.lastCreated.category.entries;
-        assertEquals("25567", stringEntry(entries, "Java port").initialValue);
+        assertEquals("25567", stringEntry(entries, "Listen port").initialValue);
         assertEquals("Disk MOTD", stringEntry(entries, "MOTD line 1").initialValue);
         assertEquals("", stringEntry(entries, "MOTD line 2 (blank keeps NMPF footer)").initialValue);
         assertEquals("Disk MOTD\n§7This instance uses NMPF", NmpfRuntime.effectiveMotd());
