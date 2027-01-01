@@ -102,7 +102,7 @@ public class NmpfConfigScreenTest {
         assertEquals("25567", stringEntry(entries, "Java port").initialValue);
         assertEquals("Disk MOTD", stringEntry(entries, "MOTD line 1").initialValue);
         assertEquals("", stringEntry(entries, "MOTD line 2 (blank keeps NMPF footer)").initialValue);
-        assertEquals("§7This instance uses NMPF\nDisk MOTD", NmpfRuntime.effectiveMotd());
+        assertEquals("Disk MOTD\n§7This instance uses NMPF", NmpfRuntime.effectiveMotd());
     }
 
     @Test public void preservesAdditionalPortsBeyondTheTwentyFiveGuiFields() throws Exception {
