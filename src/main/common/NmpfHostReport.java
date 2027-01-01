@@ -99,10 +99,10 @@ final class NmpfHostReport {
                 .replace("LAN IP:", "\u00a7bLAN IP:\u00a77");
     }
 
-    static void configureMotd(Object server, int port, String motd, Logger log) {
+    static void configureMotd(Object server, int port, String motdText, Logger log) {
         if (server == null || port < 1 || port > 65535) return;
-        String configuredMotd = motd == null || motd.trim().isEmpty()
-                ? "A Minecraft Server\n\u00a7bTHIS PLUGIN USES NMPF" : motd;
+        String configuredMotd = motdText == null || motdText.trim().isEmpty()
+                ? "A Minecraft Server\n\u00a7bTHIS PLUGIN USES NMPF" : motdText;
         try {
             boolean motdApplied = false;
             for (Method method : server.getClass().getMethods()) {
