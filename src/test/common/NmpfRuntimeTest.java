@@ -282,6 +282,106 @@ public class NmpfRuntimeTest {
         }
     }
 
+
+    @Test public void mapsJavaAndAdditionalPortsConcurrently() throws Exception {
+        final DatagramSocket gateway;
+        try {
+            gateway = new DatagramSocket(5351, InetAddress.getByName("127.0.0.1"));
+        } catch (Exception unavailable) {
+            Assume.assumeNoException("UDP port 5351 is unavailable for the isolated gateway test", unavailable);
+            return;
+        }
+        gateway.setSoTimeout(200);
+        final ServerSocket localServer = new ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"));
+        final CountDownLatch allMappingRequestsReceived = new CountDownLatch(1);
+        final CountDownLatch allMappingsCompleted = new CountDownLatch(3);
+        final List<DatagramPacket> initial = new ArrayList<DatagramPacket>();
+        Thread router = new Thread(() -> {
+            while (!gateway.isClosed()) {
+                try {
+                    byte[] request = new byte[32];
+                    DatagramPacket incoming = new DatagramPacket(request, request.length);
+                    gateway.receive(incoming);
+                    long lifetime = (long)(request[8] & 255) << 24
+                            | (long)(request[9] & 255) << 16
+                            | (long)(request[10] & 255) << 8 | request[11] & 255L;
+                    if (lifetime > 0) {
+                        synchronized (initial) {
+                            if (initial.size() < 3) {
+                                initial.add(incoming);
+                                if (initial.size() == 3) {
+                                    for (DatagramPacket packet : initial) respondNatPmp(gateway, packet);
+                                    allMappingRequestsReceived.countDown();
+                                }
+                            } else {
+                                respondNatPmp(gateway, incoming);
+                            }
+                        }
+                    } else {
+                        respondNatPmp(gateway, incoming);
+                    }
+                } catch (SocketTimeoutException ignored) {
+                } catch (Exception closed) {
+                    if (!gateway.isClosed()) throw new RuntimeException(closed);
+                }
+            }
+        }, "NMPF-parallel-test-router");
+        router.setDaemon(true);
+        router.start();
+
+        Path directory = temporary.newFolder().toPath();
+        Files.write(directory.resolve("config.txt"), java.util.Arrays.asList(
+                "nmpf-enabled: true",
+                "close-ports-on-stop: true",
+                "gateway: 127.0.0.1",
+                "protocol: natpmp",
+                "ports:",
+                "  java: '" + localServer.getLocalPort() + "'",
+                "  tcp: ''",
+                "  udp: '19132,24454'"), StandardCharsets.UTF_8);
+        List<String> messages = Collections.synchronizedList(new ArrayList<String>());
+        NmpfRuntime runtime = new NmpfRuntime(directory, logger(message -> {
+            messages.add(message);
+            if (message.startsWith("Mapped ")) allMappingsCompleted.countDown();
+        }));
+        try {
+            runtime.start();
+            assertTrue("all three independent mappings should be sent concurrently",
+                    allMappingRequestsReceived.await(1500, TimeUnit.MILLISECONDS));
+            assertTrue("all parallel NAT-PMP mappings should complete",
+                    allMappingsCompleted.await(4, TimeUnit.SECONDS));
+        } finally {
+            runtime.stop();
+            gateway.close();
+            localServer.close();
+            router.join(1000);
+        }
+    }
+
+    private static void respondNatPmp(DatagramSocket gateway, DatagramPacket incoming) throws Exception {
+        byte[] request = incoming.getData();
+        int operation = request[1] & 255;
+        int internalPort = (request[4] & 255) << 8 | request[5] & 255;
+        int requestedExternal = (request[6] & 255) << 8 | request[7] & 255;
+        long requestedLifetime = (long)(request[8] & 255) << 24
+                | (long)(request[9] & 255) << 16
+                | (long)(request[10] & 255) << 8 | request[11] & 255L;
+        int externalPort = requestedLifetime == 0 ? requestedExternal : internalPort + 1;
+        long lifetime = requestedLifetime == 0 ? 0 : 3600;
+        byte[] response = new byte[16];
+        response[1] = (byte)(128 + operation);
+        response[8] = (byte)(internalPort >>> 8);
+        response[9] = (byte)internalPort;
+        response[10] = (byte)(externalPort >>> 8);
+        response[11] = (byte)externalPort;
+        response[12] = (byte)(lifetime >>> 24);
+        response[13] = (byte)(lifetime >>> 16);
+        response[14] = (byte)(lifetime >>> 8);
+        response[15] = (byte)lifetime;
+        gateway.send(new DatagramPacket(response, response.length,
+                incoming.getAddress(), incoming.getPort()));
+    }
+
     private static Logger logger(Consumer<String> consumer) {
         return new Logger("NMPF-test", null) {
             @Override public void info(String message) { consumer.accept(message); }

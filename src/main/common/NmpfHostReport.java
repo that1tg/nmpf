@@ -77,12 +77,41 @@ final class NmpfHostReport {
     }
 
     static List<String> formatLoading(List<String> targets) {
-        List<String> lines = new ArrayList<String>();
-        lines.add("[NMPF] State Loading...");
+        String line = "[NMPF] State Loading...";
         if (targets == null || targets.isEmpty())
-            lines.add("[NMPF] Ports: no ports are configured.");
+            line += " No ports are configured.";
         else
-            lines.add("[NMPF] Preparing to open: " + joinSimple(targets) + ".");
+            line += " Preparing to open: " + joinSimple(targets) + ".";
+        return java.util.Collections.singletonList(line);
+    }
+
+    static void publishMappingDetails(Object server, List<NmpfRuntime.PortAttempt> attempts, Logger log) {
+        publishLines(server, formatMappingDetails(attempts), log);
+    }
+
+    static List<String> formatMappingDetails(List<NmpfRuntime.PortAttempt> attempts) {
+        List<String> lines = new ArrayList<String>();
+        if (attempts == null || attempts.isEmpty()) return lines;
+        final int maxLength = 300;
+        String normalPrefix = "[NMPF] Protocol attempts: ";
+        String continuedPrefix = "[NMPF] Protocol attempts continued: ";
+        String currentPrefix = normalPrefix;
+        StringBuilder line = new StringBuilder(currentPrefix);
+        for (NmpfRuntime.PortAttempt attempt : attempts) {
+            String trace = attempt.mappingTrace == null || attempt.mappingTrace.isEmpty()
+                    ? "not attempted" : attempt.mappingTrace;
+            String entry = attempt.mappingLabel() + ": " + trace;
+            int extra = entry.length() + (line.length() == currentPrefix.length() ? 0 : 2);
+            if (line.length() > currentPrefix.length() && line.length() + extra > maxLength) {
+                lines.add(line.append('.').toString());
+                currentPrefix = continuedPrefix;
+                line = new StringBuilder(currentPrefix);
+                extra = entry.length();
+            }
+            if (line.length() > currentPrefix.length()) line.append(", ");
+            line.append(entry);
+        }
+        if (line.length() > currentPrefix.length()) lines.add(line.append('.').toString());
         return lines;
     }
 
@@ -91,9 +120,9 @@ final class NmpfHostReport {
     }
 
     static void publishOpening(Object server, List<NmpfRuntime.PortAttempt> attempts, Logger log) {
-        publishLines(server, java.util.Arrays.asList(
-                formatPortSummary(attempts),
-                "[NMPF] State Ready."), log);
+        String summary = formatPortSummary(attempts);
+        if (summary.endsWith(".")) summary = summary.substring(0, summary.length() - 1);
+        publishLines(server, java.util.Collections.singletonList(summary + "; State Ready."), log);
     }
 
     static void publishChecking(Object server, List<NmpfRuntime.PortAttempt> attempts, Logger log) {
@@ -380,16 +409,16 @@ final class NmpfHostReport {
     }
 
     static void publishFinal(Object server, List<PortStatus> statuses, boolean hideWanIp, Logger log) {
-        List<String> lines = new ArrayList<String>();
-        lines.add(formatWanState(statuses));
+        String summary = formatWanState(statuses);
+        if (summary.endsWith(".")) summary = summary.substring(0, summary.length() - 1);
         int listenPort = 25565;
         try { listenPort = Integer.parseInt(NmpfRuntime.javaPortOption); } catch (Exception ignored) {}
         String lanHost = localAddress();
         if (lanHost.indexOf(':') >= 0 && !lanHost.startsWith("[")) lanHost = "[" + lanHost + "]";
-        lines.add("[NMPF] Joinable addresses:");
-        lines.add("[NMPF] LAN: " + lanHost + ":" + listenPort + " (click to copy)");
+        StringBuilder line = new StringBuilder(summary)
+                .append("; Joinable addresses: LAN ").append(lanHost).append(':').append(listenPort);
         if (hideWanIp) {
-            lines.add("[NMPF] WAN address hidden because Hide WAN IP is enabled.");
+            line.append("; WAN hidden");
         } else {
             String javaAddress = null;
             for (PortStatus status : statuses) {
@@ -400,9 +429,9 @@ final class NmpfHostReport {
                 if (address == null || address.isAnyLocalAddress()) continue;
                 javaAddress = formatAddress(address, mapped.result.getExternalPort(), TransportProtocol.TCP);
             }
-            lines.add(addressLine("WAN", javaAddress));
+            line.append("; WAN ").append(javaAddress == null ? "No public address verified" : javaAddress);
         }
-        publishLines(server, lines, log);
+        publishLines(server, java.util.Collections.singletonList(line.append('.').toString()), log);
     }
 
     static String formatPortSummary(List<NmpfRuntime.PortAttempt> attempts) {

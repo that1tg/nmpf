@@ -457,6 +457,7 @@ public final class NmpfRuntime {
     private volatile boolean stopped;
     private volatile boolean forceCloseOnStop;
     private ScheduledExecutorService executor;
+    private ExecutorService mappingExecutor;
     private Thread shutdownHook, networkThread, cleanupThread;
     private volatile Thread statusThread;
 
@@ -497,9 +498,22 @@ public final class NmpfRuntime {
             networkThread = thread;
             return thread;
         });
+        int configuredMappings = otherServices.size() + (javaPort > 0 ? 1 : 0);
+        int mapperCount = Math.max(1, Math.min(8, configuredMappings));
+        java.util.concurrent.atomic.AtomicInteger mapperIds = new java.util.concurrent.atomic.AtomicInteger();
+        ExecutorService mapper = Executors.newFixedThreadPool(mapperCount, task -> {
+            Thread thread = new Thread(task, "NMPF-Port-Mapper-" + mapperIds.incrementAndGet());
+            thread.setDaemon(true);
+            return thread;
+        });
         synchronized (this) {
-            if (stopped) { service.shutdownNow(); return; }
+            if (stopped) {
+                service.shutdownNow();
+                mapper.shutdownNow();
+                return;
+            }
             executor = service;
+            mappingExecutor = mapper;
         }
         try {
             shutdownHook = new Thread(this::stop, "NMPF-Shutdown");
@@ -519,10 +533,9 @@ public final class NmpfRuntime {
         }
     }
 
-    /** Notify the active host before mappings are removed for a config refresh. */
+    /** Log the refresh without putting a message ahead of the next Loading state. */
     public void announceConfigurationRefresh() {
-        NmpfHostReport.publishProgress(reportServer,
-                "[NMPF] Configuration saved; refreshing port mappings and server MOTD.", log);
+        writeLog(0, "[NMPF] Configuration saved; refreshing port mappings and server MOTD.");
     }
 
     /** Force-remove mappings when refreshing settings, even if normal shutdown cleanup is disabled. */
@@ -533,6 +546,7 @@ public final class NmpfRuntime {
 
     public void stop() {
         ScheduledExecutorService service;
+        ExecutorService mapper;
         boolean interrupted = false;
         synchronized (this) {
             if (stopped) {
@@ -549,6 +563,8 @@ public final class NmpfRuntime {
             cleanupThread = Thread.currentThread();
             service = executor;
             executor = null;
+            mapper = mappingExecutor;
+            mappingExecutor = null;
         }
         try {
             shutdownLog("Shutdown requested.");
@@ -556,20 +572,25 @@ public final class NmpfRuntime {
                 try { Runtime.getRuntime().removeShutdownHook(shutdownHook); }
                 catch (RuntimeException ignored) {}
             }
-            if (service != null) {
-                service.shutdown();
-                if (Thread.currentThread() != networkThread) try {
-                    if (!service.awaitTermination(5, TimeUnit.SECONDS)) {
-                        shutdownLog("Network worker exceeded the shutdown window; interrupting it.");
-                        service.shutdownNow();
-                        if (!service.awaitTermination(10, TimeUnit.SECONDS))
-                            shutdownLog("Network worker did not terminate after interruption; late mapping results remain guarded by the shutdown path.");
-                    }
-                } catch (InterruptedException e) {
-                    interrupted = true;
-                    service.shutdownNow();
-                }
+            if (mapper != null) mapper.shutdownNow();
+            if (service != null) service.shutdownNow();
+
+            if (service != null && Thread.currentThread() != networkThread) try {
+                if (!service.awaitTermination(10, TimeUnit.SECONDS))
+                    shutdownLog("Network worker did not terminate; late mapping results remain guarded by the shutdown path.");
+            } catch (InterruptedException e) {
+                interrupted = true;
+                service.shutdownNow();
             }
+            if (mapper != null
+                    && !Thread.currentThread().getName().startsWith("NMPF-Port-Mapper-")) try {
+                if (!mapper.awaitTermination(10, TimeUnit.SECONDS))
+                    shutdownLog("Some mapping workers did not terminate; late mapping results remain guarded by the shutdown path.");
+            } catch (InterruptedException e) {
+                interrupted = true;
+                mapper.shutdownNow();
+            }
+
             List<MappedPort> remaining;
             synchronized (this) {
                 remaining = mappings;
@@ -648,74 +669,123 @@ public final class NmpfRuntime {
     private void mapConfiguredPorts() {
         List<PortAttempt> attempts = new ArrayList<PortAttempt>();
         List<PortAttempt> gameAttempts = new ArrayList<PortAttempt>();
+        List<MappingTask> pending = new ArrayList<MappingTask>();
         try {
             if (stopped) return;
-            boolean integrated = isIntegratedServer();
-            boolean integratedHostReady = !integrated || awaitIntegratedHost();
-            if (!integratedHostReady && !stopped && javaPort > 0) {
-                PortMappingRequest request = PortMappingRequest.of(javaPort, TransportProtocol.TCP, "NMPF Java");
-                PortAttempt failed = new PortAttempt(request, null,
-                        "Timed out waiting for the integrated-server host to join.",
-                        PortAttempt.Endpoint.JAVA, "Java");
-                attempts.add(failed);
-                gameAttempts.add(failed);
-            }
-
-            NmpfHostReport.publishStarting(reportServer, log);
+            // First in-game message: deliver before readiness checks or router traffic.
             NmpfHostReport.publishLoading(reportServer, configuredPortLabels(), log);
             if (stopped) return;
 
+            boolean integrated = isIntegratedServer();
+            boolean integratedHostReady = !integrated || awaitIntegratedHost();
             if (integrated && !integratedHostReady) {
-                NmpfHostReport.publishProgress(reportServer,
-                        "[NMPF] FAILED to prepare the integrated server listener; no router ports were opened.", log);
-                return;
-            }
+                if (!stopped && javaPort > 0) {
+                    PortMappingRequest request = PortMappingRequest.of(
+                            javaPort, TransportProtocol.TCP, "NMPF Java");
+                    PortAttempt failed = new PortAttempt(request, null,
+                            "Timed out waiting for the integrated-server host to join.",
+                            PortAttempt.Endpoint.JAVA, "Java",
+                            "not attempted (integrated server was not ready)");
+                    attempts.add(failed);
+                    gameAttempts.add(failed);
+                }
+                writeLog(2, "Integrated server was not ready; no router mappings were attempted.");
+            } else {
+                if (javaPort > 0) {
+                    int internalPort = integrated ? openIntegratedServer(javaPort) : dedicatedServerPort(javaPort);
+                    if (internalPort < 1) {
+                        PortMappingRequest request = PortMappingRequest.of(
+                                javaPort, TransportProtocol.TCP, "NMPF Java");
+                        PortAttempt failed = new PortAttempt(request, null,
+                                integrated ? "Integrated server could not open its Java listener"
+                                        : "No local Java TCP listener is available on port " + javaPort,
+                                PortAttempt.Endpoint.JAVA, "Java",
+                                "not attempted (local Java listener unavailable)");
+                        attempts.add(failed);
+                        gameAttempts.add(failed);
+                        writeLog(2, "Could not prepare Java TCP " + javaPort
+                                + "; skipping its router mapping.");
+                    } else if (!integrated && !awaitTcpListener(internalPort, 6000L)) {
+                        PortMappingRequest request = PortMappingRequest.of(
+                                internalPort, TransportProtocol.TCP, "NMPF Java");
+                        if (javaPort != internalPort) request = request.withExternalPort(javaPort);
+                        PortAttempt failed = new PortAttempt(request, null,
+                                "No local Minecraft TCP listener accepted connections on " + internalPort
+                                        + "; a router mapping alone cannot make the server reachable.",
+                                PortAttempt.Endpoint.JAVA, "Java",
+                                "not attempted (local Minecraft listener unavailable)");
+                        attempts.add(failed);
+                        gameAttempts.add(failed);
+                        writeLog(2, failed.failure);
+                    } else {
+                        if (!integrated) configureServerMotd(internalPort);
+                        PortMappingRequest request = PortMappingRequest.of(
+                                internalPort, TransportProtocol.TCP, "NMPF Java");
+                        if (javaPort != internalPort) request = request.withExternalPort(javaPort);
+                        MappingTask task = queueMapping(request, PortAttempt.Endpoint.JAVA, "Java", true);
+                        if (task != null) pending.add(task);
+                    }
+                }
 
-            if (javaPort > 0) {
-                int internalPort = integrated ? openIntegratedServer(javaPort) : dedicatedServerPort(javaPort);
-                if (internalPort < 1) {
-                    PortMappingRequest request = PortMappingRequest.of(javaPort, TransportProtocol.TCP, "NMPF Java");
-                    PortAttempt failed = new PortAttempt(request, null,
-                            integrated ? "Integrated server could not open its Java listener"
-                                    : "No local Java TCP listener is available on port " + javaPort,
-                            PortAttempt.Endpoint.JAVA, "Java");
-                    attempts.add(failed);
-                    gameAttempts.add(failed);
-                    NmpfHostReport.publishProgress(reportServer,
-                            "[NMPF] FAILED to prepare Java TCP " + javaPort + "; skipping its router mapping.", log);
-                } else if (!integrated && !awaitTcpListener(internalPort, 6000L)) {
-                    PortMappingRequest request = PortMappingRequest.of(internalPort, TransportProtocol.TCP, "NMPF Java");
-                    if (javaPort != internalPort) request = request.withExternalPort(javaPort);
-                    PortAttempt failed = new PortAttempt(request, null,
-                            "No local Minecraft TCP listener accepted connections on " + internalPort
-                                    + "; a router mapping alone cannot make the server reachable.",
-                            PortAttempt.Endpoint.JAVA, "Java");
-                    attempts.add(failed);
-                    gameAttempts.add(failed);
-                    writeLog(2, failed.failure);
-                    NmpfHostReport.publishProgress(reportServer,
-                            "[NMPF] FAILED to find the local Java TCP listener on " + internalPort
-                                    + "; skipping its router mapping.", log);
-                } else {
-                    if (!integrated) configureServerMotd(internalPort);
-                    PortAttempt javaAttempt = map(internalPort, javaPort, TransportProtocol.TCP,
-                            PortAttempt.Endpoint.JAVA, "Java");
-                    attempts.add(javaAttempt);
-                    gameAttempts.add(javaAttempt);
+                // Queue all independent service requests before waiting on any one port.
+                for (ServicePort service : otherServices) {
+                    if (stopped) break;
+                    String description = "NMPF " + service.protocol.name() + " " + service.port;
+                    if (description.length() > 64) description = description.substring(0, 64);
+                    PortMappingRequest request = PortMappingRequest.of(
+                            service.port, service.protocol, description);
+                    MappingTask task = queueMapping(request, PortAttempt.Endpoint.OTHER, "Service", false);
+                    if (task != null) pending.add(task);
+                }
+
+                // Collect in config order so the aggregated report is deterministic.
+                for (MappingTask task : pending) {
+                    if (stopped) {
+                        cancelPending(pending);
+                        break;
+                    }
+                    try {
+                        PortAttempt attempt = task.future.get();
+                        attempts.add(attempt);
+                        if (task.gameEndpoint) gameAttempts.add(attempt);
+                    } catch (InterruptedException interrupted) {
+                        cancelPending(pending);
+                        Thread.currentThread().interrupt();
+                        break;
+                    } catch (ExecutionException | CancellationException failure) {
+                        PortAttempt attempt = new PortAttempt(task.request, null, message(failure),
+                                task.endpoint, task.serviceName, "mapping task did not complete");
+                        attempts.add(attempt);
+                        if (task.gameEndpoint) gameAttempts.add(attempt);
+                    }
                 }
             }
-            for (ServicePort service : otherServices) {
-                if (stopped) break;
-                attempts.add(map(service.port, service.port, service.protocol,
-                        PortAttempt.Endpoint.OTHER, "Service"));
-            }
+        } catch (RuntimeException error) {
+            if (!stopped) writeLog(2, "Port mapping startup failed: " + message(error));
         } finally {
             writeLog(0, "Port mapping attempts finished.");
             if (!stopped) {
+                NmpfHostReport.publishMappingDetails(reportServer, attempts, log);
                 NmpfHostReport.publishOpening(reportServer, attempts, log);
                 startStatusReport(gameAttempts);
             }
         }
+    }
+
+    private MappingTask queueMapping(PortMappingRequest request, PortAttempt.Endpoint endpoint,
+                                     String serviceName, boolean gameEndpoint) {
+        synchronized (this) {
+            if (stopped) return null;
+            if (mappingExecutor == null)
+                throw new IllegalStateException("Port-mapping workers are unavailable");
+            Future<PortAttempt> future = mappingExecutor.submit(
+                    () -> map(request, endpoint, serviceName));
+            return new MappingTask(request, endpoint, serviceName, gameEndpoint, future);
+        }
+    }
+
+    private static void cancelPending(List<MappingTask> pending) {
+        for (MappingTask task : pending) task.future.cancel(true);
     }
 
     private List<String> configuredPortLabels() {
@@ -963,70 +1033,63 @@ public final class NmpfRuntime {
         worker.start();
     }
 
-    private PortAttempt map(int internalPort, int externalPort, TransportProtocol transport,
-                            PortAttempt.Endpoint endpoint, String serviceName) {
-        String description = "NMPF " + transport.name() + " " + internalPort;
-        if (description.length() > 64) description = description.substring(0, 64);
-        PortMappingRequest request = PortMappingRequest.of(internalPort, transport, description);
-        if (externalPort != internalPort) request = request.withExternalPort(externalPort);
-        try {
-            PortMappingResult result = mapWithFallback(request, endpoint);
-            MappedPort mapped = new MappedPort(request, result);
-            boolean shuttingDown;
-            synchronized (this) {
-                shuttingDown = stopped;
-                if (!shuttingDown) mappings.add(mapped);
-            }
-            if (shuttingDown) {
-                if (closeOnStop || forceCloseOnStop) unmap(mapped);
-                return new PortAttempt(request, null, "Server stopped before mapping completed", endpoint, serviceName);
-            }
-            String external = result.getExternalAddress() == null ? ""
-                    : " (external " + result.getExternalAddress().getHostAddress() + ")";
-            writeLog(0, "Mapped " + transport + " port " + externalPort
-                    + " to " + internalPort + " via " + result.getProtocol() + external + ".");
-            scheduleRenewal(mapped);
-            return new PortAttempt(request, mapped, null, endpoint, serviceName);
-        } catch (Exception error) {
-            String detail = message(error);
-            writeLog(2, "Map: " + transport + " port " + externalPort + ": " + detail);
-            return new PortAttempt(request, null, detail, endpoint, serviceName);
+    private PortAttempt map(PortMappingRequest request, PortAttempt.Endpoint endpoint,
+                            String serviceName) {
+        MappingOutcome outcome = mapWithFallback(request, endpoint);
+        if (outcome.result == null) {
+            writeLog(2, "Map: " + request.getProtocol() + " port "
+                    + request.getExternalPort() + ": " + outcome.failure);
+            return new PortAttempt(request, null, outcome.failure, endpoint, serviceName, outcome.trace);
         }
+
+        MappedPort mapped = new MappedPort(request, outcome.result);
+        boolean shuttingDown;
+        synchronized (this) {
+            shuttingDown = stopped;
+            if (!shuttingDown) mappings.add(mapped);
+        }
+        if (shuttingDown) {
+            if (closeOnStop || forceCloseOnStop) unmap(mapped);
+            return new PortAttempt(request, null, "Server stopped before mapping completed",
+                    endpoint, serviceName, outcome.trace);
+        }
+        String external = outcome.result.getExternalAddress() == null ? ""
+                : " (external " + outcome.result.getExternalAddress().getHostAddress() + ")";
+        writeLog(0, "Mapped " + request.getProtocol() + " port " + request.getExternalPort()
+                + " to " + request.getInternalPort() + " via " + outcome.result.getProtocol() + external + ".");
+        scheduleRenewal(mapped);
+        return new PortAttempt(request, mapped, null, endpoint, serviceName, outcome.trace);
     }
 
-    private PortMappingResult mapWithFallback(PortMappingRequest request, PortAttempt.Endpoint endpoint)
-            throws NmpfException {
+    private MappingOutcome mapWithFallback(PortMappingRequest request, PortAttempt.Endpoint endpoint) {
         MappingProtocol[] protocols = mappingProtocol == null
                 ? NmpfClient.automaticProtocolOrder() : new MappingProtocol[] { mappingProtocol };
         String target = (endpoint == PortAttempt.Endpoint.JAVA ? "Java " : "")
                 + request.getProtocol().name() + " " + request.getExternalPort();
         NmpfException failures = new NmpfException("No mapping protocol succeeded for " + target);
-        for (int index = 0; index < protocols.length; index++) {
+        StringBuilder trace = new StringBuilder();
+        for (MappingProtocol protocol : protocols) {
             if (stopped || Thread.currentThread().isInterrupted())
-                throw new NmpfException("Mapping cancelled for " + target);
-            MappingProtocol protocol = protocols[index];
+                return new MappingOutcome(null, trace.toString(), "Mapping cancelled for " + target);
             String name = protocolLabel(protocol);
-            NmpfHostReport.publishProgress(reportServer,
-                    "[NMPF] Trying " + name + " for " + target + ".", log);
             try {
                 PortMappingResult result = client.mapWithProtocol(request, protocol);
-                NmpfHostReport.publishProgress(reportServer,
-                        "[NMPF] OPENED " + target + " via " + name + ".", log);
-                return result;
+                appendTrace(trace, name + " OPENED");
+                return new MappingOutcome(result, trace.toString(), null);
             } catch (Exception error) {
                 if (stopped || Thread.currentThread().isInterrupted())
-                    throw new NmpfException("Mapping cancelled for " + target, error);
+                    return new MappingOutcome(null, trace.toString(), "Mapping cancelled for " + target);
                 failures.addSuppressed(error);
-                String detail = message(error);
-                if (detail.length() > 110) detail = detail.substring(0, 107) + "...";
-                String next = index + 1 < protocols.length
-                        ? "; trying " + protocolLabel(protocols[index + 1])
-                        : "; no fallback protocol remains";
-                NmpfHostReport.publishProgress(reportServer,
-                        "[NMPF] " + name + " FAILED for " + target + next + " (" + detail + ").", log);
+                appendTrace(trace, name + " FAILED");
+                writeLog(1, name + " failed for " + target + ": " + message(error));
             }
         }
-        throw failures;
+        return new MappingOutcome(null, trace.toString(), message(failures));
+    }
+
+    private static void appendTrace(StringBuilder trace, String entry) {
+        if (trace.length() > 0) trace.append(" → ");
+        trace.append(entry);
     }
 
     private static String protocolLabel(MappingProtocol protocol) {
@@ -1141,18 +1204,30 @@ public final class NmpfRuntime {
         final String failure;
         final Endpoint endpoint;
         final String serviceName;
+        final String mappingTrace;
 
         PortAttempt(PortMappingRequest request, MappedPort mapping, String failure) {
-            this(request, mapping, failure, Endpoint.OTHER, "Other service");
+            this(request, mapping, failure, Endpoint.OTHER, "Other service", "");
         }
 
         PortAttempt(PortMappingRequest request, MappedPort mapping, String failure,
                     Endpoint endpoint, String serviceName) {
+            this(request, mapping, failure, endpoint, serviceName, "");
+        }
+
+        PortAttempt(PortMappingRequest request, MappedPort mapping, String failure,
+                    Endpoint endpoint, String serviceName, String mappingTrace) {
             this.request = request;
             this.mapping = mapping;
             this.failure = failure;
             this.endpoint = endpoint == null ? Endpoint.OTHER : endpoint;
             this.serviceName = serviceName == null ? "Other service" : serviceName;
+            this.mappingTrace = mappingTrace == null ? "" : mappingTrace;
+        }
+
+        String mappingLabel() {
+            return (endpoint == Endpoint.JAVA ? "Java " : "")
+                    + request.getProtocol().name() + " " + getExternalPort();
         }
 
         boolean isOpened() { return mapping != null; }
@@ -1165,6 +1240,35 @@ public final class NmpfRuntime {
 
         int getExternalPort() {
             return mapping == null ? request.getExternalPort() : mapping.result.getExternalPort();
+        }
+    }
+
+    private static final class MappingTask {
+        final PortMappingRequest request;
+        final PortAttempt.Endpoint endpoint;
+        final String serviceName;
+        final boolean gameEndpoint;
+        final Future<PortAttempt> future;
+
+        MappingTask(PortMappingRequest request, PortAttempt.Endpoint endpoint,
+                    String serviceName, boolean gameEndpoint, Future<PortAttempt> future) {
+            this.request = request;
+            this.endpoint = endpoint;
+            this.serviceName = serviceName;
+            this.gameEndpoint = gameEndpoint;
+            this.future = future;
+        }
+    }
+
+    private static final class MappingOutcome {
+        final PortMappingResult result;
+        final String trace;
+        final String failure;
+
+        MappingOutcome(PortMappingResult result, String trace, String failure) {
+            this.result = result;
+            this.trace = trace == null ? "" : trace;
+            this.failure = failure;
         }
     }
 

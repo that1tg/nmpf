@@ -238,3 +238,14 @@
 
 # Permit package flattening and access adjustment during whole-program shrinking.
 -allowaccessmodification
+
+
+# Preserve exact reflective entry points used by the configuration-save refresh path.
+-keepclassmembers class io.github.that1tg.nmpf.bootstrap.NmpfBootstrap {
+    public static synchronized boolean refresh();
+}
+-keepclassmembers class io.github.that1tg.nmpf.core.NmpfRuntime {
+    public static void saveClientOptionsAndRefresh();
+    public void announceConfigurationRefresh();
+    public void stopAndUnmap();
+}

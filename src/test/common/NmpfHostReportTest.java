@@ -12,9 +12,8 @@ import static org.junit.Assert.*;
 
 public class NmpfHostReportTest {
     @Test public void showsLoadingStateAndConfiguredPortsBeforeMappingsStart() {
-        assertEquals(Arrays.asList(
-                        "[NMPF] State Loading...",
-                        "[NMPF] Preparing to open: Java TCP 25565, UDP 19132, TCP 8100."),
+        assertEquals(java.util.Collections.singletonList(
+                        "[NMPF] State Loading... Preparing to open: Java TCP 25565, UDP 19132, TCP 8100."),
                 NmpfHostReport.formatLoading(Arrays.asList(
                         "Java TCP 25565", "UDP 19132", "TCP 8100")));
     }
@@ -31,6 +30,20 @@ public class NmpfHostReportTest {
 
         assertEquals("[NMPF] Ports: Listen port TCP 25565, UDP 19132, UDP 24454 were opened; failed: TCP 8100.",
                 NmpfHostReport.formatPortSummary(Arrays.asList(java, geyser, voice, blueMap)));
+    }
+
+    @Test public void combinesProtocolFallbackAttemptsIntoOneChatLine() throws Exception {
+        NmpfRuntime.PortAttempt recovered = new NmpfRuntime.PortAttempt(
+                PortMappingRequest.of(19132, TransportProtocol.UDP, "NMPF"),
+                null, null, NmpfRuntime.PortAttempt.Endpoint.OTHER, "Geyser",
+                "UPnP FAILED → NAT-PMP OPENED");
+        NmpfRuntime.PortAttempt failed = new NmpfRuntime.PortAttempt(
+                PortMappingRequest.of(24454, TransportProtocol.UDP, "NMPF"),
+                null, "No mapping protocol succeeded", NmpfRuntime.PortAttempt.Endpoint.OTHER,
+                "Voice", "UPnP FAILED → NAT-PMP FAILED → PCP FAILED");
+        assertEquals(Arrays.asList(
+                        "[NMPF] Protocol attempts: UDP 19132: UPnP FAILED → NAT-PMP OPENED, UDP 24454: UPnP FAILED → NAT-PMP FAILED → PCP FAILED."),
+                NmpfHostReport.formatMappingDetails(Arrays.asList(recovered, failed)));
     }
 
     @Test public void reportsOnlyJavaWanStateAndNeverProbesAdditionalServices() throws Exception {
