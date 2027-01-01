@@ -47,19 +47,19 @@ public class NmpfConfigScreenTest {
         assertEquals("192.168.1.1", gateway.initialValue);
         ConfigBuilder.StringEntry protocol = stringEntry(entries, "Protocol");
         assertEquals("pcp", protocol.initialValue);
-        ConfigBuilder.StringEntry java = stringEntry(entries, "Java port");
+        ConfigBuilder.StringEntry java = stringEntry(entries, "Listen port");
         assertEquals("25566", java.initialValue);
 
         assertEquals("TCP 8100", stringEntry(entries,
-                "Additional port 1 (TCP 8100 or UDP 19132)").initialValue);
+                "Additional port 1 (e.g., UDP 19132 or TCP 8100).").initialValue);
         assertEquals("TCP 8123", stringEntry(entries,
-                "Additional port 2 (TCP 8100 or UDP 19132)").initialValue);
+                "Additional port 2 (e.g., UDP 19132 or TCP 8100).").initialValue);
         assertEquals("UDP 19132", stringEntry(entries,
-                "Additional port 3 (TCP 8100 or UDP 19132)").initialValue);
+                "Additional port 3 (e.g., UDP 19132 or TCP 8100).").initialValue);
         assertEquals("UDP 24454", stringEntry(entries,
-                "Additional port 4 (TCP 8100 or UDP 19132)").initialValue);
+                "Additional port 4 (e.g., UDP 19132 or TCP 8100).").initialValue);
         assertEquals("Example server", stringEntry(entries, "MOTD line 1").initialValue);
-        assertEquals("", stringEntry(entries, "MOTD line 2 (blank keeps NMPF footer)").initialValue);
+        assertEquals("", stringEntry(entries, "MOTD line 2").initialValue);
         assertFalse(booleanEntry(entries, "Hide WAN IP").initialValue);
 
         enabled.saveConsumer.accept(Boolean.FALSE);
@@ -102,7 +102,7 @@ public class NmpfConfigScreenTest {
         assertEquals("25567", stringEntry(entries, "Java port").initialValue);
         assertEquals("Disk MOTD", stringEntry(entries, "MOTD line 1").initialValue);
         assertEquals("", stringEntry(entries, "MOTD line 2 (blank keeps NMPF footer)").initialValue);
-        assertTrue(NmpfRuntime.effectiveMotd().contains("THIS PLUGIN USES NMPF"));
+        assertEquals("§7This instance uses NMPF\nDisk MOTD", NmpfRuntime.effectiveMotd());
     }
 
     @Test public void preservesAdditionalPortsBeyondTheTwentyFiveGuiFields() throws Exception {
