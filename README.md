@@ -135,7 +135,7 @@ Building requires JDK 21 and Gradle 8.10.2.
 
 The bundled NMPF classes are emitted as Java 7-compatible class files (class-file version 51) so Forge 1.7.2's ASM 4.1 scanner can inspect the same universal JAR. The runtime still requires Java 8+ APIs. Modern Fabric, Forge, NeoForge, and Velocity server versions still require Java 21 or newer because of their own platform requirements.
 
-CI verifies the universal runtime on Java 8, 11, 17, 21, 25, and 27, checks every class file is Java 7-compatible with no `invokedynamic` constants, and exercises the same universal JAR on Forge 1.7.2. SpongeAPI 7 runs on Java 8; current and experimental SpongeVanilla releases run on Java 25.
+CI verifies the universal runtime on Java 8, 11, 17, 21, 25, and 27, checks class-file version 51, rejects Java 11 `CONSTANT_Dynamic` and Java 8 static/default interface calls, and exercises the same universal JAR on Forge 1.7.2. Java 7 `invokedynamic` constants are retained for Java 8 lambda support. SpongeAPI 7 runs on Java 8; current and experimental SpongeVanilla releases run on Java 25.
 
 ```bash
 gradle build
