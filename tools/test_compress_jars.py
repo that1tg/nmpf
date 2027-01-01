@@ -38,13 +38,15 @@ class CompressionOrderingTests(unittest.TestCase):
             (SimpleNamespace(filename="a/g.class"), b"a/g.class", b"x" * 30),
             (SimpleNamespace(filename="a/j.class"), b"a/j.class", b"x" * 6),
             (SimpleNamespace(filename="a/q.class"), b"a/q.class", b"x" * 7),
+            (SimpleNamespace(filename="plugin.yml"), b"plugin.yml", b"x" * 4),
+            (SimpleNamespace(filename="bungee.yml"), b"bungee.yml", b"x" * 4),
         ]
 
         ordered = compressor.order_entries(entries)
 
         self.assertEqual(
             [entry[0].filename for entry in ordered],
-            ["a/c.class", "a/b.class", "a/j.class", "a/g.class", "a/q.class", "velocity-plugin.json", "a/e.class", "a/f.class"],
+            ["a/c.class", "a/b.class", "a/j.class", "a/g.class", "a/q.class", "velocity-plugin.json", "plugin.yml", "bungee.yml", "a/e.class", "a/f.class"],
         )
         stored_flags = [
             entry[0].filename in compressor.STORED_ENTRIES
