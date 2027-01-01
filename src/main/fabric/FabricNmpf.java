@@ -25,7 +25,7 @@ public final class FabricNmpf implements ModInitializer {
         try {
             return (FabricLoader) FabricLoader.class.getMethod("getInstance").invoke(null);
         } catch (Exception error) {
-            throw new RuntimeException(error);
+            throw new Error();
         }
     }
 
