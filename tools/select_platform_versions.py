@@ -110,6 +110,15 @@ def java_version_for_image(image: str) -> str:
     return match.group(1)
 
 
+def spigot_build_java(version: str) -> str:
+    """Return the JDK required by Spigot BuildTools, not the server runtime."""
+    # BuildTools revision 3170 for Minecraft 1.17 explicitly requires Java 16.
+    # The resulting server itself runs on Java 17, so keep image selection separate.
+    if numeric_version(version)[:2] == (1, 17):
+        return "16"
+    return java_version_for_image(java_image(version))
+
+
 def record_identity(record: dict) -> str:
     return str(record.get("identity") or record.get("version") or "")
 
@@ -222,7 +231,7 @@ def spigot_versions() -> tuple[list[dict], dict | None]:
             "identity": version,
             "version": version,
             "image": java_image(version),
-            "build_java": java_version_for_image(java_image(version)),
+            "build_java": spigot_build_java(version),
             "directory": "plugins",
         }
         for version in ordered
@@ -234,7 +243,7 @@ def spigot_versions() -> tuple[list[dict], dict | None]:
             "identity": snapshot_version,
             "version": snapshot_version,
             "image": java_image(snapshot_version),
-            "build_java": java_version_for_image(java_image(snapshot_version)),
+            "build_java": spigot_build_java(snapshot_version),
             "directory": "plugins",
         }
     return records, snapshot
