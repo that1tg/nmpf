@@ -1026,7 +1026,7 @@ public final class NmpfRuntime {
         boolean isGameEndpoint() { return endpoint == Endpoint.JAVA; }
 
         String displayLabel() {
-            if (endpoint == Endpoint.JAVA) return "Java TCP " + getExternalPort();
+            if (endpoint == Endpoint.JAVA) return "Listen port TCP " + getExternalPort();
             return request.getProtocol().name() + " " + getExternalPort();
         }
 
