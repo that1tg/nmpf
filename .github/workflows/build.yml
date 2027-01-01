@@ -344,7 +344,7 @@ jobs:
           assets=(release-artifacts/*.jar)
           if (( ${#assets[@]} != 3 )); then
             echo "::error::Expected universal, Forge 1.7.2, and legacy BungeeCord JARs; found ${#assets[@]}."
-            printf '%s\\n' "${assets[@]}"
+            printf '%s\n' "${assets[@]}"
             exit 1
           fi
           tag="$GITHUB_REF_NAME"
