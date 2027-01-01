@@ -27,7 +27,7 @@ STORED_ENTRIES = {
     "a/j.class", "a/m.class", "a/n.class", "a/q.class", "a/r.class",
     "a/t.class", "a/v.class", "a/w.class", "a/z.class",
     "fabric.mod.json", "velocity-plugin.json",
-
+}
 
 def patch_classfile_version(filename, data):
     """Set Java 8 class files to major 51 for Forge 1.7.2's ASM 4.1 scanner.
