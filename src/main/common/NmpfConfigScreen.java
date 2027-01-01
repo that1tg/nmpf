@@ -37,7 +37,7 @@ public final class NmpfConfigScreen {
             addString(category, entries, text, "Protocol",
                     NmpfRuntime.protocolOption, "automatic",
                     value -> NmpfRuntime.protocolOption = value);
-            addString(category, entries, text, "Java TCP port",
+            addString(category, entries, text, "Java port",
                     NmpfRuntime.javaPortOption, "25565",
                     value -> NmpfRuntime.javaPortOption = value);
 

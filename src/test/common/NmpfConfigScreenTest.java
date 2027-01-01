@@ -47,7 +47,7 @@ public class NmpfConfigScreenTest {
         assertEquals("192.168.1.1", gateway.initialValue);
         ConfigBuilder.StringEntry protocol = stringEntry(entries, "Protocol");
         assertEquals("pcp", protocol.initialValue);
-        ConfigBuilder.StringEntry java = stringEntry(entries, "Java TCP port");
+        ConfigBuilder.StringEntry java = stringEntry(entries, "Java port");
         assertEquals("25566", java.initialValue);
 
         assertEquals("TCP 8100", stringEntry(entries,
@@ -99,7 +99,7 @@ public class NmpfConfigScreenTest {
                         .getBytes(StandardCharsets.UTF_8));
         NmpfConfigScreen.create(parent, "net.minecraft.text.Text");
         entries = ConfigBuilder.lastCreated.category.entries;
-        assertEquals("25567", stringEntry(entries, "Java TCP port").initialValue);
+        assertEquals("25567", stringEntry(entries, "Java port").initialValue);
         assertEquals("Disk MOTD", stringEntry(entries, "MOTD line 1").initialValue);
         assertEquals("", stringEntry(entries, "MOTD line 2 (blank keeps NMPF footer)").initialValue);
         assertTrue(NmpfRuntime.effectiveMotd().contains("THIS PLUGIN USES NMPF"));
