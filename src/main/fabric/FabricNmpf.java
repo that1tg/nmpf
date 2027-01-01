@@ -23,7 +23,7 @@ public final class FabricNmpf implements ModInitializer {
 
     private static FabricLoader fabricLoader() {
         try {
-            return (FabricLoader) FabricLoader.class.getMethod("getInstance").invoke(null);
+            return (FabricLoader) FabricLoader.class.getMethod("getInstance", (Class<?>[]) null).invoke(null, (Object[]) null);
         } catch (Exception error) {
             throw new Error();
         }
