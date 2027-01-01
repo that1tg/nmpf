@@ -10,11 +10,13 @@ import json
 import os
 import shutil
 import subprocess
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
 
 import minecraft_launcher_lib
+from minecraft_launcher_lib.exceptions import InvalidChecksum
 from forge_installer import read_forge_client_profile
 
 ROOT = Path.cwd()
@@ -36,6 +38,28 @@ def download(url: str, target: Path) -> None:
     request = urllib.request.Request(url, headers={"User-Agent": "NMPF-client-ci/1.0"})
     with urllib.request.urlopen(request, timeout=60) as response, target.open("wb") as output:
         shutil.copyfileobj(response, output)
+
+
+def install_vanilla_with_checksum_retry() -> None:
+    """Retry transient CDN/proxy corruption without weakening SHA-1 validation."""
+    attempts = 4
+    for attempt in range(1, attempts + 1):
+        try:
+            install_vanilla_with_checksum_retry()
+            return
+        except InvalidChecksum as error:
+            bad_file = Path(error.path)
+            bad_file.unlink(missing_ok=True)
+            if attempt == attempts:
+                raise
+            delay = 2 ** (attempt - 1)
+            print(
+                f"Checksum mismatch downloading {bad_file}; removed the invalid file "
+                f"and retrying vanilla installation in {delay}s "
+                f"(attempt {attempt + 1}/{attempts}).",
+                flush=True,
+            )
+            time.sleep(delay)
 
 
 def ensure_launcher_profiles() -> None:
