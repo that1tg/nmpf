@@ -51,7 +51,7 @@ class SelectPlatformTests(unittest.TestCase):
     def test_spigot_build_java_matches_runtime_baseline_for_other_versions(self):
         self.assertEqual(selector.spigot_build_java("1.16.5"), "8")
         self.assertEqual(selector.spigot_build_java("1.18.2"), "17")
-        self.assertEqual(selector.spigot_build_java("1.20.6"), "17")
+        self.assertEqual(selector.spigot_build_java("1.20.6"), "21")
         self.assertEqual(selector.spigot_build_java("1.21.1"), "21")
 
     def test_two_random_recommended_plus_latest_earliest_and_snapshot(self):
