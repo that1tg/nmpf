@@ -151,7 +151,8 @@
     public static volatile boolean hideWanIp;
     public static volatile boolean enabledOption;
     public static volatile java.lang.String javaPortOption;
-    public static volatile java.lang.String geyserPortOption;
+    public static volatile java.lang.String motdLine1Option;
+    public static volatile java.lang.String motdLine2Option;
     public static volatile java.lang.String otherServicesOption;
     public static volatile java.lang.String gatewayOption;
     public static volatile java.lang.String protocolOption;
