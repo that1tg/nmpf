@@ -168,8 +168,7 @@ public final class NmpfRuntime {
                 + "  tcp: '25565'\n  udp: '19132'\n").getBytes(StandardCharsets.UTF_8));
         String configuredGateway = null;
         MappingProtocol configuredProtocol = null;
-        String configuration = new String(Files.readAllBytes(config), StandardCharsets.UTF_8);
-        for (String line : configuration.split("\\r?\\n")) {
+        for (String line : Files.readAllLines(config, StandardCharsets.UTF_8)) {
             int comment = line.indexOf('#');
             String raw = (comment < 0 ? line : line.substring(0, comment)).trim();
             int colon = raw.indexOf(':');
