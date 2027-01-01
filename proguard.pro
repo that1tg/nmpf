@@ -126,9 +126,9 @@
 -keep,allowobfuscation class io.github.that1tg.nmpf.core.NmpfRuntime {
     public static volatile boolean hideWanIp;
     public static volatile boolean enabledOption;
-    public static volatile boolean enabledOption;
     public static volatile java.lang.String javaPortOption;
-    public static volatile java.lang.String geyserPortOption;
+    public static volatile java.lang.String motdLine1Option;
+    public static volatile java.lang.String motdLine2Option;
     public static volatile java.lang.String otherServicesOption;
     public static volatile java.lang.String gatewayOption;
     public static volatile java.lang.String protocolOption;
@@ -136,6 +136,9 @@
     public static synchronized void loadClientOptions(java.nio.file.Path);
     public static synchronized void migrateLegacySpecConfig(java.nio.file.Path);
     public static synchronized void saveClientOptions();
+    public static synchronized java.lang.String getServicePortOption(int);
+    public static synchronized void setServicePortOption(int,java.lang.String);
+    public static synchronized void setAdditionalPortsFromText(java.lang.String);
     public <init>(java.nio.file.Path,java.util.logging.Logger,java.lang.Object);
     public void start();
     public void stop();
@@ -156,6 +159,9 @@
     public static synchronized void loadClientOptions(java.nio.file.Path);
     public static synchronized void migrateLegacySpecConfig(java.nio.file.Path);
     public static synchronized void saveClientOptions();
+    public static synchronized java.lang.String getServicePortOption(int);
+    public static synchronized void setServicePortOption(int,java.lang.String);
+    public static synchronized void setAdditionalPortsFromText(java.lang.String);
     public void start();
     public void stop();
 }
