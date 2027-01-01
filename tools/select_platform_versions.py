@@ -92,6 +92,8 @@ def java_image(version: str, proxy: bool = False) -> str:
         java = "java25" if parts[0] >= 4 else "java21"
     elif parts[0] == 1 and len(parts) > 1 and parts[1] < 17:
         java = "java8"
+    elif parts[0] == 1 and len(parts) > 1 and parts[1] == 17:
+        java = "java16"
     elif parts[0] == 1 and len(parts) > 1 and (
         parts[1] < 20 or (parts[1] == 20 and len(parts) > 2 and parts[2] < 5)
     ):
@@ -478,6 +480,8 @@ def apply_minecraft_java_metadata(matrix: list[dict]) -> None:
     def image_for_major(major: int) -> str:
         if major <= 8:
             image_java = 8
+        elif major == 16:
+            image_java = 16
         elif major <= 17:
             image_java = 17
         elif major <= 21:
@@ -489,9 +493,24 @@ def apply_minecraft_java_metadata(matrix: list[dict]) -> None:
     for row in matrix:
         if row.get("type") in proxy_types:
             continue
-        major = majors.get(str(row.get("version")))
+        version = str(row.get("version", ""))
+        major = majors.get(version)
         if major is not None:
             row["image"] = image_for_major(major)
+
+        # Quilt's installer requires Java 17, even when the old game itself
+        # advertises Java 8 as its runtime baseline.
+        if row.get("type") == "QUILT" and row["image"].endswith(":java8"):
+            row["image"] = "itzg/minecraft-server:java17"
+
+        # Forge 1.16.3-1.16.5 is affected by a JDK 8u321+ internal API
+        # regression. Java 11 retains Nashorn and avoids that JDK 8 regression.
+        if (
+            row.get("type") == "FORGE"
+            and version_at_least(version, "1.16.3")
+            and not version_at_least(version, "1.16.6")
+        ):
+            row["image"] = "itzg/minecraft-server:java11"
 
 
 def minecraft_manifest() -> tuple[list[str], list[str]]:
@@ -752,7 +771,7 @@ def bungee_records() -> tuple[list[dict], dict | None]:
             "https://hub.spigotmc.org/jenkins/job/BungeeCord/219/"
             "artifact/proxy/target/BungeeCord.jar"
         ),
-        "image": "itzg/mc-proxy:java8",
+        "image": "itzg/mc-proxy:java17",
         "directory": "plugins",
         "_published": "2013-03-03T02:40:12Z",
     })

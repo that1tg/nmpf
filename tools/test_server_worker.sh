@@ -77,6 +77,22 @@ print_server_diagnostics() {
 mkdir -p "$workdir/data" "$workdir/server" "$workdir/plugins" "$workdir/mods"
 cp "${jars[0]}" "$workdir/$SERVER_DIRECTORY/$(basename "${jars[0]}")"
 
+if [[ "$SERVER_TYPE" == "FORGE" && "$SERVER_VERSION" == "1.7.2" ]]; then
+  # Forge 1.7.2's LaunchWrapper 1.9 has a known Java 8 tweaker-sort bug.
+  # LegacyJavaFixer is the upstream compatibility coremod for that launcher.
+  legacy_fixer="$workdir/mods/legacyjavafixer-1.0.jar"
+  if ! curl --fail --location --retry 3 --retry-all-errors --silent --show-error \
+    --output "$legacy_fixer" \
+    "https://files.minecraftforge.net/maven/net/minecraftforge/lex/legacyjavafixer/1.0/legacyjavafixer-1.0.jar"; then
+    echo "::error title=$SERVER_NAME::Could not download the Forge 1.7.2 LegacyJavaFixer compatibility coremod."
+    exit 1
+  fi
+  if [[ ! -s "$legacy_fixer" ]] || ! unzip -tq "$legacy_fixer" >/dev/null; then
+    echo "::error title=$SERVER_NAME::The LegacyJavaFixer artifact is empty or invalid."
+    exit 1
+  fi
+fi
+
 if ! docker image inspect "$SERVER_IMAGE" >/dev/null 2>&1; then
   image_pulled=false
   for attempt in 1 2 3 4; do
@@ -271,6 +287,11 @@ fi
 if [[ "$SERVER_TYPE" == "VELOCITY" || "$SERVER_TYPE" == "BUNGEECORD" || "$SERVER_TYPE" == "WATERFALL" ]]; then
   proxy_type="$SERVER_TYPE"
   proxy_args=()
+  proxy_jvm_args=()
+  if [[ "$SERVER_TYPE" == "BUNGEECORD" || "$SERVER_TYPE" == "WATERFALL" ]]; then
+    # Legacy Bungee/Waterfall SnakeYAML uses reflective JavaBean inspection.
+    proxy_jvm_args=(-e "JAVA_TOOL_OPTIONS=--add-opens=java.desktop/java.beans=ALL-UNNAMED")
+  fi
   case "$SERVER_TYPE" in
     VELOCITY)
       proxy_args=(-e "VELOCITY_VERSION=$SERVER_VERSION")
@@ -301,6 +322,7 @@ if [[ "$SERVER_TYPE" == "VELOCITY" || "$SERVER_TYPE" == "BUNGEECORD" || "$SERVER
   docker run -d --pull=never --name "$container" \
     -e "TYPE=$proxy_type" \
     -e ENABLE_RCON=false \
+    "${proxy_jvm_args[@]}" \
     "${proxy_args[@]}" \
     -v "$workdir/server:/server" \
     -v "$workdir/plugins:/plugins:ro" \

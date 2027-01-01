@@ -83,13 +83,14 @@ class SelectPlatformTests(unittest.TestCase):
     def test_forge_runtime_tracks_minecraft_java_baseline(self):
         self.assertEqual(
             selector.forge_runtime_image("1.17.1"),
-            "itzg/minecraft-server:java17",
+            "itzg/minecraft-server:java16",
         )
 
     def test_spigot_117_builds_with_java16_but_runs_with_java17(self):
         self.assertEqual(selector.spigot_build_java("1.17"), "16")
         self.assertEqual(selector.spigot_build_java("1.17.1"), "16")
-        self.assertEqual(selector.java_image("1.17"), "itzg/minecraft-server:java17")
+        self.assertEqual(selector.java_image("1.17"), "itzg/minecraft-server:java16")
+        self.assertEqual(selector.java_image("1.18"), "itzg/minecraft-server:java17")
 
     def test_spigot_build_java_matches_runtime_baseline_for_other_versions(self):
         self.assertEqual(selector.spigot_build_java("1.16.5"), "8")
@@ -228,6 +229,9 @@ class SelectPlatformTests(unittest.TestCase):
     def test_selected_server_java_images_follow_mojang_metadata(self):
         manifest_url = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
         metadata_urls = {
+            "1.14.4": "https://example.test/1.14.4.json",
+            "1.16.4": "https://example.test/1.16.4.json",
+            "1.17.1": "https://example.test/1.17.1.json",
             "1.20.4": "https://example.test/1.20.4.json",
             "1.20.6": "https://example.test/1.20.6.json",
         }
@@ -238,6 +242,12 @@ class SelectPlatformTests(unittest.TestCase):
                     {"id": version, "url": metadata_url}
                     for version, metadata_url in metadata_urls.items()
                 ]}
+            if url == metadata_urls["1.14.4"]:
+                return {"javaVersion": {"majorVersion": 8}}
+            if url == metadata_urls["1.16.4"]:
+                return {"javaVersion": {"majorVersion": 8}}
+            if url == metadata_urls["1.17.1"]:
+                return {"javaVersion": {"majorVersion": 16}}
             if url == metadata_urls["1.20.4"]:
                 return {"javaVersion": {"majorVersion": 17}}
             if url == metadata_urls["1.20.6"]:
@@ -245,6 +255,9 @@ class SelectPlatformTests(unittest.TestCase):
             raise AssertionError(f"Unexpected metadata URL: {url}")
 
         matrix = [
+            {"type": "QUILT", "version": "1.14.4", "image": "itzg/minecraft-server:java8"},
+            {"type": "FORGE", "version": "1.16.4", "image": "itzg/minecraft-server:java8"},
+            {"type": "PURPUR", "version": "1.17.1", "image": "old"},
             {"type": "PAPER", "version": "1.20.4", "image": "old"},
             {"type": "FORGE", "version": "1.20.6", "image": "old"},
             {"type": "VELOCITY", "version": "3.4.0", "image": "itzg/mc-proxy:java21"},
@@ -253,8 +266,11 @@ class SelectPlatformTests(unittest.TestCase):
             selector.apply_minecraft_java_metadata(matrix)
 
         self.assertEqual(matrix[0]["image"], "itzg/minecraft-server:java17")
-        self.assertEqual(matrix[1]["image"], "itzg/minecraft-server:java21")
-        self.assertEqual(matrix[2]["image"], "itzg/mc-proxy:java21")
+        self.assertEqual(matrix[1]["image"], "itzg/minecraft-server:java11")
+        self.assertEqual(matrix[2]["image"], "itzg/minecraft-server:java16")
+        self.assertEqual(matrix[3]["image"], "itzg/minecraft-server:java17")
+        self.assertEqual(matrix[4]["image"], "itzg/minecraft-server:java21")
+        self.assertEqual(matrix[5]["image"], "itzg/mc-proxy:java21")
 
     def test_bungeecord_includes_historical_build_219_as_earliest_release(self):
         release = {
@@ -276,7 +292,7 @@ class SelectPlatformTests(unittest.TestCase):
             records[0]["server_url"],
             "https://hub.spigotmc.org/jenkins/job/BungeeCord/219/artifact/proxy/target/BungeeCord.jar",
         )
-        self.assertEqual(records[0]["image"], "itzg/mc-proxy:java8")
+        self.assertEqual(records[0]["image"], "itzg/mc-proxy:java17")
         self.assertEqual(records[-1]["version"], "2119")
         self.assertIsNone(snapshot)
 
