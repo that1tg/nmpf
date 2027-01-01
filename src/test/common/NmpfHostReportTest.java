@@ -21,7 +21,7 @@ public class NmpfHostReportTest {
         NmpfRuntime.PortAttempt blueMap = failed(8100, TransportProtocol.TCP,
                 NmpfRuntime.PortAttempt.Endpoint.OTHER, "BlueMap");
 
-        assertEquals("[NMPF] Ports: Java TCP 25565, UDP 19132, UDP 24454 were opened; failed: TCP 8100.",
+        assertEquals("[NMPF] Ports: Listen port TCP 25565, UDP 19132, UDP 24454 were opened; failed: TCP 8100.",
                 NmpfHostReport.formatPortSummary(Arrays.asList(java, geyser, voice, blueMap)));
     }
 
@@ -44,7 +44,7 @@ public class NmpfHostReportTest {
         InetAddress ipv4 = InetAddress.getByName("203.0.113.10");
         InetAddress ipv6 = InetAddress.getByName("2001:db8::10");
 
-        assertEquals("203.0.113.10",
+        assertEquals("203.0.113.10:25565",
                 NmpfHostReport.formatAddress(ipv4, 25565, TransportProtocol.TCP));
         assertEquals("203.0.113.10:25560",
                 NmpfHostReport.formatAddress(ipv4, 25560, TransportProtocol.TCP));
