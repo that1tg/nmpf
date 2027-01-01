@@ -25,7 +25,7 @@ public final class NmpfRuntime {
     private static final int GUI_SERVICE_PORT_LIMIT = 25;
     private static final String DEFAULT_TCP_PORTS = "8100";
     private static final String DEFAULT_UDP_PORTS = "19132,24454";
-    private static final String DEFAULT_MOTD = "A Minecraft Server";
+    private static final String DEFAULT_MOTD = "";
     private static List<ServicePort> overflowServicePorts = new ArrayList<ServicePort>();
     private static Path clientOptionsFile;
     private static Path serverOptionsFile;
@@ -41,7 +41,7 @@ public final class NmpfRuntime {
         gatewayOption = "automatic";
         protocolOption = "automatic";
         javaPortOption = "25565";
-        motdLine1Option = DEFAULT_MOTD;
+        motdLine1Option = "";
         motdLine2Option = "";
         hideWanIp = false;
         configurationError = null;
@@ -86,7 +86,6 @@ public final class NmpfRuntime {
                 motdLine2Option = motd.substring(newline + 1).replace("\r", "").trim();
             }
         }
-        if (motdLine1Option.isEmpty()) motdLine1Option = DEFAULT_MOTD;
 
         List<ServicePort> services = new ArrayList<ServicePort>();
         String tcp = values.get("tcp");
@@ -287,9 +286,9 @@ public final class NmpfRuntime {
                     + "  java: '" + configValue(javaPortOption, "25565") + "'\n"
                     + "  tcp: '" + csvPorts(services, TransportProtocol.TCP) + "'\n"
                     + "  udp: '" + csvPorts(services, TransportProtocol.UDP) + "'\n"
-                    + "motd: " + yamlQuoted(motdLine2Option == null || motdLine2Option.trim().isEmpty()
-                            ? configValue(motdLine1Option, DEFAULT_MOTD)
-                            : configValue(motdLine1Option, DEFAULT_MOTD) + "\n" + configValue(motdLine2Option, "")) + "\n";
+                    + "motd: " + yamlQuoted((motdLine1Option == null ? "" : motdLine1Option.trim())
+                            + ((motdLine2Option == null || motdLine2Option.trim().isEmpty()) ? ""
+                            : "\n" + motdLine2Option.trim())) + "\n";
             Files.write(serverOptionsFile, config.getBytes(StandardCharsets.UTF_8));
         } catch (Exception ignored) {}
         if (clientOptionsFile != null) try {
@@ -306,12 +305,15 @@ public final class NmpfRuntime {
         return safe.isEmpty() && !"".equals(fallback) ? fallback : safe;
     }
 
-    /** Append the NMPF footer only when the custom MOTD has fewer than two lines. */
+    /** Add one unobtrusive watermark in the first available MOTD line. */
     public static synchronized String effectiveMotd() {
-        String first = configValue(motdLine1Option, DEFAULT_MOTD);
+        String first = motdLine1Option == null ? "" : motdLine1Option.trim();
         String second = motdLine2Option == null ? "" : motdLine2Option.trim();
-        if (!second.isEmpty()) return first + "\n" + second;
-        return first + "\n\u00a7bTHIS PLUGIN USES NMPF";
+        String watermark = "\u00a77This instance uses NMPF";
+        if (first.isEmpty() && second.isEmpty()) return watermark;
+        if (first.isEmpty()) return watermark + "\n" + second;
+        if (second.isEmpty()) return first + "\n" + watermark;
+        return first + "\n" + second;
     }
 
     private static String migrateLegacyGeyserService(String current, String legacyPort) {
