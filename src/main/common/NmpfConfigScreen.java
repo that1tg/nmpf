@@ -37,22 +37,22 @@ public final class NmpfConfigScreen {
             addString(category, entries, text, "Protocol",
                     NmpfRuntime.protocolOption, "automatic",
                     value -> NmpfRuntime.protocolOption = value);
-            addString(category, entries, text, "Java port",
+            addString(category, entries, text, "Listen port",
                     NmpfRuntime.javaPortOption, "25565",
                     value -> NmpfRuntime.javaPortOption = value);
 
             for (int i = 0; i < 25; i++) {
                 final int index = i;
                 addString(category, entries, text,
-                        "Additional port " + (i + 1) + " (TCP 8100 or UDP 19132)",
+                        "Additional port " + (i + 1) + " (e.g., UDP 19132 or TCP 8100).",
                         NmpfRuntime.getServicePortOption(i), "",
                         value -> NmpfRuntime.setServicePortOption(index, value));
             }
 
             addString(category, entries, text, "MOTD line 1",
-                    NmpfRuntime.motdLine1Option, "A Minecraft Server",
+                    NmpfRuntime.motdLine1Option, "",
                     value -> NmpfRuntime.motdLine1Option = value);
-            addString(category, entries, text, "MOTD line 2 (blank keeps NMPF footer)",
+            addString(category, entries, text, "MOTD line 2",
                     NmpfRuntime.motdLine2Option, "",
                     value -> NmpfRuntime.motdLine2Option = value);
             addBoolean(category, entries, text, "Hide WAN IP",
