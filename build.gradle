@@ -185,4 +185,34 @@ def minimizeUniversalJar = tasks.register('minimizeUniversalJar', proguard.gradl
     printmapping(layout.buildDirectory.file('reports/proguard/universal.map'))
 }
 
-tasks.named('build') { dependsOn minimizeUniversalJar }
+def forge172StagingJar = tasks.register('forge172StagingJar', Jar) {
+    archiveFileName.set("NMPF-${project.version}-forge-1.7.2-raw.jar")
+    destinationDirectory.set(layout.buildDirectory.dir('intermediates/forge172'))
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    dependsOn coreClasses
+    dependsOn project(':forgelegacy').tasks.named('classes')
+    from(coreOutput)
+    from(project(':forgelegacy').sourceSets.main.output)
+}
+
+def minimizeForge172Jar = tasks.register('minimizeForge172Jar', proguard.gradle.ProGuardTask) {
+    dependsOn forge172StagingJar, forgeStubsJar
+    injars(forge172StagingJar.flatMap { it.archiveFile })
+    outjars(layout.buildDirectory.file("legacy/forge172/NMPF-Forge-1.7.2-${project.version}.jar"))
+    configuration rootProject.file('proguard-forge172.pro')
+    verbose
+    def sharedOutputs = coreOutput.files.collect { it.canonicalFile } as Set
+    project(':forgelegacy').configurations.compileClasspath.files
+        .findAll { library -> !sharedOutputs.contains(library.canonicalFile) }
+        .sort { it.absolutePath }
+        .each { library -> libraryjars library }
+    fileTree("${System.getProperty('java.home')}/jmods") {
+        include '*.jmod'
+    }.files.sort().each { module ->
+        libraryjars module, jarfilter: '!**.jar', filter: '!module-info.class'
+    }
+}
+
+tasks.named('build') {
+    dependsOn minimizeUniversalJar, minimizeForge172Jar
+}

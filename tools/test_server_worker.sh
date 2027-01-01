@@ -79,6 +79,17 @@ proxy_jar="$workdir/$SERVER_DIRECTORY/$(basename "${jars[0]}")"
 cp "${jars[0]}" "$proxy_jar"
 
 if [[ "$SERVER_TYPE" == "FORGE" && "$SERVER_VERSION" == "1.7.2" ]]; then
+  : "${LEGACY_FORGE_DIR:?LEGACY_FORGE_DIR is required for Forge 1.7.2}"
+  legacy_forge_jars=("$LEGACY_FORGE_DIR"/*.jar)
+  if (( ${#legacy_forge_jars[@]} != 1 )); then
+    echo "::error title=$SERVER_NAME::Expected exactly one Forge 1.7.2 compatibility JAR; found ${#legacy_forge_jars[@]}."
+    exit 1
+  fi
+  cp "${legacy_forge_jars[0]}" "$proxy_jar"
+  echo "::notice title=$SERVER_NAME::Using the minimized Java 7-bytecode Forge 1.7.2 artifact."
+fi
+
+if [[ "$SERVER_TYPE" == "FORGE" && "$SERVER_VERSION" == "1.7.2" ]]; then
   # Forge 1.7.2 predates the Java 8u20 Collections.sort behavior change.
   # Its FMLInjectionAndSortingTweaker can throw ConcurrentModificationException
   # before normal mods are loaded. Use Forge's official LegacyJavaFixer coremod

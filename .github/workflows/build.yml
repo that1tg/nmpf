@@ -93,6 +93,17 @@ jobs:
           compression-level: 9
           retention-days: 30
 
+      - name: Verify Forge 1.7.2 compatibility JAR
+        run: python3 tools/verify_forge172.py "build/legacy/forge172/NMPF-Forge-1.7.2-${{ steps.version.outputs.value }}.jar"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NMPF-forge172-${{ steps.version.outputs.value }}.zip
+          path: build/legacy/forge172/NMPF-Forge-1.7.2-${{ steps.version.outputs.value }}.jar
+          if-no-files-found: error
+          compression-level: 9
+          retention-days: 30
+
       - name: Upload size diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
@@ -262,9 +273,17 @@ jobs:
           name: NMPF-${{ needs.build.outputs.version }}.zip
           path: universal
 
+      - name: Download Forge 1.7.2 compatibility JAR
+        if: matrix.type == 'FORGE' && matrix.version == '1.7.2'
+        uses: actions/download-artifact@v4
+        with:
+          name: NMPF-forge172-${{ needs.build.outputs.version }}.zip
+          path: forge172
+
       - name: Test Minecraft server lifecycle
         env:
           UNIVERSAL_DIR: universal
+          LEGACY_FORGE_DIR: forge172
           SERVER_NAME: ${{ matrix.server }}
           SERVER_TYPE: ${{ matrix.type }}
           SERVER_VERSION: ${{ matrix.version }}
