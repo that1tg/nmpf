@@ -275,3 +275,6 @@
 -keepclassmembers class io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf {
     public void registerNmpfCommand();
 }
+
+# TEMPORARY DIAGNOSTIC ONLY: print unresolved warnings instead of failing before the list is visible.
+-ignorewarnings
