@@ -1,0 +1,188 @@
+buildscript {
+    repositories { mavenCentral() }
+    dependencies { classpath 'com.guardsquare:proguard-gradle:7.7.0' }
+}
+
+plugins { id 'java' }
+
+// Compile-only Forge annotation contracts for multiple Forge generations.
+sourceSets {
+    forgeStubs { java.srcDirs = [rootProject.file('src/compile-stubs')] }
+}
+def forgeStubsJar = tasks.register('forgeStubsJar', Jar) {
+    archiveFileName.set('forge-api-stubs.jar')
+    destinationDirectory.set(layout.buildDirectory.dir('compileOnly'))
+    dependsOn tasks.named(sourceSets.forgeStubs.classesTaskName)
+    from sourceSets.forgeStubs.output
+}
+tasks.named('jar') { enabled = false }
+
+allprojects {
+    group = 'io.github.that1tg'
+    version = rootProject.providers.gradleProperty('version').get()
+    repositories {
+        mavenCentral()
+        maven { url = 'https://libraries.minecraft.net/' }
+        maven { url = 'https://hub.spigotmc.org/nexus/content/repositories/snapshots/' }
+        maven { url = 'https://maven.fabricmc.net/' }
+        maven { url = 'https://maven.minecraftforge.net/' }
+        maven { url = 'https://maven.neoforged.net/releases/' }
+        maven { url = 'https://repo.aikar.co/nexus/content/repositories/aikar/' }
+        maven { url = 'https://central.sonatype.com/repository/maven-snapshots/' }
+        maven { url = 'https://repo.spongepowered.org/repository/maven-public/' }
+    }
+}
+
+def configureJava8Bytecode = { target ->
+    target.java {
+        // Resolve modern platform APIs on Java 21 while emitting Java 8 bytecode.
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
+    }
+    target.configurations.matching {
+        it.name.equalsIgnoreCase('compileClasspath') || it.name.endsWith('CompileClasspath')
+    }.configureEach {
+        attributes.attribute(
+            org.gradle.api.attributes.java.TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 21
+        )
+    }
+    target.tasks.withType(JavaCompile).configureEach {
+        options.release = 8
+        options.encoding = 'UTF-8'
+        options.compilerArgs.add('-g:none')
+        options.compilerArgs.add('-XDstringConcat=inline')
+    }
+}
+
+// Shared classes were previously compiled once in every platform module.
+// Compile them once and put that output on each adapter's compile classpath.
+def coreProject = project(':core')
+coreProject.apply plugin: 'java'
+coreProject.sourceSets {
+    main.java.setSrcDirs([rootProject.file('src/main/common')])
+    main.resources.setSrcDirs([])
+}
+configureJava8Bytecode(coreProject)
+coreProject.tasks.named('jar') { enabled = false }
+def coreOutput = coreProject.sourceSets.main.output
+def coreClasses = coreProject.tasks.named('classes')
+
+def modules = ['bukkit', 'fabric', 'forge', 'forgelegacy', 'neoforge', 'velocity', 'bungeecord', 'sponge', 'spongelegacy']
+def metadataFiles = [
+    bukkit: 'plugin.yml', fabric: 'fabric.mod.json', forge: 'META-INF/mods.toml',
+    neoforge: 'META-INF/neoforge.mods.toml', velocity: 'velocity-plugin.json',
+    bungeecord: 'bungee.yml', sponge: 'META-INF/sponge_plugins.json'
+]
+
+modules.each { moduleName ->
+    project(":${moduleName}") {
+        apply plugin: 'java'
+        sourceSets {
+            // Platform projects now compile only their own adapter sources.
+            main.java.setSrcDirs([rootProject.file("src/main/${moduleName}")])
+            if (moduleName == 'forge') {
+                main.resources.setSrcDirs([rootProject.file('src/main/resources')])
+                main.resources.include('META-INF/**')
+            } else if (moduleName == 'spongelegacy') {
+                main.resources.setSrcDirs([])
+            } else {
+                main.resources.setSrcDirs([rootProject.file("src/main/resources/${moduleName}")])
+            }
+            if (moduleName == 'bukkit') test.java.setSrcDirs([rootProject.file('src/test/common')])
+        }
+
+        configureJava8Bytecode(delegate)
+
+        // Sponge's listener discovery reads generic event parameter types from
+        // LocalVariableTypeTable. Keep variable debug metadata for the modern
+        // Sponge adapter while leaving every other adapter on stripped bytecode.
+        if (moduleName == 'sponge') {
+            tasks.withType(JavaCompile).configureEach {
+                options.compilerArgs.remove('-g:none')
+                options.compilerArgs.add('-g:vars')
+            }
+        }
+
+        dependencies.add('compileOnly', files(coreOutput))
+        tasks.named('compileJava') { dependsOn coreClasses }
+
+        switch (moduleName) {
+            case 'bukkit':
+                dependencies.add('compileOnly', 'org.spigotmc:spigot-api:1.12.2-R0.1-SNAPSHOT')
+                dependencies.add('testImplementation', 'junit:junit:4.13.2')
+                dependencies.add('testImplementation', files(coreOutput))
+                tasks.named('compileTestJava') { dependsOn coreClasses }
+                break
+            case 'fabric':
+                dependencies.add('compileOnly', 'net.fabricmc:fabric-loader:0.20.1')
+                dependencies.add('compileOnly', files(forgeStubsJar.flatMap { it.archiveFile }))
+                tasks.named('compileJava') { dependsOn forgeStubsJar }
+                break
+            case 'forge':
+            case 'forgelegacy':
+                dependencies.add('compileOnly', files(forgeStubsJar.flatMap { it.archiveFile }))
+                tasks.named('compileJava') { dependsOn forgeStubsJar }
+                break
+            case 'neoforge':
+                dependencies.add('compileOnly', 'net.neoforged:neoforge:21.1.207:universal')
+                dependencies.add('compileOnly', 'net.neoforged.fancymodloader:loader:4.0.41')
+                break
+            case 'velocity':
+                dependencies.add('compileOnly', 'com.velocitypowered:velocity-api:3.4.0-SNAPSHOT')
+                break
+            case 'bungeecord':
+                dependencies.add('compileOnly', 'net.md-5:bungeecord-api:26.1-R0.1-SNAPSHOT')
+                break
+            case 'sponge':
+                dependencies.add('compileOnly', 'org.spongepowered:spongeapi:17.0.0')
+                break
+            case 'spongelegacy':
+                // Final SpongeAPI 7 line for Minecraft 1.12.2.
+                dependencies.add('compileOnly', 'org.spongepowered:spongeapi:7.4.0')
+                break
+        }
+        if (metadataFiles[moduleName] != null) {
+            tasks.named('processResources') {
+                inputs.property 'version', project.version
+                filesMatching(metadataFiles[moduleName]) { expand(version: project.version) }
+            }
+        }
+        tasks.named('jar') { enabled = false }
+    }
+}
+
+// Stage the shared runtime once, followed by the eight small platform adapters.
+def universalStagingJar = tasks.register('universalStagingJar', Jar) {
+    archiveFileName.set("NMPF-${project.version}-universal-raw.jar")
+    destinationDirectory.set(layout.buildDirectory.dir('intermediates/universal'))
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    dependsOn coreClasses
+    from(coreOutput)
+    modules.each { moduleName ->
+        def moduleProject = project(":${moduleName}")
+        dependsOn moduleProject.tasks.named('classes')
+        from(moduleProject.sourceSets.main.output)
+    }
+    dependsOn project(':bukkit').tasks.named('test')
+}
+
+def minimizeUniversalJar = tasks.register('minimizeUniversalJar', proguard.gradle.ProGuardTask) {
+    dependsOn universalStagingJar
+    injars(universalStagingJar.flatMap { it.archiveFile })
+    outjars(layout.buildDirectory.file("libs/NMPF-${project.version}.jar"))
+    configuration rootProject.file('proguard.pro')
+    verbose
+    def sharedOutputs = coreOutput.files.collect { it.canonicalFile } as Set
+    def platformLibraries = modules.collectMany { moduleName ->
+        project(":${moduleName}").configurations.compileClasspath.files
+    }.findAll { library -> !sharedOutputs.contains(library.canonicalFile) }.toSet()
+    platformLibraries.sort { it.absolutePath }.each { library -> libraryjars library }
+    fileTree("${System.getProperty('java.home')}/jmods") {
+        include '*.jmod'
+    }.files.sort().each { module ->
+        libraryjars module, jarfilter: '!**.jar', filter: '!module-info.class'
+    }
+    printmapping(layout.buildDirectory.file('reports/proguard/universal.map'))
+}
+
+tasks.named('build') { dependsOn minimizeUniversalJar }

@@ -1,0 +1,255 @@
+package io.github.that1tg.nmpflib.internal;
+
+import io.github.that1tg.nmpflib.*;
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.concurrent.*;
+import javax.xml.XMLConstants;
+import javax.xml.stream.*;
+
+/** Dependency-free UPnP IGD discovery and SOAP mapping client. */
+public final class UpnpIgdClient {
+    private static final String GROUP="239.255.255.250";
+    private static final int PORT=1900;
+    private static final String TARGET="urn:schemas-upnp-org:device:InternetGatewayDevice:1";
+    private final int timeout;
+    public UpnpIgdClient(int timeout) { this.timeout=timeout; }
+
+    List<Service> discoverAll() throws NmpfException {
+        List<InetAddress> locals=localAddresses();
+        if (locals.isEmpty()) throw new NmpfException("No IPv4 interface for UPnP");
+        ExecutorService pool=Executors.newFixedThreadPool(Math.min(8,locals.size()));
+        List<Future<List<Service>>> futures=new ArrayList<Future<List<Service>>>();
+        try {
+            for (final InetAddress local:locals) futures.add(pool.submit(() -> discoverOn(local)));
+            Map<String,Service> found=new LinkedHashMap<String,Service>();
+            for (Future<List<Service>> f:futures) try {
+                for (Service s:f.get(timeout*2L+750,TimeUnit.MILLISECONDS))
+                    found.put(s.gatewayAddress.getHostAddress()+"|"+s.localAddress+"|"+s.control,s);
+            } catch (Exception e) { f.cancel(true); }
+            if (found.isEmpty()) throw new NmpfException("No UPnP IGD response");
+            return Collections.unmodifiableList(new ArrayList<Service>(found.values()));
+        } finally { pool.shutdownNow(); }
+    }
+
+    public PortMappingResult map(PortMappingRequest r) throws NmpfException {
+        return map(r,(InetAddress)null);
+    }
+
+    /** Renews a mapping through its original UPnP gateway when one is known. */
+    public PortMappingResult map(PortMappingRequest r,InetAddress preferredGateway) throws NmpfException {
+        NmpfException failure=null;
+        for (Service s:discoverAll()) {
+            if (preferredGateway!=null && !preferredGateway.equals(s.gatewayAddress)) continue;
+            try { return map(r,s); }
+            catch (NmpfException e) { if (failure==null) failure=e; else failure.addSuppressed(e); }
+        }
+        throw new NmpfException("No UPnP gateway accepted mapping",failure);
+    }
+
+    public void unmap(PortMappingRequest r,PortMappingResult m) throws NmpfException {
+        NmpfException failure=null;
+        for (Service s:discoverAll()) {
+            if (m.getGatewayAddress()!=null && !m.getGatewayAddress().equals(s.gatewayAddress)) continue;
+            try { soap(s,"DeletePortMapping",mappingBody(r,m.getExternalPort(),false,s)); return; }
+            catch (NmpfException e) { failure=e; }
+        }
+        throw new NmpfException("UPnP mapping gateway not found",failure);
+    }
+
+    private PortMappingResult map(PortMappingRequest r,Service s) throws NmpfException {
+        soap(s,"AddPortMapping",mappingBody(r,r.getExternalPort(),true,s));
+        InetAddress external=null;
+        try {
+            String response=soap(s,"GetExternalIPAddress",
+                    "<u:GetExternalIPAddress xmlns:u=\""+s.type+"\"/>");
+            XMLInputFactory f=xmlFactory();
+            XMLStreamReader x=f.createXMLStreamReader(new StringReader(response));
+            while (x.hasNext()) if (x.next()==XMLStreamConstants.START_ELEMENT
+                    && "NewExternalIPAddress".equals(x.getLocalName())) {
+                String ip=x.getElementText().trim();
+                if (!ip.isEmpty()) external=InetAddress.getByName(ip);
+                break;
+            }
+            x.close();
+        } catch (Exception ignored) {}
+        return new PortMappingResult(MappingProtocol.UPNP_IGD,r.getInternalPort(),r.getExternalPort(),
+                r.getLifetimeSeconds(),external,null,s.gatewayAddress);
+    }
+
+    private static String mappingBody(PortMappingRequest r,int externalPort,boolean add,Service s) {
+        String action=add ? "AddPortMapping" : "DeletePortMapping";
+        String body="<u:"+action+" xmlns:u=\""+s.type+"\">"
+                +tag("NewRemoteHost","")+tag("NewExternalPort",externalPort)
+                +tag("NewProtocol",r.getProtocol().name());
+        if (add) body+=tag("NewInternalPort",r.getInternalPort())
+                +tag("NewInternalClient",s.localAddress.getHostAddress())+tag("NewEnabled",1)
+                +tag("NewPortMappingDescription",escape(r.getDescription()))
+                +tag("NewLeaseDuration",r.getLifetimeSeconds());
+        return body+"</u:"+action+">";
+    }
+
+    private List<Service> discoverOn(InetAddress local) {
+        Map<String,Service> found=new LinkedHashMap<String,Service>();
+        try (DatagramSocket socket=new DatagramSocket(new InetSocketAddress(local,0))) {
+            InetAddress multicast=InetAddress.getByName(GROUP);
+            int mx=Math.max(1,Math.min(2,timeout/1000));
+            byte[] requestData=("M-SEARCH * HTTP/1.1\r\nHOST: "+GROUP+":"+PORT
+                    +"\r\nMAN: \"ssdp:discover\"\r\nMX: "+mx+"\r\nST: "+TARGET+"\r\n\r\n")
+                    .getBytes(StandardCharsets.US_ASCII);
+            socket.send(new DatagramPacket(requestData,requestData.length,multicast,PORT));
+            long end=System.currentTimeMillis()+timeout;
+            while (true) {
+                long remaining=end-System.currentTimeMillis();
+                if (remaining<=0) break;
+                socket.setSoTimeout((int)remaining);
+                byte[] data=new byte[4096];
+                DatagramPacket packet=new DatagramPacket(data,data.length);
+                try { socket.receive(packet); } catch (SocketTimeoutException e) { break; }
+                String[] h=headers(packet);
+                if (h==null || !gatewayTarget(h[0])) continue;
+                try {
+                    URL location=new URL(h[1]);
+                    if (!("http".equalsIgnoreCase(location.getProtocol())
+                            || "https".equalsIgnoreCase(location.getProtocol()))) continue;
+                    Service s=description(location,packet.getAddress(),local);
+                    if (s!=null) found.put(s.gatewayAddress+"|"+s.control,s);
+                } catch (Exception ignored) {}
+            }
+        } catch (Exception ignored) {}
+        return new ArrayList<Service>(found.values());
+    }
+
+    private Service description(URL location,InetAddress gateway,InetAddress local) throws Exception {
+        HttpURLConnection c=(HttpURLConnection)location.openConnection();
+        c.setConnectTimeout(timeout); c.setReadTimeout(timeout);
+        try {
+            XMLInputFactory f=xmlFactory();
+            XMLStreamReader x=f.createXMLStreamReader(c.getInputStream());
+            String base=null,type=null,control=null,bestType=null,bestControl=null;
+            while (x.hasNext()) {
+                int event=x.next();
+                if (event==XMLStreamConstants.START_ELEMENT) {
+                    String name=x.getLocalName();
+                    if ("URLBase".equals(name)) base=x.getElementText();
+                    else if ("service".equals(name)) type=control=null;
+                    else if ("serviceType".equals(name)) type=x.getElementText();
+                    else if ("controlURL".equals(name)) control=x.getElementText();
+                } else if (event==XMLStreamConstants.END_ELEMENT && "service".equals(x.getLocalName())) {
+                    if (mappingService(type) && control!=null && !control.isEmpty()
+                            && (bestControl==null || type.startsWith("urn:schemas-upnp-org:service:WANIPConnection:")
+                            && !bestType.startsWith("urn:schemas-upnp-org:service:WANIPConnection:"))) {
+                        bestType=type;
+                        bestControl=control;
+                    }
+                }
+            }
+            x.close();
+            if (bestControl==null) return null;
+            URL root=base==null || base.trim().isEmpty() ? location : new URL(base.trim());
+            NetworkInterface ni=NetworkInterface.getByInetAddress(local);
+            return new Service(new URL(root,bestControl),bestType,gateway,local,ni==null ? null : ni.getName());
+        } finally { c.disconnect(); }
+    }
+
+    private String soap(Service s,String action,String body) throws NmpfException {
+        String xml="<?xml version=\"1.0\" encoding=\"utf-8\"?>"
+                +"<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" "
+                +"s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body>"
+                +body+"</s:Body></s:Envelope>";
+        HttpURLConnection c=null;
+        try {
+            c=(HttpURLConnection)s.control.openConnection();
+            c.setConnectTimeout(timeout); c.setReadTimeout(timeout);
+            c.setRequestMethod("POST"); c.setDoOutput(true);
+            c.setRequestProperty("Content-Type","text/xml; charset=\"utf-8\"");
+            c.setRequestProperty("SOAPAction", "\""+s.type+"#"+action+"\"");
+            byte[] bytes=xml.getBytes(StandardCharsets.UTF_8);
+            c.setFixedLengthStreamingMode(bytes.length);
+            try (OutputStream out=c.getOutputStream()) { out.write(bytes); }
+            int status=c.getResponseCode();
+            String response=new String(read(status>=400 ? c.getErrorStream() : c.getInputStream()),StandardCharsets.UTF_8);
+            if (status>=400) throw new NmpfException("UPnP "+action+" failed (HTTP "+status+"): "+response);
+            return response;
+        } catch (NmpfException e) { throw e; }
+        catch (Exception e) { throw new NmpfException("UPnP "+action+" failed",e); }
+        finally { if (c!=null) c.disconnect(); }
+    }
+
+    private static List<InetAddress> localAddresses() throws NmpfException {
+        List<InetAddress> result=new ArrayList<InetAddress>();
+        try {
+            Enumeration<NetworkInterface> all=NetworkInterface.getNetworkInterfaces();
+            while (all!=null && all.hasMoreElements()) {
+                NetworkInterface ni=all.nextElement();
+                try { if (!ni.isUp() || ni.isLoopback() || ni.isPointToPoint()) continue; }
+                catch (SocketException e) { continue; }
+                Enumeration<InetAddress> addresses=ni.getInetAddresses();
+                while (addresses.hasMoreElements()) {
+                    InetAddress a=addresses.nextElement();
+                    if (a instanceof Inet4Address && !a.isLoopbackAddress() && !a.isAnyLocalAddress()
+                            && !a.isMulticastAddress() && !result.contains(a)) result.add(a);
+                }
+            }
+        } catch (SocketException e) { throw new NmpfException("Network interface enumeration failed",e); }
+        return result;
+    }
+
+    private static String[] headers(DatagramPacket packet) {
+        String raw=new String(packet.getData(),packet.getOffset(),packet.getLength(),StandardCharsets.US_ASCII);
+        String[] lines=raw.split("\\r?\\n");
+        if (!(lines[0].startsWith("HTTP/1.1 200") || lines[0].startsWith("HTTP/1.0 200"))) return null;
+        String st=null,location=null;
+        for (int i=1;i<lines.length;i++) {
+            String line=lines[i];
+            int colon=line.indexOf(':');
+            if (colon<=0) continue;
+            String key=line.substring(0,colon).trim();
+            if (st==null && "st".equalsIgnoreCase(key)) st=line.substring(colon+1).trim();
+            else if (location==null && "location".equalsIgnoreCase(key)) location=line.substring(colon+1).trim();
+        }
+        return new String[] {st,location};
+    }
+
+    private static XMLInputFactory xmlFactory() {
+        XMLInputFactory f=XMLInputFactory.newFactory();
+        f.setProperty(XMLInputFactory.SUPPORT_DTD,false);
+        f.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES,false);
+        f.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD,"");
+        return f;
+    }
+
+    private static boolean gatewayTarget(String value) {
+        return value!=null && value.regionMatches(true,0,"urn:schemas-upnp-org:device:internetgatewaydevice:",0,50);
+    }
+    private static boolean mappingService(String type) {
+        return type!=null && (type.regionMatches(true,0,"urn:schemas-upnp-org:service:wanipconnection:",0,45)
+                || type.regionMatches(true,0,"urn:schemas-upnp-org:service:wanpppconnection:",0,46));
+    }
+    private static String tag(String name,Object value) { return "<"+name+">"+value+"</"+name+">"; }
+    private static String tag(String name,int value) { return "<"+name+">"+value+"</"+name+">"; }
+    private static String escape(String s) {
+        return s.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")
+                .replace("\"","&quot;").replace("'","&apos;");
+    }
+    private static byte[] read(InputStream in) throws IOException {
+        if (in==null) return new byte[0];
+        try (InputStream input=in) {
+            ByteArrayOutputStream out=new ByteArrayOutputStream();
+            byte[] b=new byte[4096]; int n;
+            while ((n=input.read(b))!=-1) out.write(b,0,n);
+            return out.toByteArray();
+        }
+    }
+
+    static final class Service {
+        final URL control;
+        final String type,interfaceName;
+        final InetAddress gatewayAddress,localAddress;
+        Service(URL control,String type,InetAddress gateway,InetAddress local,String name) {
+            this.control=control; this.type=type; gatewayAddress=gateway; localAddress=local; interfaceName=name;
+        }
+    }
+}

@@ -1,0 +1,93 @@
+# Keep loader metadata annotations, but allow adapter classes to use compact names.
+-keepattributes RuntimeVisibleAnnotations,Signature,LocalVariableTable,LocalVariableTypeTable
+-adaptresourcefilecontents fabric.mod.json,plugin.yml,bungee.yml,velocity-plugin.json,META-INF/sponge_plugins.json
+
+-target 1.8
+
+# Repackage into a short, non-empty package. Velocity 3.4's legacy lambda
+# generator defines helper classes in the plugin package and rejects the default package.
+-repackageclasses a
+
+# The descriptors are rewritten by -adaptresourcefilecontents. Keep loader-
+# required members by their original names while allowing adapter class names
+# and method bodies to be optimized.
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.bukkit.NmpfPlugin
+-keepclassmembers class io.github.that1tg.nmpf.platform.bukkit.NmpfPlugin {
+    public <init>();
+    public void onEnable();
+    public void onDisable();
+}
+
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.fabric.FabricNmpf
+-keepclassmembers class io.github.that1tg.nmpf.platform.fabric.FabricNmpf {
+    public <init>();
+    public void onInitialize();
+}
+
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.fabric.FabricModMenu
+-keepclassmembers class io.github.that1tg.nmpf.platform.fabric.FabricModMenu {
+    public <init>();
+    public com.terraformersmc.modmenu.api.ConfigScreenFactory getModConfigScreenFactory();
+}
+
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.forge.ForgeNmpf
+-keepclassmembers class io.github.that1tg.nmpf.platform.forge.ForgeNmpf {
+    public <init>();
+}
+
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf
+-keepclassmembers class io.github.that1tg.nmpf.platform.forgelegacy.LegacyForgeNmpf {
+    public <init>();
+    public void onServerStarted(cpw.mods.fml.common.event.FMLServerStartedEvent);
+    public void onServerStopping(cpw.mods.fml.common.event.FMLServerStoppingEvent);
+}
+
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf
+-keepclassmembers class io.github.that1tg.nmpf.platform.neoforge.NeoForgeNmpf {
+    public <init>(net.neoforged.fml.ModContainer);
+}
+
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.velocity.VelocityNmpf
+-keepclassmembers class io.github.that1tg.nmpf.platform.velocity.VelocityNmpf {
+    public <init>();
+    @com.velocitypowered.api.event.Subscribe public void onProxyInitialize(com.velocitypowered.api.event.proxy.ProxyInitializeEvent);
+    @com.velocitypowered.api.event.Subscribe public void onProxyShutdown(com.velocitypowered.api.event.proxy.ProxyShutdownEvent);
+    @com.google.inject.Inject <fields>;
+    @com.velocitypowered.api.plugin.annotation.DataDirectory <fields>;
+}
+
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf
+-keepclassmembers class io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf {
+    public <init>();
+    public void onEnable();
+    public void onDisable();
+}
+
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.sponge.SpongeNmpf
+-keepclassmembers class io.github.that1tg.nmpf.platform.sponge.SpongeNmpf {
+    public <init>();
+    @org.spongepowered.api.event.Listener public void onServerStart(org.spongepowered.api.event.lifecycle.StartedEngineEvent);
+    @org.spongepowered.api.event.Listener public void onServerStop(org.spongepowered.api.event.lifecycle.StoppingEngineEvent);
+    @com.google.inject.Inject <fields>;
+    @org.spongepowered.api.config.ConfigDir <fields>;
+}
+
+-keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf
+-keepclassmembers class io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf {
+    public <init>();
+    @org.spongepowered.api.event.Listener public void onServerStart(org.spongepowered.api.event.game.state.GameStartedServerEvent);
+    @org.spongepowered.api.event.Listener public void onServerStop(org.spongepowered.api.event.game.state.GameStoppingServerEvent);
+    @com.google.inject.Inject <fields>;
+    @org.spongepowered.api.config.ConfigDir <fields>;
+}
+
+# Preserve the runtime constructor used by the Java compatibility smoke test.
+-keepclassmembers class io.github.that1tg.nmpf.core.NmpfRuntime {
+    public <init>(...);
+}
+
+-allowaccessmodification
+-optimizeaggressively
+-optimizationpasses 10
+-mergeinterfacesaggressively
+-overloadaggressively

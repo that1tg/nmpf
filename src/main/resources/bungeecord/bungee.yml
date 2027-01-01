@@ -1,0 +1,4 @@
+name: NMPF
+main: io.github.that1tg.nmpf.platform.bungeecord.BungeeNmpf
+version: ${version}
+author: that1tg
