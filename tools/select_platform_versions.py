@@ -767,17 +767,18 @@ def bungee_records() -> tuple[list[dict], dict | None]:
         else:
             stable.append(record)
 
-    # Preserve the oldest supported BungeeCord build as an explicit
-    # integration target. Jenkins confirms build #219 completed successfully.
+    # Build #821 is the earliest verified BungeeCord release whose plugin
+    # loader checks bungee.yml before plugin.yml. Older builds only read
+    # plugin.yml, which conflicts with the Bukkit descriptor in this universal JAR.
     stable.append({
-        "identity": "build-219",
-        "version": "219",
-        # Jenkins no longer serves the archived binary reliably. Pin the
-        # exact successful upstream source commit so CI can reproduce it.
-        "bungee_commit": "e7887fbbb49e81cd1700a24988ffc9e7f371652e",
+        "identity": "build-821",
+        "version": "821",
+        # Jenkins' archived binary is not reliably downloadable. Pin the
+        # exact upstream source revision that includes bungee.yml support.
+        "bungee_commit": "4c5689d10e5c3b54bf253a646f4e4963bf3986fe",
         "image": "itzg/mc-proxy:java17",
         "directory": "plugins",
-        "_published": "2013-03-03T02:40:12Z",
+        "_published": "2014-02-04T11:03:12Z",
     })
 
     stable.sort(key=lambda item: item["_published"])

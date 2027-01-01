@@ -24,7 +24,7 @@ The library is bundled and relocated inside the universal JAR. **You do not need
 | Forge | Minecraft 1.7.10 and 1.13+ |
 | NeoForge | Minecraft 1.20.2+ |
 | Sponge | SpongeAPI 7.4+ |
-| BungeeCord | Build #219+ |
+| BungeeCord | Build #821+ |
 | Waterfall | Minecraft 1.8+ |
 | Velocity | 3.4.0+ |
 
@@ -34,7 +34,7 @@ The integration matrix is selected dynamically from upstream release metadata on
 
 The matrix exercises Spigot (the shared Bukkit adapter), Paper, Purpur, Folia, Fabric, Quilt, Forge, NeoForge, Sponge, BungeeCord, Waterfall, and Velocity. Purpur builds are selected from Purpur's official version/build API. Bukkit is an API compatibility target rather than a separate server distribution, so it is covered through the Spigot/Paper/Purpur server family rather than by inventing independent Bukkit server binaries.
 
-Fabric and Quilt selections require an actual server installer profile; Forge uses its recommended promotion channel plus the legacy Forge 1.7.10 entrypoint; Paper, Folia, Velocity, and Waterfall use PaperMC's stable build metadata; Sponge uses recommended SpongeVanilla builds; BungeeCord uses stable GitHub releases plus the historical Jenkins build #219; and Spigot uses its official version index with source builds for older revisions.
+Fabric and Quilt selections require an actual server installer profile; Forge uses its recommended promotion channel plus the legacy Forge 1.7.10 entrypoint; Paper, Folia, Velocity, and Waterfall use PaperMC's stable build metadata; Sponge uses recommended SpongeVanilla builds; BungeeCord uses stable GitHub releases plus a source-rebuilt Jenkins build #821 as its earliest compatible release; and Spigot uses its official version index with source builds for older revisions.
 
 Minecraft version identifiers are discovered dynamically, including future numeric version families. Unreleased versions are not reported as verified until upstream publishes a runnable release and CI completes. Runtime Java selection follows the currently known Minecraft Java-baseline transitions and is covered by regression tests for legacy, modern, snapshot, and future-style identifiers. The workflow remains a single combined `minecraft-integration` matrix job, with workers allowed to run concurrently subject to GitHub's runner limits.
 
