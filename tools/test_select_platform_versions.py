@@ -48,7 +48,7 @@ class SelectPlatformTests(unittest.TestCase):
                     "itzg/minecraft-server:java8",
                 )
 
-    def test_forge_versions_start_at_1710_and_skip_unsupported_versions(self):
+    def test_forge_versions_include_172_and_skip_unsupported_versions(self):
         promotions = {
             "1.7.2-recommended": "10.12.2.1161",
             "1.7.2-latest": "10.12.2.1161",
@@ -67,12 +67,12 @@ class SelectPlatformTests(unittest.TestCase):
             recommended, latest, snapshot = selector.forge_versions()
 
         versions = [record["version"] for record in recommended]
-        self.assertNotIn("1.7.2", versions)
+        self.assertIn("1.7.2", versions)
         self.assertIn("1.7.10", versions)
         self.assertIn("1.13.2", versions)
         self.assertNotIn("1.8.9", versions)
         self.assertNotIn("1.12.2", versions)
-        self.assertEqual(versions[0], "1.7.10")
+        self.assertEqual(versions[0], "1.7.2")
         self.assertEqual(latest["version"], "1.13.2")
         self.assertIsNone(snapshot)
         self.assertEqual(

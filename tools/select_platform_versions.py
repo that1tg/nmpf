@@ -413,11 +413,11 @@ def forge_versions() -> tuple[list[dict], dict, dict | None]:
             "image": forge_image,
             "directory": "mods",
         }
-        # Forge 1.7.2 uses ASM 4.1, which cannot scan the Java 8 class files
-        # in NMPF's universal JAR. Keep the working legacy floor at 1.7.10;
-        # Forge 1.8-1.12 remains outside the current adapter/descriptor set.
+        # The universal JAR is backported to Java 7 bytecode so Forge 1.7.2's
+        # ASM 4.1 scanner can inspect it. Forge 1.8-1.12 still needs a separate
+        # adapter/descriptor and is intentionally excluded until implemented.
         supported_forge = (
-            (game_version.startswith("1.7.") and version_at_least(game_version, "1.7.10"))
+            (game_version.startswith("1.7.") and version_at_least(game_version, "1.7.2"))
             or version_at_least(game_version, "1.13")
         )
         if channel.lower() == "recommended" and is_release_id(game_version) and supported_forge:
