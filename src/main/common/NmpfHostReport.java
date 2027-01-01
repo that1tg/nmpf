@@ -104,7 +104,7 @@ final class NmpfHostReport {
     static void configureMotd(Object server, int port, String motdText, Logger log) {
         if (server == null || port < 1 || port > 65535) return;
         String configuredMotd = motdText == null || motdText.trim().isEmpty()
-                ? "A Minecraft Server\n\u00a7bTHIS PLUGIN USES NMPF" : motdText;
+                ? "\u00a77This instance uses NMPF" : motdText;
         try {
             boolean motdApplied = false;
             for (Method method : server.getClass().getMethods()) {
