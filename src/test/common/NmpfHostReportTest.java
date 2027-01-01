@@ -34,7 +34,7 @@ public class NmpfHostReportTest {
                 NmpfRuntime.PortAttempt.Endpoint.OTHER, "Simple Voice Chat");
         List<NmpfHostReport.PortStatus> statuses = Arrays.asList(
                 new NmpfHostReport.PortStatus(java, "PASSED", false));
-        assertEquals("[NMPF] WAN STATE: Ports: Java TCP 25565 PASSED.",
+        assertEquals("[NMPF] WAN STATE: Ports: Listen port TCP 25565 PASSED.",
                 NmpfHostReport.formatWanState(statuses));
         assertEquals(Arrays.asList(java),
                 NmpfHostReport.filterGameEndpoints(Arrays.asList(java, voice, geyser)));
@@ -56,7 +56,7 @@ public class NmpfHostReportTest {
 
     @Test public void rendersNmpfChatLinesWithLegacyColors() {
         String line = NmpfHostReport.colorizeForChat(
-                "[NMPF] WAN STATE: Ports: Java TCP 25565 PASSED.");
+                "[NMPF] WAN STATE: Ports: Listen port TCP 25565 PASSED.");
         String failed = NmpfHostReport.colorizeForChat(
                 "[NMPF] Ports: UDP 24454 FAILED.");
         assertTrue(line.contains("\u00a7bNMPF"));
