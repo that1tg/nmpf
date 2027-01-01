@@ -42,7 +42,7 @@ public final class ForgeGuiFactoryHandler {
         if (!"nmpf".equals(configEventModId(event))) return;
         NmpfBootstrap.setBoolean("io.github.that1tg.nmpf.core.NmpfRuntime", "hideWanIp", Boolean.TRUE.equals(
                 NmpfBootstrap.call("io.github.that1tg.nmpf.platform.forge.ForgeLegacyClientConfig", "saveAndRead", new Class<?>[0])));
-        NmpfBootstrap.call("io.github.that1tg.nmpf.core.NmpfRuntime", "saveClientOptions", new Class<?>[0]);
+        NmpfBootstrap.call("io.github.that1tg.nmpf.core.NmpfRuntime", "saveClientOptionsAndRefresh", new Class<?>[0]);
     }
 
     private static String configEventModId(Object event) {

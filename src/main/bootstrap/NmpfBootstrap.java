@@ -17,16 +17,24 @@ public final class NmpfBootstrap {
     private static final String RUNTIME = "io.github.that1tg.nmpf.core.NmpfRuntime";
     private static volatile URLClassLoader runtimeLoader;
     private static Object activeRuntime;
+    private static Path activeDirectory;
+    private static Object activeServer;
 
     public static synchronized void start(Path directory, Object server) {
         if (directory == null) throw new IllegalArgumentException("NMPF directory is required");
         stop();
         try {
             Class<?> runtime = type(RUNTIME);
-            activeRuntime = runtime.getConstructor(Path.class, Logger.class, Object.class)
+            Object instance = runtime.getConstructor(Path.class, Logger.class, Object.class)
                     .newInstance(directory, Logger.getLogger("NMPF"), server);
-            runtime.getMethod("start").invoke(activeRuntime);
+            activeDirectory = directory;
+            activeServer = server;
+            activeRuntime = instance;
+            runtime.getMethod("start").invoke(instance);
         } catch (Exception error) {
+            activeRuntime = null;
+            activeDirectory = null;
+            activeServer = null;
             throw failure("start", error);
         }
     }
@@ -34,12 +42,31 @@ public final class NmpfBootstrap {
     public static synchronized void stop() {
         Object current = activeRuntime;
         activeRuntime = null;
+        activeDirectory = null;
+        activeServer = null;
         if (current == null) return;
         try {
             current.getClass().getMethod("stop").invoke(current);
         } catch (Exception error) {
             throw failure("stop", error);
         }
+    }
+
+    /** Recreate the active runtime after force-removing its current router mappings. */
+    public static synchronized void refresh() {
+        Path directory = activeDirectory;
+        Object server = activeServer;
+        Object current = activeRuntime;
+        if (directory == null || current == null) return;
+        activeRuntime = null;
+        activeDirectory = null;
+        activeServer = null;
+        try {
+            current.getClass().getMethod("stopAndUnmap").invoke(current);
+        } catch (Exception error) {
+            throw failure("refresh cleanup", error);
+        }
+        start(directory, server);
     }
 
     /** Invoke any static runtime helper through one compact reflection bridge. */

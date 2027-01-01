@@ -12,6 +12,7 @@ import os
 import random
 import re
 import sys
+import time
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from html.parser import HTMLParser
@@ -21,7 +22,14 @@ from urllib.request import Request, urlopen
 
 USER_AGENT = "NMPF-CI-version-selector/1.0 (+https://github.com/that1tg/nmpf)"
 TIMEOUT = 30
+UPSTREAM_RETRIES = 4
+RETRYABLE_HTTP_STATUSES = {408, 425, 429, 500, 502, 503, 504, 522, 524}
 SPONGE_MINIMUM_API = (7, 4, 0)
+
+
+class TransientUpstreamError(RuntimeError):
+    """An upstream metadata service failed temporarily after bounded retries."""
+
 SPONGE_VERSION_PATTERN = re.compile(
     r"\b\d+\.\d+(?:\.\d+)?-\d+\.\d+\.\d+(?:-(?:RC\d+|SNAPSHOT))?\b",
     re.IGNORECASE,
@@ -42,11 +50,26 @@ def fetch_bytes(url: str) -> bytes:
         headers["Authorization"] = f"Bearer {token}"
         headers["X-GitHub-Api-Version"] = "2022-11-28"
     request = Request(url, headers=headers)
-    try:
-        with urlopen(request, timeout=TIMEOUT) as response:
-            return response.read()
-    except (HTTPError, URLError, TimeoutError, OSError) as error:
-        raise RuntimeError(f"Could not retrieve upstream metadata from {url}: {error}") from error
+    for attempt in range(UPSTREAM_RETRIES):
+        try:
+            with urlopen(request, timeout=TIMEOUT) as response:
+                return response.read()
+        except HTTPError as error:
+            if error.code in RETRYABLE_HTTP_STATUSES and attempt + 1 < UPSTREAM_RETRIES:
+                time.sleep(1.0 * (2 ** attempt))
+                continue
+            message = f"Could not retrieve upstream metadata from {url}: {error}"
+            if error.code in RETRYABLE_HTTP_STATUSES:
+                raise TransientUpstreamError(message) from error
+            raise RuntimeError(message) from error
+        except (URLError, TimeoutError, OSError) as error:
+            if attempt + 1 < UPSTREAM_RETRIES:
+                time.sleep(1.0 * (2 ** attempt))
+                continue
+            raise TransientUpstreamError(
+                f"Could not retrieve upstream metadata from {url} after {UPSTREAM_RETRIES} attempts: {error}"
+            ) from error
+    raise AssertionError("unreachable metadata retry state")
 
 
 def fetch_json(url: str):
@@ -732,7 +755,7 @@ def paper_mc_project_versions(project: str) -> tuple[list[dict], dict | None]:
 
     records = []
     failures = []
-    with ThreadPoolExecutor(max_workers=10) as pool:
+    with ThreadPoolExecutor(max_workers=4) as pool:
         futures = {pool.submit(build_for, version, True): version for version in stable_versions}
         for future in as_completed(futures):
             version = futures[future]
@@ -986,12 +1009,16 @@ def sponge_records() -> tuple[list[dict], dict | None]:
             try:
                 records.append(future.result())
             except RuntimeError as error:
-                failures.append(f"{version}: {error}")
+                failures.append((version, error))
     records.sort(key=lambda item: numeric_version(item["version"]))
     if len(records) < 2:
+        details = "; ".join(f"{version}: {error}" for version, error in failures[:6])
+        if failures and all(isinstance(error, TransientUpstreamError) for _, error in failures):
+            raise TransientUpstreamError(
+                "SpongeVanilla recommended-build metadata was temporarily unavailable. " + details
+            )
         raise RuntimeError(
-            "SpongeVanilla returned fewer than two recommended releases. "
-            + "; ".join(failures[:6])
+            "SpongeVanilla returned fewer than two recommended releases. " + details
         )
 
     snapshot = None
@@ -1093,11 +1120,22 @@ def main() -> int:
             directory="plugins", proxy=True,
         )
 
-        sponge, sponge_snapshot = sponge_records()
-        add(
-            "sponge", "SPONGECUSTOM", sponge, snapshot=sponge_snapshot,
-            directory="mods",
-        )
+        try:
+            sponge, sponge_snapshot = sponge_records()
+        except TransientUpstreamError as error:
+            # Sponge's public download site has intermittent origin outages.
+            # Do not fail every platform's CI matrix because this optional
+            # integration source is temporarily unavailable.
+            print(
+                "::warning::Skipping Sponge integration jobs for this run after "
+                f"upstream retries were exhausted: {error}",
+                file=sys.stderr,
+            )
+        else:
+            add(
+                "sponge", "SPONGECUSTOM", sponge, snapshot=sponge_snapshot,
+                directory="mods",
+            )
 
         if not matrix:
             raise RuntimeError("The dynamically selected integration matrix is empty.")

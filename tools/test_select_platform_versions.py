@@ -2,7 +2,9 @@
 """Unit tests for the live platform release-selection rules."""
 from __future__ import annotations
 
+import io
 import unittest
+from urllib.error import HTTPError
 from unittest.mock import patch
 
 import select_platform_versions as selector
@@ -29,6 +31,26 @@ def release_records():
 
 
 class SelectPlatformTests(unittest.TestCase):
+    def test_fetch_bytes_retries_transient_upstream_http_errors(self):
+        error = HTTPError(
+            "https://metadata.example.invalid/releases.json",
+            522,
+            "Origin Connection Time-out",
+            None,
+            None,
+        )
+        with patch.object(
+            selector,
+            "urlopen",
+            side_effect=[error, io.BytesIO(b'{"ok": true}')],
+        ) as open_url, patch.object(selector.time, "sleep") as sleep:
+            self.assertEqual(
+                selector.fetch_bytes("https://metadata.example.invalid/releases.json"),
+                b'{"ok": true}',
+            )
+        self.assertEqual(open_url.call_count, 2)
+        sleep.assert_called_once_with(1.0)
+
     def test_integration_display_names_show_only_relevant_versions(self):
         cases = [
             ({"type": "VELOCITY", "version": "3.4.0"}, "Server: Velocity, 3.4.0"),

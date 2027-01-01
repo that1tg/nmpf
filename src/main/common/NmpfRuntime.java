@@ -298,6 +298,33 @@ public final class NmpfRuntime {
         } catch (Exception ignored) {}
     }
 
+    /**
+     * Persist edited settings, then refresh the active runtime off the UI thread.
+     * The bootstrap removes existing router mappings before starting a fresh
+     * runtime against the same server and the newly saved configuration.
+     */
+    public static void saveClientOptionsAndRefresh() {
+        saveClientOptions();
+        Thread refresh = new Thread(() -> {
+            try {
+                Class<?> bootstrap = Class.forName(
+                        "io.github.that1tg.nmpf.bootstrap.NmpfBootstrap",
+                        true, NmpfRuntime.class.getClassLoader());
+                bootstrap.getMethod("refresh").invoke(null);
+            } catch (ClassNotFoundException unavailableOutsidePackagedRuntime) {
+                // Unit tests and standalone runtime use have no outer bootstrap.
+            } catch (Exception error) {
+                Throwable cause = error instanceof java.lang.reflect.InvocationTargetException
+                        && ((java.lang.reflect.InvocationTargetException) error).getCause() != null
+                        ? ((java.lang.reflect.InvocationTargetException) error).getCause() : error;
+                System.err.println("[NMPF] Could not refresh port mappings after saving settings: "
+                        + message(cause));
+            }
+        }, "NMPF-Config-Refresh");
+        refresh.setDaemon(true);
+        refresh.start();
+    }
+
     private static String configValue(String value, String fallback) {
         if (value == null) return fallback;
         String safe = value.trim().replace("\r", "").replace("\n", "")
@@ -407,6 +434,7 @@ public final class NmpfRuntime {
     private List<ServicePort> otherServices = new ArrayList<ServicePort>();
     private boolean closeOnStop = true, started;
     private volatile boolean stopped;
+    private volatile boolean forceCloseOnStop;
     private ScheduledExecutorService executor;
     private Thread shutdownHook, networkThread, cleanupThread;
     private volatile Thread statusThread;
@@ -470,6 +498,12 @@ public final class NmpfRuntime {
         }
     }
 
+    /** Force-remove mappings when refreshing settings, even if normal shutdown cleanup is disabled. */
+    public void stopAndUnmap() {
+        forceCloseOnStop = true;
+        stop();
+    }
+
     public void stop() {
         ScheduledExecutorService service;
         boolean interrupted = false;
@@ -515,7 +549,7 @@ public final class NmpfRuntime {
                 mappings = Collections.emptyList();
             }
             shutdownLog("Shutdown: closing " + remaining.size() + " mapped ports.");
-            if (closeOnStop) {
+            if (closeOnStop || forceCloseOnStop) {
                 for (int i = remaining.size() - 1; i >= 0; i--) unmap(remaining.get(i));
             } else {
                 shutdownLog("Leaving mappings open.");
@@ -887,7 +921,7 @@ public final class NmpfRuntime {
                 if (!shuttingDown) mappings.add(mapped);
             }
             if (shuttingDown) {
-                if (closeOnStop) unmap(mapped);
+                if (closeOnStop || forceCloseOnStop) unmap(mapped);
                 return new PortAttempt(request, null, "Server stopped before mapping completed", endpoint, serviceName);
             }
             String external = result.getExternalAddress() == null ? ""
