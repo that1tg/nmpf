@@ -417,7 +417,14 @@ if [[ "$SERVER_TYPE" == "VELOCITY" || "$SERVER_TYPE" == "BUNGEECORD" || "$SERVER
           bungee_jar="$bungee_source/bootstrap/target/BungeeCord.jar"
         else
           # Build #219 predates the bootstrap module; its runnable shaded jar
-          # is produced by the proxy module. Use Java 8 for its 1.7 source target.
+          # is produced by the proxy module. Replace its 2012-era Lombok
+          # annotation processor, which cannot generate the API members with
+          # current Java 8 toolchains, while keeping the source unchanged.
+          if ! grep -Fq '<version>0.11.6</version>' "$bungee_source/pom.xml"; then
+            echo "::error title=$SERVER_NAME::The pinned BungeeCord #219 POM no longer has the expected Lombok 0.11.6 baseline."
+            exit 1
+          fi
+          sed -i 's#<version>0.11.6</version>#<version>1.18.36</version>#g' "$bungee_source/pom.xml"
           if ! (cd "$bungee_source" && mvn --batch-mode --no-transfer-progress \
             -DskipTests -Dmaven.javadoc.skip=true -Dbuild.number=219 \
             -pl proxy -am package); then
