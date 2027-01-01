@@ -412,8 +412,7 @@ final class NmpfHostReport {
         int zone = host.indexOf('%');
         if (zone >= 0) host = host.substring(0, zone);
         if (address instanceof Inet6Address) host = "[" + host + "]";
-        // Only Java's conventional TCP port omits its suffix; named UDP services stay separate.
-        return protocol == TransportProtocol.TCP && port == 25565 ? host : host + ":" + port;
+        return host + ":" + port;
     }
 
     private static String addressLine(String label, String address) {
