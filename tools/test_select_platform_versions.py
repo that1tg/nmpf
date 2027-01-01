@@ -289,9 +289,10 @@ class SelectPlatformTests(unittest.TestCase):
         self.assertEqual(records[0]["version"], "219")
         self.assertEqual(records[0]["identity"], "build-219")
         self.assertEqual(
-            records[0]["server_url"],
-            "https://hub.spigotmc.org/jenkins/job/BungeeCord/219/artifact/BungeeCord.jar",
+            records[0]["bungee_commit"],
+            "e7887fbbb49e81cd1700a24988ffc9e7f371652e",
         )
+        self.assertNotIn("server_url", records[0])
         self.assertEqual(records[0]["image"], "itzg/mc-proxy:java17")
         self.assertEqual(records[-1]["version"], "2119")
         self.assertIsNone(snapshot)
