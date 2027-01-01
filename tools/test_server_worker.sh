@@ -304,7 +304,7 @@ fi
 
 rcon_args=()
 if [[ "$SERVER_TYPE" == "FOLIA" || "$SERVER_TYPE" == "PURPUR" || "$SERVER_TYPE" == "SPONGECUSTOM" ]] ||
-   { [[ "$SERVER_TYPE" == "FORGE" || "$SERVER_TYPE" == "SPIGOT" || "$SERVER_TYPE" == "PAPER" ]] && [[ "$SERVER_IMAGE" == *":java8" ]]; }; then
+   { [[ "$SERVER_TYPE" == "FORGE" || "$SERVER_TYPE" == "SPIGOT" || "$SERVER_TYPE" == "PAPER" || "$SERVER_TYPE" == "FABRIC" || "$SERVER_TYPE" == "QUILT" ]] && [[ "$SERVER_IMAGE" == *":java8" ]]; }; then
   # Older server runtimes, Folia, and legacy SpongeVanilla use the image's
   # named console pipe for a predictable graceful stop instead of RCON.
   rcon_args=(-e ENABLE_RCON=false -e CREATE_CONSOLE_IN_PIPE=true)
