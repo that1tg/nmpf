@@ -263,17 +263,14 @@
     public int stopAndUnmap();
 }
 -keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.bungeecord.NmpfBungeeCommand {
-    public <init>();
-    public void execute(net.md_5.bungee.api.CommandSender,java.lang.String[]);
+    *;
 }
 -keep,allowoptimization,allowobfuscation class io.github.that1tg.nmpf.platform.velocity.NmpfVelocityCommand {
-    public <init>();
-    public void execute(com.velocitypowered.api.command.SimpleCommand$Invocation);
-    public boolean hasPermission(com.velocitypowered.api.command.SimpleCommand$Invocation);
+    *;
 }
 -keepclassmembers class io.github.that1tg.nmpf.platform.sponge.SpongeNmpf {
     @org.spongepowered.api.event.Listener
-    public void registerNmpfCommand(org.spongepowered.api.event.lifecycle.RegisterCommandEvent);
+    public void registerNmpfCommand(...);
 }
 -keepclassmembers class io.github.that1tg.nmpf.platform.spongelegacy.SpongeLegacyNmpf {
     public void registerNmpfCommand();
