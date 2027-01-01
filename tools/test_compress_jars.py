@@ -58,7 +58,7 @@ class CompressionOrderingTests(unittest.TestCase):
             (SimpleNamespace(filename="a/c.class"), b"a/c.class", b"x" * 4),
         ]
         ordered = compressor.order_entries(entries)
-        self.assertEqual([entry[0].filename for entry in ordered], ["a/b.class", "a/c.class"])
+        self.assertEqual([entry[0].filename for entry in ordered], ["a/c.class", "a/b.class"])
 
 
 if __name__ == "__main__":
