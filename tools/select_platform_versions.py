@@ -413,11 +413,11 @@ def forge_versions() -> tuple[list[dict], dict, dict | None]:
             "image": forge_image,
             "directory": "mods",
         }
-        # Forge 1.7.2+ uses the legacy cpw.mods entrypoint; Forge 1.13+
-        # uses the modern net.minecraftforge entrypoint. Forge 1.8-1.12
-        # remains outside the universal JAR's current descriptor/API coverage.
+        # Forge 1.7.2 uses ASM 4.1, which cannot scan the Java 8 class files
+        # in NMPF's universal JAR. Keep the working legacy floor at 1.7.10;
+        # Forge 1.8-1.12 remains outside the current adapter/descriptor set.
         supported_forge = (
-            (game_version.startswith("1.7.") and version_at_least(game_version, "1.7.2"))
+            (game_version.startswith("1.7.") and version_at_least(game_version, "1.7.10"))
             or version_at_least(game_version, "1.13")
         )
         if channel.lower() == "recommended" and is_release_id(game_version) and supported_forge:
