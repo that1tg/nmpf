@@ -295,7 +295,7 @@ class SelectPlatformTests(unittest.TestCase):
             "e7887fbbb49e81cd1700a24988ffc9e7f371652e",
         )
         self.assertNotIn("server_url", records[0])
-        self.assertEqual(records[0]["image"], "itzg/mc-proxy:java17")
+        self.assertEqual(records[0]["image"], "itzg/mc-proxy:java8")
         self.assertEqual(records[-1]["version"], "2119")
         self.assertIsNone(snapshot)
 
