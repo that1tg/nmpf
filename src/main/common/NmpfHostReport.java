@@ -88,15 +88,17 @@ final class NmpfHostReport {
         String value = line == null ? "" : line;
         if (value.startsWith("[NMPF] "))
             value = "\u00a78[\u00a7bNMPF\u00a78] \u00a77" + value.substring(7);
-        else if (value.startsWith("Java:"))
-            value = "\u00a7bJava\u00a78:" + value.substring(5);
+        else if (value.startsWith("Listen port:"))
+            value = "\u00a7bListen port\u00a78:" + value.substring(12);
         return value.replace("PASSED", "\u00a7aPASSED\u00a77")
                 .replace("FAILED", "\u00a7cFAILED\u00a77")
                 .replace("UNVERIFIED", "\u00a7eUNVERIFIED\u00a77")
                 .replace("State Loading...", "State \u00a76Loading...\u00a77")
-                .replace("Global Joinable addresses:", "\u00a7bGlobal Joinable addresses:\u00a77")
-                .replace("WAN STATE:", "\u00a7bWAN STATE:\u00a77")
-                .replace("LAN IP:", "\u00a7bLAN IP:\u00a77");
+                .replace("Joinable addresses:", "\u00a7bJoinable addresses:\u00a77")
+                .replace("WAN STATE:", "\u00a7bWAN status:\u00a77")
+                .replace("LAN: ", "LAN: \u00a7a")
+                .replace("WAN: ", "WAN: \u00a7a")
+                .replace(" (click to copy)", "\u00a77 (click to copy)");
     }
 
     static void configureMotd(Object server, int port, String motdText, Logger log) {
@@ -337,10 +339,14 @@ final class NmpfHostReport {
     static void publishFinal(Object server, List<PortStatus> statuses, boolean hideWanIp, Logger log) {
         List<String> lines = new ArrayList<String>();
         lines.add(formatWanState(statuses));
-        lines.add("[NMPF] LAN IP: " + localAddress());
-        lines.add("[NMPF] Global Joinable addresses:");
+        int listenPort = 25565;
+        try { listenPort = Integer.parseInt(NmpfRuntime.javaPortOption); } catch (Exception ignored) {}
+        String lanHost = localAddress();
+        if (lanHost.indexOf(':') >= 0 && !lanHost.startsWith("[")) lanHost = "[" + lanHost + "]";
+        lines.add("[NMPF] Joinable addresses:");
+        lines.add("[NMPF] LAN: " + lanHost + ":" + listenPort + " (click to copy)");
         if (hideWanIp) {
-            lines.add("[NMPF] Public addresses hidden because Hide WAN IP is enabled.");
+            lines.add("[NMPF] WAN address hidden because Hide WAN IP is enabled.");
         } else {
             String javaAddress = null;
             for (PortStatus status : statuses) {
@@ -351,7 +357,7 @@ final class NmpfHostReport {
                 if (address == null || address.isAnyLocalAddress()) continue;
                 javaAddress = formatAddress(address, mapped.result.getExternalPort(), TransportProtocol.TCP);
             }
-            lines.add(addressLine("Java", javaAddress));
+            lines.add(addressLine("WAN", javaAddress));
         }
         publishLines(server, lines, log);
     }
@@ -377,7 +383,7 @@ final class NmpfHostReport {
     }
 
     static String formatWanState(List<PortStatus> statuses) {
-        if (statuses.isEmpty()) return "[NMPF] WAN STATE: No configured Java TCP port to check.";
+        if (statuses.isEmpty()) return "[NMPF] WAN STATE: No configured listen port to check.";
         List<String> passed = new ArrayList<String>();
         List<String> failed = new ArrayList<String>();
         List<String> unverified = new ArrayList<String>();
@@ -411,7 +417,7 @@ final class NmpfHostReport {
     }
 
     private static String addressLine(String label, String address) {
-        return label + ": " + (address == null ? "none verified" : address);
+        return "[NMPF] " + label + ": " + (address == null ? "No public address verified" : address + " (click to copy)");
     }
 
     private static String joinSimple(List<String> values) {
@@ -546,7 +552,14 @@ final class NmpfHostReport {
             try { message = legacyText(componentType, colorizeForChat(line)); }
             catch (Exception unsupportedFormatting) { message = literal(componentType, colorizeForChat(line)); }
             String plain = line.replaceAll("\\u00a7.", "");
-            String copyValue = plain.startsWith("Java: ") ? plain.substring(6) : null;
+            String copyValue = null;
+            for (String prefix : new String[] {"[NMPF] LAN: ", "[NMPF] WAN: "}) {
+                if (plain.startsWith(prefix)) {
+                    copyValue = plain.substring(prefix.length()).replace(" (click to copy)", "").trim();
+                    if (copyValue.startsWith("No public address")) copyValue = null;
+                    break;
+                }
+            }
             if (copyValue != null && !copyValue.isEmpty()) {
                 Object clickable = withCopyToClipboard(componentType, message, copyValue);
                 if (clickable != null) message = clickable;
