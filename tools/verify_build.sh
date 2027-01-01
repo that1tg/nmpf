@@ -19,7 +19,7 @@ while IFS= read -r class_path; do
   class_name="${class_path%.class}"
   class_name="${class_name//\//.}"
   if javap -c -v -classpath "$jar" "$class_name" 2>/dev/null |
-     grep -Eq 'invokestatic[[:space:]].*InterfaceMethod'; then
+     grep -Eq 'invoke(static|special)[[:space:]].*InterfaceMethod'; then
     echo "Java 8 static-interface invocation is not valid in a Java 7 class file: $class_name"
     exit 1
   fi
