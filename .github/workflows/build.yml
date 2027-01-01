@@ -2,7 +2,8 @@ name: Build NMPF Universal JAR
 
 on:
   push:
-    branches: [main, dev]
+    # dev is validated by its pull request, avoiding duplicate full matrices.
+    branches: [main]
     tags: ['v*']
   pull_request:
   workflow_dispatch:
@@ -14,35 +15,25 @@ permissions:
   contents: read
   actions: read
 
-# Give each workflow attempt its own group. Shared ref-based groups serialize
-# pushes and retain only one pending run, which can replace earlier pending runs.
+# Keep only the newest validation for a source branch. PR and branch runs
+# share the same key; dev uses pull_request CI to avoid a duplicate push matrix.
 concurrency:
-  # Keep only the newest run for a branch or PR. Older queued/running runs
-  # are cancelled instead of building up behind the hosted-runner queue.
-  group: nmpf-universal-${{ github.workflow }}-${{ github.ref }}
+  group: nmpf-universal-${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
-  quick-tests:
-    # Run fast repository-level tests for every push/PR; matrix discovery stays separate.
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Test dynamic release-selection rules
-        run: python3 tools/test_select_platform_versions.py
-      - name: Test legacy and modern Forge installer metadata
-        run: python3 tools/test_forge_installer.py
-
   select-platform-versions:
-    # Full version-matrix discovery is reserved for scheduled/manual validation.
-    # Push and PR checks stay on the fast build path.
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.select.outputs.matrix }}
       client_matrix: ${{ steps.select.outputs.client_matrix }}
     steps:
       - uses: actions/checkout@v4
+      - name: Test dynamic release-selection rules
+        run: python3 tools/test_select_platform_versions.py
+
+      - name: Test legacy and modern Forge installer metadata
+        run: python3 tools/test_forge_installer.py
       - name: Build the combined Minecraft and proxy integration matrix
         id: select
         env:
@@ -163,14 +154,12 @@ jobs:
           fi
 
   compatibility:
-    # Check Java 8 and 21 on every push/PR. Run the wider runtime matrix on
-    # scheduled/manual runs without slowing the normal fast-feedback path.
     needs: build
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        java: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["8","11","17","21","25","27-ea"]' || '["8","21"]') }}
+        java: ['8', '11', '17', '21', '25', '27-ea']
     steps:
       - uses: actions/setup-java@v6
         with:
@@ -260,7 +249,6 @@ jobs:
 
 
   server-test:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     name: "${{ matrix.display_name }}"
     needs: [build, select-platform-versions]
     runs-on: ubuntu-latest
@@ -326,14 +314,14 @@ jobs:
           MODRINTH_PROJECTS: ${{ matrix.modrinth_projects }}
         run: bash tools/test_server_worker.sh
   client-test:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     name: "${{ matrix.display_name }}"
     needs: [build, select-platform-versions]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: 2
+      # Use the available hosted-runner concurrency instead of serializing the matrix to two jobs.
+      max-parallel: 16
       matrix:
         include: ${{ fromJson(needs.select-platform-versions.outputs.client_matrix) }}
     steps:
