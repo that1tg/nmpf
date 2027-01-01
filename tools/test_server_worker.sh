@@ -77,6 +77,48 @@ print_server_diagnostics() {
 mkdir -p "$workdir/data" "$workdir/server" "$workdir/plugins" "$workdir/mods"
 cp "${jars[0]}" "$workdir/$SERVER_DIRECTORY/$(basename "${jars[0]}")"
 
+if [[ "$SERVER_TYPE" == "PAPER" && "$SERVER_VERSION" =~ ^1\.12\.[01]$ ]]; then
+  # Paperclip 1.12.0/1.12.1 still points at Mojang's retired S3 URL for the
+  # vanilla server JAR. Seed its documented cache/original.jar location from
+  # Mojang's version manifest, verifying the official SHA-1 before startup.
+  manifest_file="$workdir/minecraft-version-manifest.json"
+  version_file="$workdir/minecraft-version.json"
+  if ! curl --fail --location --retry 3 --retry-all-errors --silent --show-error \
+    --output "$manifest_file" \
+    "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"; then
+    echo "::error title=$SERVER_NAME::Could not download Mojang's version manifest for the Paperclip compatibility cache."
+    exit 1
+  fi
+  version_metadata_url="$(jq -er --arg version "$SERVER_VERSION" '[.versions[] | select(.id == $version)][0].url // empty' "$manifest_file")"
+  if [[ -z "$version_metadata_url" ]]; then
+    echo "::error title=$SERVER_NAME::Mojang's version manifest has no metadata URL for Minecraft $SERVER_VERSION."
+    exit 1
+  fi
+  if ! curl --fail --location --retry 3 --retry-all-errors --silent --show-error \
+    --output "$version_file" "$version_metadata_url"; then
+    echo "::error title=$SERVER_NAME::Could not download Mojang's metadata for Minecraft $SERVER_VERSION."
+    exit 1
+  fi
+  vanilla_url="$(jq -er '.downloads.server.url // empty' "$version_file")"
+  vanilla_sha1="$(jq -er '.downloads.server.sha1 // empty' "$version_file")"
+  if [[ -z "$vanilla_url" || ! "$vanilla_sha1" =~ ^[0-9a-fA-F]{40}$ ]]; then
+    echo "::error title=$SERVER_NAME::Mojang's metadata did not provide a valid vanilla server URL and SHA-1."
+    exit 1
+  fi
+  mkdir -p "$workdir/data/cache"
+  vanilla_cache="$workdir/data/cache/original.jar"
+  if ! curl --fail --location --retry 3 --retry-all-errors --silent --show-error \
+    --output "$vanilla_cache" "$vanilla_url"; then
+    echo "::error title=$SERVER_NAME::Could not download Minecraft $SERVER_VERSION's vanilla server JAR."
+    exit 1
+  fi
+  if ! printf '%s  %s\\n' "$vanilla_sha1" "$vanilla_cache" | sha1sum --check --status; then
+    echo "::error title=$SERVER_NAME::Minecraft $SERVER_VERSION's vanilla server JAR failed Mojang's SHA-1 check."
+    exit 1
+  fi
+  echo "::notice title=$SERVER_NAME::Seeded Paperclip's cache with the verified Mojang vanilla JAR."
+fi
+
 if ! docker image inspect "$SERVER_IMAGE" >/dev/null 2>&1; then
   image_pulled=false
   for attempt in 1 2 3 4; do
