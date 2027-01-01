@@ -24,11 +24,11 @@ The library is bundled and relocated inside the universal JAR. **You do not need
 | Forge | Minecraft 1.7.2, 1.7.10, 1.13+ |
 | NeoForge | Minecraft 1.20.2+ |
 | Sponge | SpongeAPI 7.4+ |
-| BungeeCord | Build #219+ |
+| BungeeCord | Build #821+ |
 | Waterfall | Minecraft 1.8+ |
 | Velocity | 3.4.0+ |
 
-**Compatibility JARs:** Forge 1.7.2 uses `NMPF-Forge-1.7.2-<version>.jar`; it is emitted in Java 7 class-file format for Forge's ASM 4.1 scanner, but the runtime requires Java 8. BungeeCord builds #219–820 use `NMPF-Bungee-Legacy-<version>.jar`, which supplies the `plugin.yml` descriptor expected by those older loaders. Forge 1.7.10 and 1.13+, and BungeeCord #821+, use the universal `NMPF-<version>.jar`. Tagged GitHub Releases publish all three artifacts.
+**One universal JAR:** The same `NMPF-<version>.jar` is used on every supported platform, including Forge 1.7.2+. BungeeCord support starts at build #821 because earlier loaders require a conflicting `plugin.yml` descriptor. Tagged GitHub Releases publish only the universal JAR.
 
 Forge 1.7.2 has an upstream LaunchWrapper sorting bug on Java 8 update 20 and later. Install [LegacyJavaFixer](https://github.com/MinecraftForge/LegacyJavaFixer) in the server's `mods` directory alongside NMPF when using Forge 1.7.2 on those Java versions. Forge 1.7.10 and newer supported Forge generations do not need this workaround.
 
@@ -39,7 +39,7 @@ The integration matrix is selected dynamically from upstream release metadata on
 
 The matrix exercises Spigot (the shared Bukkit adapter), Paper, Purpur, Folia, Fabric, Quilt, Forge, NeoForge, Sponge, BungeeCord, Waterfall, and Velocity. Purpur builds are selected from Purpur's official version/build API. Bukkit is an API compatibility target rather than a separate server distribution, so it is covered through the Spigot/Paper/Purpur server family rather than by inventing independent Bukkit server binaries.
 
-Fabric and Quilt selections require an actual server installer profile; Forge uses the dedicated Java 7-bytecode artifact for 1.7.2, the legacy entrypoint for 1.7.10, and the modern 1.13+ adapter; Paper, Folia, Velocity, and Waterfall use PaperMC's stable build metadata; Sponge uses recommended SpongeVanilla builds; BungeeCord uses its legacy `plugin.yml` artifact for build #219 and stable GitHub releases for current generations; and Spigot uses its official version index with source builds for older revisions.
+Fabric and Quilt selections require an actual server installer profile; Forge uses the legacy entrypoint for 1.7.2/1.7.10 and the modern 1.13+ adapter; Paper, Folia, Velocity, and Waterfall use PaperMC's stable build metadata; Sponge uses recommended SpongeVanilla builds; BungeeCord uses stable GitHub releases from build #821 onward; and Spigot uses its official version index with source builds for older revisions.
 
 Minecraft version identifiers are discovered dynamically, including future numeric version families. Unreleased versions are not reported as verified until upstream publishes a runnable release and CI completes. Runtime Java selection follows the currently known Minecraft Java-baseline transitions and is covered by regression tests for legacy, modern, snapshot, and future-style identifiers. The workflow remains a single combined `minecraft-integration` matrix job, with workers allowed to run concurrently subject to GitHub's runner limits.
 
@@ -127,21 +127,21 @@ src/
 tools/                 # Build and integration-test utilities
 ```
 
-The Gradle `:core` project compiles the shared runtime once; each platform project compiles only its adapter against that output. Forge has separate entrypoints for its pre-1.8 and 1.8+ annotation namespaces. The build merges the shared output and platform adapters for the universal JAR, and produces separate minimized compatibility JARs for Forge 1.7.2 and BungeeCord builds #219–820.
+The Gradle `:core` project compiles the shared runtime once; each platform project compiles only its adapter against that output. Forge has separate entrypoints for its pre-1.8 and 1.8+ annotation namespaces. The build merges the shared output and all platform adapters into one universal JAR. Forge 1.7.2 compatibility is achieved by emitting Java 7-compatible class files in that same artifact; BungeeCord builds before #821 are not supported.
 
 ## Build
 
 Building requires JDK 21 and Gradle 8.10.2.
 
-The bundled NMPF classes are emitted as Java 8-compatible class files (class-file version 52). The shared code uses Java 8+ runtime APIs. Modern Fabric, Forge, NeoForge, and Velocity server versions still require Java 21 or newer because of their own platform requirements.
+The bundled NMPF classes are emitted as Java 7-compatible class files (class-file version 51) so Forge 1.7.2's ASM 4.1 scanner can inspect the same universal JAR. The runtime still requires Java 8+ APIs. Modern Fabric, Forge, NeoForge, and Velocity server versions still require Java 21 or newer because of their own platform requirements.
 
-CI verifies the universal runtime on Java 8, 11, 17, 21, 25, and 27, and checks the universal platform entrypoints retain class-file version 52. The dedicated Forge 1.7.2 artifact is separately checked for Java 7 class-file version 51 and is exercised on Forge 1.7.2. SpongeAPI 7 runs on Java 8; current and experimental SpongeVanilla releases run on Java 25.
+CI verifies the universal runtime on Java 8, 11, 17, 21, 25, and 27, checks every class file is Java 7-compatible with no `invokedynamic` constants, and exercises the same universal JAR on Forge 1.7.2. SpongeAPI 7 runs on Java 8; current and experimental SpongeVanilla releases run on Java 25.
 
 ```bash
 gradle build
 ```
 
-The workflow shrinks and compresses the universal JAR, builds the dedicated legacy compatibility JARs, verifies platform descriptors and entrypoints, checks Folia support and loader listener signatures, and enforces a universal JAR limit below **50,000 bytes** and a downloadable universal ZIP artifact limit below **40,000 bytes**.
+The workflow shrinks and compresses one universal JAR, verifies platform descriptors and entrypoints, checks Folia support and loader listener signatures, and enforces a JAR limit below **50,000 bytes** and a downloadable ZIP artifact limit below **40,000 bytes**.
 
 The primary distributable is the versioned universal JAR:
 
@@ -149,7 +149,7 @@ The primary distributable is the versioned universal JAR:
 NMPF-<version>.jar
 ```
 
-CI also builds `NMPF-Forge-1.7.2-<version>.jar` and `NMPF-Bungee-Legacy-<version>.jar`. These compatibility variants are attached to GitHub Releases created from `v*` tags. Install the universal JAR on Bukkit/Spigot/Paper/Folia, Fabric/Quilt, Forge 1.7.10 and 1.13+, NeoForge, Sponge, Velocity, BungeeCord #821+, or Waterfall. Use the matching legacy artifact for Forge 1.7.2 or BungeeCord builds #219–820. Each platform selects its own descriptor and entrypoint. BungeeCord and Waterfall share the BungeeCord plugin adapter; Waterfall is an end-of-life proxy, so Velocity is the actively maintained proxy option.
+GitHub Releases created from `v*` tags contain only the universal JAR. Install that exact same file on Bukkit/Spigot/Paper/Folia, Fabric/Quilt, Forge 1.7.2 and newer supported generations, NeoForge, Sponge, Velocity, BungeeCord #821+, or Waterfall. Each platform selects its own descriptor and entrypoint. BungeeCord and Waterfall share the BungeeCord plugin adapter; Waterfall is an end-of-life proxy, so Velocity is the actively maintained proxy option.
 
 ## Embedded library
 
