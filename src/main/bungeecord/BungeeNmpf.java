@@ -22,14 +22,10 @@ public final class BungeeNmpf extends Plugin {
 
     private File pluginDirectory() {
         try {
-            // Modern BungeeCord exposes a per-plugin data-folder method.
-            // Build #219 predates that API, so use its standard plugins/NMPF
-            // directory without linking against the missing method.
-            return (File) Plugin.class.getMethod("getDataFolder").invoke(this);
-        } catch (NoSuchMethodException legacyApi) {
+            return (File) getClass().getMethod("getDataFolder").invoke(this);
+        } catch (Exception legacyApi) {
+            // BungeeCord #219 predates getDataFolder().
             return new File("plugins", "NMPF");
-        } catch (ReflectiveOperationException error) {
-            throw new IllegalStateException("Could not resolve the NMPF data directory.", error);
         }
     }
 }
