@@ -67,12 +67,12 @@ public class NmpfConfigScreenTest {
         gateway.saveConsumer.accept("10.0.0.1");
         protocol.saveConsumer.accept("upnp");
         java.saveConsumer.accept("25565");
-        stringEntry(entries, "Additional port 1 (TCP 8100 or UDP 19132)")
+        stringEntry(entries, "Additional port 1 (e.g., UDP 19132 or TCP 8100).")
                 .saveConsumer.accept("TCP 8123");
-        stringEntry(entries, "Additional port 2 (TCP 8100 or UDP 19132)")
+        stringEntry(entries, "Additional port 2 (e.g., UDP 19132 or TCP 8100).")
                 .saveConsumer.accept("UDP 19132");
         stringEntry(entries, "MOTD line 1").saveConsumer.accept("Custom MOTD");
-        stringEntry(entries, "MOTD line 2 (blank keeps NMPF footer)")
+        stringEntry(entries, "MOTD line 2")
                 .saveConsumer.accept("Second custom line");
         booleanEntry(entries, "Hide WAN IP").saveConsumer.accept(Boolean.TRUE);
         builder.savingRunnable.run();
@@ -101,7 +101,7 @@ public class NmpfConfigScreenTest {
         entries = ConfigBuilder.lastCreated.category.entries;
         assertEquals("25567", stringEntry(entries, "Listen port").initialValue);
         assertEquals("Disk MOTD", stringEntry(entries, "MOTD line 1").initialValue);
-        assertEquals("", stringEntry(entries, "MOTD line 2 (blank keeps NMPF footer)").initialValue);
+        assertEquals("", stringEntry(entries, "MOTD line 2").initialValue);
         assertEquals("Disk MOTD\n§7This instance uses NMPF", NmpfRuntime.effectiveMotd());
     }
 
