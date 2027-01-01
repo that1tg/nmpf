@@ -17,6 +17,7 @@ public final class ForgeNmpfHandler {
     private final Object[] modernServicePortValues = new Object[25];
     private Object modernMotdLine1Value;
     private Object modernMotdLine2Value;
+    private Object modernClientSpec;
     private boolean legacyFml;
 
     private static final String[] SERVER_EVENT_CLASS_PREFIXES={
@@ -90,6 +91,7 @@ public final class ForgeNmpfHandler {
             modernMotdLine2Value=defineString.invoke(builder,"motdLine2",
                     NmpfBootstrap.getString(runtime,"motdLine2Option"));
             Object clientSpec = builderType.getMethod("build").invoke(builder);
+            modernClientSpec = clientSpec;
 
             Object context = null;
             String[] contextClasses = {
@@ -116,6 +118,7 @@ public final class ForgeNmpfHandler {
                         || !parameters[0].isInstance(clientType)
                         || !parameters[1].isInstance(clientSpec)) continue;
                 method.invoke(context, clientType, clientSpec);
+                registerConfigReloadListener();
                 return;
             }
             clearModernConfigValues();
@@ -134,6 +137,7 @@ public final class ForgeNmpfHandler {
         for (int i=0;i<modernServicePortValues.length;i++) modernServicePortValues[i]=null;
         modernMotdLine1Value = null;
         modernMotdLine2Value = null;
+        modernClientSpec = null;
     }
 
     private void applyModernClientConfig() {
@@ -149,7 +153,48 @@ public final class ForgeNmpfHandler {
                     new Class<?>[] { int.class, String.class },i,readStringValue(modernServicePortValues[i]));
         NmpfBootstrap.setString(runtime,"motdLine1Option",readStringValue(modernMotdLine1Value));
         NmpfBootstrap.setString(runtime,"motdLine2Option",readStringValue(modernMotdLine2Value));
-        NmpfBootstrap.call(runtime, "saveClientOptions", new Class<?>[0]);
+        NmpfBootstrap.call(runtime, "saveClientOptionsAndRefresh", new Class<?>[0]);
+    }
+
+    private void registerConfigReloadListener() {
+        try {
+            Class<?> contextType = Class.forName("net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext");
+            Object context = contextType.getMethod("get").invoke(null);
+            Object bus = context.getClass().getMethod("getModEventBus").invoke(context);
+            Class<?> eventType = Class.forName(
+                    "net.minecraftforge.fml.event.config.ModConfigEvent$Reloading");
+            Consumer<Object> listener = this::onModernConfigReload;
+            for (Method method : bus.getClass().getMethods()) {
+                Class<?>[] parameters = method.getParameterTypes();
+                if (!"addListener".equals(method.getName())) continue;
+                if (parameters.length == 4 && parameters[2] == Class.class
+                        && parameters[3] == Consumer.class && parameters[0].isEnum()) {
+                    Object priority = Enum.valueOf((Class) parameters[0], "NORMAL");
+                    method.invoke(bus, priority, Boolean.FALSE, eventType, listener);
+                    return;
+                }
+                if (parameters.length == 2 && parameters[0] == Class.class
+                        && parameters[1] == Consumer.class) {
+                    method.invoke(bus, eventType, listener);
+                    return;
+                }
+            }
+            throw new NoSuchMethodException("mod event bus addListener(Class, Consumer)");
+        } catch (ReflectiveOperationException | LinkageError error) {
+            System.err.println("[NMPF] Could not register Forge config reload listener: " + error.getMessage());
+        }
+    }
+
+    private void onModernConfigReload(Object event) {
+        if (modernClientSpec == null || !isClientDist()) return;
+        try {
+            Object config = event.getClass().getMethod("getConfig").invoke(event);
+            Object spec = config.getClass().getMethod("getSpec").invoke(config);
+            if (spec != modernClientSpec) return;
+            applyModernClientConfig();
+        } catch (Exception error) {
+            System.err.println("[NMPF] Could not apply reloaded Forge config: " + error.getMessage());
+        }
     }
 
     private static boolean readBooleanValue(Object value) {

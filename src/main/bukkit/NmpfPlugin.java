@@ -7,7 +7,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class NmpfPlugin extends JavaPlugin {
     @Override public void onEnable() {
         Path directory = getDataFolder().toPath();
-        NmpfBootstrap.start(directory, null);
+        NmpfBootstrap.start(directory, this);
     }
 
     @Override public void onDisable() {

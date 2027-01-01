@@ -290,12 +290,16 @@ public final class NmpfRuntime {
                             + ((motdLine2Option == null || motdLine2Option.trim().isEmpty()) ? ""
                             : "\n" + motdLine2Option.trim())) + "\n";
             Files.write(serverOptionsFile, config.getBytes(StandardCharsets.UTF_8));
-        } catch (Exception ignored) {}
+        } catch (Exception error) {
+            System.err.println("[NMPF] Could not save config.txt: " + error.getMessage());
+        }
         if (clientOptionsFile != null) try {
             Files.createDirectories(clientOptionsFile.getParent());
             int flags = hideWanIp ? 4 : 0;
             Files.write(clientOptionsFile, Integer.toString(flags).getBytes(StandardCharsets.US_ASCII));
-        } catch (Exception ignored) {}
+        } catch (Exception error) {
+            System.err.println("[NMPF] Could not save client options: " + error.getMessage());
+        }
     }
 
     /**
@@ -307,12 +311,29 @@ public final class NmpfRuntime {
         saveClientOptions();
         Thread refresh = new Thread(() -> {
             try {
-                Class<?> bootstrap = Class.forName(
-                        "io.github.that1tg.nmpf.bootstrap.NmpfBootstrap",
-                        true, NmpfRuntime.class.getClassLoader());
-                bootstrap.getMethod("refresh").invoke(null);
-            } catch (ClassNotFoundException unavailableOutsidePackagedRuntime) {
-                // Unit tests and standalone runtime use have no outer bootstrap.
+                String bootstrapName = "io.github.that1tg.nmpf.bootstrap.NmpfBootstrap";
+                ClassLoader runtimeLoader = NmpfRuntime.class.getClassLoader();
+                ClassLoader contextLoader = Thread.currentThread().getContextClassLoader();
+                ClassLoader parentLoader = runtimeLoader == null ? null : runtimeLoader.getParent();
+                Class<?> bootstrap = null;
+                ClassNotFoundException missing = null;
+                for (ClassLoader loader : new ClassLoader[] { contextLoader, runtimeLoader, parentLoader }) {
+                    if (loader == null) continue;
+                    try {
+                        bootstrap = Class.forName(bootstrapName, true, loader);
+                        break;
+                    } catch (ClassNotFoundException error) {
+                        missing = error;
+                    }
+                }
+                if (bootstrap == null)
+                    throw new ClassNotFoundException("NMPF bootstrap is unavailable to the configuration screen", missing);
+                Object refreshed = bootstrap.getMethod("refresh").invoke(null);
+                if (Boolean.FALSE.equals(refreshed)) {
+                    System.out.println("[NMPF] Configuration saved; no active server runtime was available to refresh.");
+                } else {
+                    System.out.println("[NMPF] Configuration saved; active port mappings are being refreshed.");
+                }
             } catch (Exception error) {
                 Throwable cause = error instanceof java.lang.reflect.InvocationTargetException
                         && ((java.lang.reflect.InvocationTargetException) error).getCause() != null
@@ -498,6 +519,12 @@ public final class NmpfRuntime {
         }
     }
 
+    /** Notify the active host before mappings are removed for a config refresh. */
+    public void announceConfigurationRefresh() {
+        NmpfHostReport.publishProgress(reportServer,
+                "[NMPF] Configuration saved; refreshing port mappings and server MOTD.", log);
+    }
+
     /** Force-remove mappings when refreshing settings, even if normal shutdown cleanup is disabled. */
     public void stopAndUnmap() {
         forceCloseOnStop = true;
@@ -621,10 +648,29 @@ public final class NmpfRuntime {
     private void mapConfiguredPorts() {
         List<PortAttempt> attempts = new ArrayList<PortAttempt>();
         List<PortAttempt> gameAttempts = new ArrayList<PortAttempt>();
-        NmpfHostReport.publishStarting(reportServer, log);
         try {
             if (stopped) return;
             boolean integrated = isIntegratedServer();
+            boolean integratedHostReady = !integrated || awaitIntegratedHost();
+            if (!integratedHostReady && !stopped && javaPort > 0) {
+                PortMappingRequest request = PortMappingRequest.of(javaPort, TransportProtocol.TCP, "NMPF Java");
+                PortAttempt failed = new PortAttempt(request, null,
+                        "Timed out waiting for the integrated-server host to join.",
+                        PortAttempt.Endpoint.JAVA, "Java");
+                attempts.add(failed);
+                gameAttempts.add(failed);
+            }
+
+            NmpfHostReport.publishStarting(reportServer, log);
+            NmpfHostReport.publishLoading(reportServer, configuredPortLabels(), log);
+            if (stopped) return;
+
+            if (integrated && !integratedHostReady) {
+                NmpfHostReport.publishProgress(reportServer,
+                        "[NMPF] FAILED to prepare the integrated server listener; no router ports were opened.", log);
+                return;
+            }
+
             if (javaPort > 0) {
                 int internalPort = integrated ? openIntegratedServer(javaPort) : dedicatedServerPort(javaPort);
                 if (internalPort < 1) {
@@ -635,6 +681,8 @@ public final class NmpfRuntime {
                             PortAttempt.Endpoint.JAVA, "Java");
                     attempts.add(failed);
                     gameAttempts.add(failed);
+                    NmpfHostReport.publishProgress(reportServer,
+                            "[NMPF] FAILED to prepare Java TCP " + javaPort + "; skipping its router mapping.", log);
                 } else if (!integrated && !awaitTcpListener(internalPort, 6000L)) {
                     PortMappingRequest request = PortMappingRequest.of(internalPort, TransportProtocol.TCP, "NMPF Java");
                     if (javaPort != internalPort) request = request.withExternalPort(javaPort);
@@ -645,6 +693,9 @@ public final class NmpfRuntime {
                     attempts.add(failed);
                     gameAttempts.add(failed);
                     writeLog(2, failed.failure);
+                    NmpfHostReport.publishProgress(reportServer,
+                            "[NMPF] FAILED to find the local Java TCP listener on " + internalPort
+                                    + "; skipping its router mapping.", log);
                 } else {
                     if (!integrated) configureServerMotd(internalPort);
                     PortAttempt javaAttempt = map(internalPort, javaPort, TransportProtocol.TCP,
@@ -667,6 +718,14 @@ public final class NmpfRuntime {
         }
     }
 
+    private List<String> configuredPortLabels() {
+        List<String> labels = new ArrayList<String>();
+        if (javaPort > 0) labels.add("Java TCP " + javaPort);
+        for (ServicePort service : otherServices)
+            labels.add(service.protocol.name() + " " + service.port);
+        return labels;
+    }
+
     private boolean isIntegratedServer() {
         String name = reportServer == null ? "" : reportServer.getClass().getName();
         return name.contains("IntegratedServer") || name.endsWith(".class_1132");
@@ -683,7 +742,6 @@ public final class NmpfRuntime {
                 writeLog(2, "Integrated server is marked published, but no TCP listener accepts connections on its port.");
                 return -1;
             }
-            if (!awaitIntegratedHost()) return -1;
             Object minecraft = minecraftClient();
             if (minecraft == null || !awaitClientConnection(minecraft)) {
                 writeLog(2, "Integrated server cannot be published yet: Minecraft's client connection is not ready.");
@@ -912,8 +970,7 @@ public final class NmpfRuntime {
         PortMappingRequest request = PortMappingRequest.of(internalPort, transport, description);
         if (externalPort != internalPort) request = request.withExternalPort(externalPort);
         try {
-            PortMappingResult result = mappingProtocol == null
-                    ? client.map(request) : client.mapWithProtocol(request, mappingProtocol);
+            PortMappingResult result = mapWithFallback(request, endpoint);
             MappedPort mapped = new MappedPort(request, result);
             boolean shuttingDown;
             synchronized (this) {
@@ -935,6 +992,48 @@ public final class NmpfRuntime {
             writeLog(2, "Map: " + transport + " port " + externalPort + ": " + detail);
             return new PortAttempt(request, null, detail, endpoint, serviceName);
         }
+    }
+
+    private PortMappingResult mapWithFallback(PortMappingRequest request, PortAttempt.Endpoint endpoint)
+            throws NmpfException {
+        MappingProtocol[] protocols = mappingProtocol == null
+                ? NmpfClient.automaticProtocolOrder() : new MappingProtocol[] { mappingProtocol };
+        String target = (endpoint == PortAttempt.Endpoint.JAVA ? "Java " : "")
+                + request.getProtocol().name() + " " + request.getExternalPort();
+        NmpfException failures = new NmpfException("No mapping protocol succeeded for " + target);
+        for (int index = 0; index < protocols.length; index++) {
+            if (stopped || Thread.currentThread().isInterrupted())
+                throw new NmpfException("Mapping cancelled for " + target);
+            MappingProtocol protocol = protocols[index];
+            String name = protocolLabel(protocol);
+            NmpfHostReport.publishProgress(reportServer,
+                    "[NMPF] Trying " + name + " for " + target + ".", log);
+            try {
+                PortMappingResult result = client.mapWithProtocol(request, protocol);
+                NmpfHostReport.publishProgress(reportServer,
+                        "[NMPF] OPENED " + target + " via " + name + ".", log);
+                return result;
+            } catch (Exception error) {
+                if (stopped || Thread.currentThread().isInterrupted())
+                    throw new NmpfException("Mapping cancelled for " + target, error);
+                failures.addSuppressed(error);
+                String detail = message(error);
+                if (detail.length() > 110) detail = detail.substring(0, 107) + "...";
+                String next = index + 1 < protocols.length
+                        ? "; trying " + protocolLabel(protocols[index + 1])
+                        : "; no fallback protocol remains";
+                NmpfHostReport.publishProgress(reportServer,
+                        "[NMPF] " + name + " FAILED for " + target + next + " (" + detail + ").", log);
+            }
+        }
+        throw failures;
+    }
+
+    private static String protocolLabel(MappingProtocol protocol) {
+        if (protocol == MappingProtocol.UPNP_IGD) return "UPnP";
+        if (protocol == MappingProtocol.NAT_PMP) return "NAT-PMP";
+        if (protocol == MappingProtocol.PCP) return "PCP";
+        return String.valueOf(protocol);
     }
 
     private void scheduleRenewal(MappedPort mapped) {

@@ -9,6 +9,7 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import java.lang.reflect.Method;
+import java.util.function.Consumer;
 import java.nio.file.Path;
 
 /** NeoForge config and server lifecycle implementation loaded from the nested runtime. */
@@ -20,6 +21,8 @@ public final class NeoForgeNmpfHandler {
     private final ModConfigSpec.ConfigValue<String> protocol;
     private final ModConfigSpec.ConfigValue<String> javaPort;
     private final ModConfigSpec.ConfigValue<String> otherServices;
+    private final ModConfigSpec.ConfigValue<String> motdLine1;
+    private final ModConfigSpec.ConfigValue<String> motdLine2;
     private final Path directory=FMLPaths.CONFIGDIR.get().resolve("nmpf");
 
     public NeoForgeNmpfHandler(ModContainer container) {
@@ -35,11 +38,65 @@ public final class NeoForgeNmpfHandler {
         protocol = builder.define("protocol", NmpfBootstrap.getString(runtime, "protocolOption"));
         javaPort = builder.define("javaPort", NmpfBootstrap.getString(runtime, "javaPortOption"));
         otherServices = builder.define("otherServices", NmpfBootstrap.getString(runtime, "otherServicesOption"));
+        motdLine1 = builder.define("motdLine1", NmpfBootstrap.getString(runtime, "motdLine1Option"));
+        motdLine2 = builder.define("motdLine2", NmpfBootstrap.getString(runtime, "motdLine2Option"));
         clientSpec = builder.build();
         registerClientConfig(container, clientSpec);
+        registerClientConfigReloadListener();
         registerClientScreen(container);
         NeoForge.EVENT_BUS.addListener((ServerStartedEvent event)->startServer(event));
         NeoForge.EVENT_BUS.addListener((ServerStoppingEvent event)->stopServer());
+    }
+
+    private void registerClientConfigReloadListener() {
+        try {
+            Class<?> contextType = Class.forName("net.neoforged.fml.javafmlmod.FMLJavaModLoadingContext");
+            Object context = contextType.getMethod("get").invoke(null);
+            Object bus = context.getClass().getMethod("getModEventBus").invoke(context);
+            Class<?> eventType = Class.forName(
+                    "net.neoforged.fml.event.config.ModConfigEvent$Reloading");
+            Consumer<Object> listener = this::onClientConfigReload;
+            for (Method method : bus.getClass().getMethods()) {
+                Class<?>[] parameters = method.getParameterTypes();
+                if (!"addListener".equals(method.getName())) continue;
+                if (parameters.length == 4 && parameters[2] == Class.class
+                        && parameters[3] == Consumer.class && parameters[0].isEnum()) {
+                    Object priority = Enum.valueOf((Class) parameters[0], "NORMAL");
+                    method.invoke(bus, priority, Boolean.FALSE, eventType, listener);
+                    return;
+                }
+                if (parameters.length == 2 && parameters[0] == Class.class
+                        && parameters[1] == Consumer.class) {
+                    method.invoke(bus, eventType, listener);
+                    return;
+                }
+            }
+            throw new NoSuchMethodException("mod event bus addListener(Class, Consumer)");
+        } catch (ReflectiveOperationException | LinkageError error) {
+            System.err.println("[NMPF] Could not register NeoForge config reload listener: " + error.getMessage());
+        }
+    }
+
+    private void onClientConfigReload(Object event) {
+        if (!isClient()) return;
+        try {
+            Object config = event.getClass().getMethod("getConfig").invoke(event);
+            Object spec = config.getClass().getMethod("getSpec").invoke(config);
+            if (spec != clientSpec) return;
+            String runtime = "io.github.that1tg.nmpf.core.NmpfRuntime";
+            NmpfBootstrap.setBoolean(runtime, "hideWanIp", hideWanIp.get());
+            NmpfBootstrap.setBoolean(runtime, "closePortsOnStopOption", closePortsOnStop.get());
+            NmpfBootstrap.setString(runtime, "gatewayOption", gateway.get());
+            NmpfBootstrap.setString(runtime, "protocolOption", protocol.get());
+            NmpfBootstrap.setString(runtime, "javaPortOption", javaPort.get());
+            NmpfBootstrap.call(runtime, "setAdditionalPortsFromText",
+                    new Class<?>[] { String.class }, otherServices.get());
+            NmpfBootstrap.setString(runtime, "motdLine1Option", motdLine1.get());
+            NmpfBootstrap.setString(runtime, "motdLine2Option", motdLine2.get());
+            NmpfBootstrap.call(runtime, "saveClientOptionsAndRefresh", new Class<?>[0]);
+        } catch (Exception error) {
+            System.err.println("[NMPF] Could not apply reloaded NeoForge config: " + error.getMessage());
+        }
     }
 
     private static void registerClientConfig(ModContainer container, ModConfigSpec spec) {
@@ -90,7 +147,10 @@ public final class NeoForgeNmpfHandler {
             NmpfBootstrap.setString(runtime, "gatewayOption", gateway.get());
             NmpfBootstrap.setString(runtime, "protocolOption", protocol.get());
             NmpfBootstrap.setString(runtime, "javaPortOption", javaPort.get());
-            NmpfBootstrap.setString(runtime, "otherServicesOption", otherServices.get());
+            NmpfBootstrap.call(runtime, "setAdditionalPortsFromText",
+                    new Class<?>[] { String.class }, otherServices.get());
+            NmpfBootstrap.setString(runtime, "motdLine1Option", motdLine1.get());
+            NmpfBootstrap.setString(runtime, "motdLine2Option", motdLine2.get());
             NmpfBootstrap.call(runtime, "saveClientOptions", new Class<?>[0]);
         } else {
             NmpfBootstrap.setBoolean("io.github.that1tg.nmpf.core.NmpfRuntime", "hideWanIp", false);

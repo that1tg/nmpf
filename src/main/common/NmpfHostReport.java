@@ -17,8 +17,11 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.logging.Logger;
@@ -69,10 +72,28 @@ final class NmpfHostReport {
                 "[NMPF] Starting port mapping and listener checks..."), log);
     }
 
+    static void publishLoading(Object server, List<String> targets, Logger log) {
+        publishLines(server, formatLoading(targets), log, true);
+    }
+
+    static List<String> formatLoading(List<String> targets) {
+        List<String> lines = new ArrayList<String>();
+        lines.add("[NMPF] State Loading...");
+        if (targets == null || targets.isEmpty())
+            lines.add("[NMPF] Ports: no ports are configured.");
+        else
+            lines.add("[NMPF] Preparing to open: " + joinSimple(targets) + ".");
+        return lines;
+    }
+
+    static void publishProgress(Object server, String line, Logger log) {
+        publishLines(server, java.util.Collections.singletonList(line), log);
+    }
+
     static void publishOpening(Object server, List<NmpfRuntime.PortAttempt> attempts, Logger log) {
         publishLines(server, java.util.Arrays.asList(
                 formatPortSummary(attempts),
-                "[NMPF] State Loading..."), log);
+                "[NMPF] State Ready."), log);
     }
 
     static void publishChecking(Object server, List<NmpfRuntime.PortAttempt> attempts, Logger log) {
@@ -94,6 +115,8 @@ final class NmpfHostReport {
                 .replace("FAILED", "\u00a7cFAILED\u00a77")
                 .replace("UNVERIFIED", "\u00a7eUNVERIFIED\u00a77")
                 .replace("State Loading...", "State \u00a76Loading...\u00a77")
+                .replace("State Ready.", "State \u00a7aReady.\u00a77")
+                .replace("OPENED", "\u00a7aOPENED\u00a77")
                 .replace("Joinable addresses:", "\u00a7bJoinable addresses:\u00a77")
                 .replace("WAN STATE:", "\u00a7bWAN status:\u00a77")
                 .replace("LAN: ", "LAN: \u00a7a")
@@ -105,39 +128,59 @@ final class NmpfHostReport {
         if (server == null || port < 1 || port > 65535) return;
         String configuredMotd = motdText == null || motdText.trim().isEmpty()
                 ? "\u00a7bThis instance uses NMPF" : motdText;
+        List<Object> motdTargets = new ArrayList<Object>();
+        motdTargets.add(server);
+        Object platformServer = invokeOptional(server, "getServer");
+        if (platformServer != null && platformServer != server) motdTargets.add(platformServer);
+        Object minecraftServer = platformServer == null ? null : invokeOptional(platformServer, "getServer");
+        if (minecraftServer != null && !motdTargets.contains(minecraftServer)) motdTargets.add(minecraftServer);
         try {
+            Object motdTarget = null;
             boolean motdApplied = false;
-            for (Method method : server.getClass().getMethods()) {
-                if (!(method.getName().equals("setMotd") || method.getName().equals("method_3834"))
+            for (Object candidate : motdTargets) {
+                for (Method method : candidate.getClass().getMethods()) {
+                if (!(method.getName().equals("setMotd") || method.getName().equals("setMOTD")
+                        || method.getName().equals("setServerMotd") || method.getName().equals("setServerMOTD")
+                        || method.getName().equals("method_3834"))
                         || method.getParameterTypes().length != 1
                         || method.getParameterTypes()[0] != String.class) continue;
-                method.invoke(server, configuredMotd);
-                motdApplied = true;
-                break;
-            }
-            if (!motdApplied) {
-                Field motd = findField(server.getClass(), "motd", "field_4564", "serverMotd");
+                    method.invoke(candidate, configuredMotd);
+                    motdTarget = candidate;
+                    motdApplied = true;
+                    break;
+                }
+                if (motdApplied) break;
+                Field motd = findField(candidate.getClass(),
+                        "motd", "field_4564", "serverMotd", "serverMOTD", "motdText");
                 if (motd != null) {
                     motd.setAccessible(true);
-                    motd.set(server, configuredMotd);
+                    motd.set(candidate, configuredMotd);
+                    motdTarget = candidate;
                     motdApplied = true;
+                    break;
                 }
             }
-            if (!motdApplied) log.warning("NMPF could not find a Minecraft server MOTD setter or field.");
-            invokeOptional(server, "invalidateStatus", "method_3856", "forcePlayerSampleUpdate");
-            Object metadata = invokeOptional(server, "getStatus", "method_3765", "getServerMetadata");
+            if (!motdApplied) {
+                publishProgress(server,
+                        "[NMPF] MOTD could not be updated through this server's API.", log);
+                return;
+            }
+            invokeOptional(motdTarget, "invalidateStatus", "method_3856", "forcePlayerSampleUpdate");
+            Object metadata = invokeOptional(motdTarget, "getStatus", "method_3765", "getServerMetadata");
             if (metadata != null) {
                 Object replacement = withMotdDescription(metadata, configuredMotd);
-                Field status = findField(server.getClass(), "status", "field_4593", "metadata");
+                Field status = findField(motdTarget.getClass(), "status", "field_4593", "metadata");
                 if (replacement != null && status != null) {
                     status.setAccessible(true);
-                    status.set(server, replacement);
+                    status.set(motdTarget, replacement);
                 }
             }
-            replaceLanPinger(server, port, configuredMotd);
-            log.info("NMPF configured the Java server-list MOTD and LAN announcement.");
+            replaceLanPinger(motdTarget, port, configuredMotd);
+            publishProgress(server,
+                    "[NMPF] Server-list MOTD and LAN announcement updated.", log);
         } catch (Exception error) {
-            log.warning("NMPF could not configure the Java server-list MOTD: " + error.getMessage());
+            publishProgress(server,
+                    "[NMPF] MOTD update failed: " + error.getClass().getSimpleName() + ".", log);
         }
     }
 
@@ -511,30 +554,96 @@ final class NmpfHostReport {
 
 
     private static void publishLines(final Object server, final List<String> lines, final Logger log) {
+        publishLines(server, lines, log, false);
+    }
+
+    private static void publishLines(final Object server, final List<String> lines,
+                                     final Logger log, boolean waitForDelivery) {
         String name = server == null ? "" : server.getClass().getName();
-        if (!name.contains("IntegratedServer") && !name.endsWith(".class_1132")) {
-            for (String line : lines) log.info(line);
+        boolean integrated = name.contains("IntegratedServer") || name.endsWith(".class_1132");
+        boolean minecraftDedicated = !integrated && server != null
+                && invokeOptional(server, "getPlayerList", "getPlayerManager", "method_3760") != null;
+        if (!integrated && !minecraftDedicated) {
+            for (String line : lines) {
+                if (!broadcastBukkit(server, line, log, waitForDelivery)) log.info(line);
+            }
             return;
         }
+        final CountDownLatch delivered = waitForDelivery ? new CountDownLatch(1) : null;
         try {
             CHAT_DELIVERY.execute(() -> {
-                for (String line : lines) {
-                    try {
-                        server.getClass().getMethod("execute", Runnable.class).invoke(server,
-                                (Runnable) () -> sendOneLine(server, line, log));
-                    } catch (Exception error) {
-                        log.warning("NMPF could not schedule a chat line: " + error.getMessage());
+                try {
+                    for (String line : lines) {
+                        FutureTask<Void> task = new FutureTask<Void>(() -> {
+                            sendOneLine(server, line, log);
+                            return null;
+                        });
+                        try {
+                            server.getClass().getMethod("execute", Runnable.class).invoke(server, task);
+                            task.get(3, TimeUnit.SECONDS);
+                        } catch (Exception error) {
+                            log.warning("NMPF could not schedule a chat line: " + error.getMessage());
+                        }
+                        try { Thread.sleep(350L); }
+                        catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                            return;
+                        }
                     }
-                    try { Thread.sleep(350L); }
-                    catch (InterruptedException interrupted) {
-                        Thread.currentThread().interrupt();
-                        return;
-                    }
+                } finally {
+                    if (delivered != null) delivered.countDown();
                 }
             });
+            if (waitForDelivery && !delivered.await(8, TimeUnit.SECONDS))
+                log.warning("NMPF loading messages were queued but not confirmed in chat before mapping started.");
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
         } catch (RuntimeException error) {
             log.warning("NMPF chat delivery queue is unavailable: " + error.getMessage());
         }
+    }
+
+    private static boolean broadcastBukkit(Object plugin, String line, Logger log,
+                                           boolean waitForDelivery) {
+        if (plugin == null) return false;
+        Object server = invokeOptional(plugin, "getServer");
+        if (server == null) return false;
+        final CountDownLatch delivered = waitForDelivery ? new CountDownLatch(1) : null;
+        Runnable task = () -> {
+            try {
+                server.getClass().getMethod("broadcastMessage", String.class)
+                        .invoke(server, colorizeForChat(line));
+                log.info("NMPF delivered chat line: " + line);
+            } catch (Exception error) {
+                log.warning("NMPF Bukkit chat delivery failed: " + error.getMessage());
+            } finally {
+                if (delivered != null) delivered.countDown();
+            }
+        };
+        Object scheduler = invokeOptional(server, "getScheduler");
+        boolean scheduled = false;
+        if (scheduler != null) {
+            for (Method method : scheduler.getClass().getMethods()) {
+                Class<?>[] types = method.getParameterTypes();
+                if (!"runTask".equals(method.getName()) || types.length != 2
+                        || !types[0].isInstance(plugin) || types[1] != Runnable.class) continue;
+                try {
+                    method.invoke(scheduler, plugin, task);
+                    scheduled = true;
+                    break;
+                } catch (Exception error) {
+                    log.warning("NMPF could not schedule Bukkit chat delivery: " + error.getMessage());
+                }
+            }
+        }
+        if (!scheduled) return false;
+        if (waitForDelivery && delivered != null) try {
+            if (!delivered.await(5, TimeUnit.SECONDS))
+                log.warning("NMPF Bukkit loading messages were scheduled but not confirmed before mapping started.");
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
+        return true;
     }
 
     private static void sendOneLine(Object server, String line, Logger log) {
@@ -545,7 +654,6 @@ final class NmpfHostReport {
                 log.warning("NMPF could not send a chat line because the integrated-server host is offline.");
                 return;
             }
-            Object player = ((Collection<?>) players).iterator().next();
             Class<?> componentType = textType();
             Object message;
             try { message = legacyText(componentType, colorizeForChat(line)); }
@@ -563,14 +671,20 @@ final class NmpfHostReport {
                 Object clickable = withCopyToClipboard(componentType, message, copyValue);
                 if (clickable != null) message = clickable;
             }
-            sendChat(player, componentType, message);
-            log.info("NMPF delivered chat line: " + plain);
+            int delivered = 0;
+            for (Object player : (Collection<?>) players) {
+                try {
+                    sendChat(player, componentType, message);
+                    delivered++;
+                } catch (Exception playerError) {
+                    log.warning("NMPF could not deliver a chat line to one player: " + playerError.getMessage());
+                }
+            }
+            if (delivered > 0) log.info("NMPF delivered chat line to " + delivered + " player(s): " + plain);
         } catch (Exception error) {
             log.warning("NMPF could not send a chat line: " + error.getMessage());
         }
     }
-
-
 
     private static Class<?> textType() throws ClassNotFoundException {
         String[] names = {

@@ -1,5 +1,6 @@
 package io.github.that1tg.nmpf.core;
 
+import io.github.that1tg.nmpflib.MappingProtocol;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,6 +26,12 @@ import static org.junit.Assert.*;
 
 public class NmpfRuntimeTest {
     @Rule public final TemporaryFolder temporary = new TemporaryFolder();
+
+    @Test public void automaticMappingFallbackUsesUpnpThenNatPmpThenPcp() {
+        assertArrayEquals(new MappingProtocol[] {
+                MappingProtocol.UPNP_IGD, MappingProtocol.NAT_PMP, MappingProtocol.PCP
+        }, io.github.that1tg.nmpflib.NmpfClient.automaticProtocolOrder());
+    }
 
     @Test public void rejectsMalformedCleanupSettingBeforeStartingNetworkTasks() throws Exception {
         Path directory = temporary.newFolder().toPath();

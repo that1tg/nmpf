@@ -11,6 +11,14 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class NmpfHostReportTest {
+    @Test public void showsLoadingStateAndConfiguredPortsBeforeMappingsStart() {
+        assertEquals(Arrays.asList(
+                        "[NMPF] State Loading...",
+                        "[NMPF] Preparing to open: Java TCP 25565, UDP 19132, TCP 8100."),
+                NmpfHostReport.formatLoading(Arrays.asList(
+                        "Java TCP 25565", "UDP 19132", "TCP 8100")));
+    }
+
     @Test public void summarizesGameAndOtherServiceMappingsButReportsFailures() throws Exception {
         NmpfRuntime.PortAttempt java = opened(25565, TransportProtocol.TCP, 25565,
                 NmpfRuntime.PortAttempt.Endpoint.JAVA, "Java");

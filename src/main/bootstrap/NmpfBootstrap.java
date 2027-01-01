@@ -53,20 +53,38 @@ public final class NmpfBootstrap {
     }
 
     /** Recreate the active runtime after force-removing its current router mappings. */
-    public static synchronized void refresh() {
+    public static synchronized boolean refresh() {
         Path directory = activeDirectory;
         Object server = activeServer;
         Object current = activeRuntime;
-        if (directory == null || current == null) return;
+        if (directory == null || current == null) return false;
         activeRuntime = null;
         activeDirectory = null;
         activeServer = null;
+
+        Exception cleanupFailure = null;
+        try {
+            current.getClass().getMethod("announceConfigurationRefresh").invoke(current);
+        } catch (Exception ignored) {
+            // Reporting is optional; cleanup and refresh must still proceed.
+        }
         try {
             current.getClass().getMethod("stopAndUnmap").invoke(current);
         } catch (Exception error) {
-            throw failure("refresh cleanup", error);
+            cleanupFailure = error;
         }
-        start(directory, server);
+
+        try {
+            start(directory, server);
+        } catch (Exception startFailure) {
+            if (cleanupFailure != null) startFailure.addSuppressed(cleanupFailure);
+            throw failure("refresh", startFailure);
+        }
+        if (cleanupFailure != null) {
+            System.err.println("[NMPF] Previous mappings could not all be removed before refresh: "
+                    + cleanupFailure.getMessage());
+        }
+        return true;
     }
 
     /** Invoke any static runtime helper through one compact reflection bridge. */
