@@ -20,7 +20,7 @@ OUTER_COMPRESSION_LEVEL = 9
 # artifact ZIP can then compress the bytecode and descriptors as one stream.
 # ProGuard's mapping is deterministic for this build; fail closed if it changes.
 STORED_ENTRIES = {
-    "a/e.class", "a/g.class", "a/h.class", "a/i.class",
+    "a/e.class", "a/f.class", "a/g.class", "a/h.class", "a/i.class",
     "a/n.class", "a/o.class", "a/p.class", "a/q.class",
     "a/r.class", "a/s.class", "a/u.class", "a/z.class",
     "META-INF/neoforge.mods.toml", "META-INF/mods.toml",

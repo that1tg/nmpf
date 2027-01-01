@@ -12,6 +12,7 @@ class CompressionOrderingTests(unittest.TestCase):
     def test_stored_entries_follow_compressed_entries(self):
         entries = [
             (SimpleNamespace(filename="a/e.class"), b"a/e.class", b"x" * 5),
+            (SimpleNamespace(filename="a/f.class"), b"a/f.class", b"x" * 3),
             (SimpleNamespace(filename="a/b.class"), b"a/b.class", b"x" * 20),
             (SimpleNamespace(filename="plugin.yml"), b"plugin.yml", b"x" * 2),
             (SimpleNamespace(filename="a/c.class"), b"a/c.class", b"x" * 10),
@@ -22,7 +23,7 @@ class CompressionOrderingTests(unittest.TestCase):
 
         self.assertEqual(
             [entry[0].filename for entry in ordered],
-            ["a/b.class", "a/c.class", "a/g.class", "a/e.class", "plugin.yml"],
+            ["a/b.class", "a/c.class", "a/g.class", "a/e.class", "a/f.class", "plugin.yml"],
         )
         stored_flags = [
             entry[0].filename in compressor.STORED_ENTRIES
