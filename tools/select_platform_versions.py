@@ -769,7 +769,7 @@ def bungee_records() -> tuple[list[dict], dict | None]:
         "version": "219",
         "server_url": (
             "https://hub.spigotmc.org/jenkins/job/BungeeCord/219/"
-            "artifact/proxy/target/BungeeCord.jar"
+            "artifact/BungeeCord.jar"
         ),
         "image": "itzg/mc-proxy:java17",
         "directory": "plugins",
