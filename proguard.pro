@@ -134,6 +134,7 @@
     public static volatile java.lang.String protocolOption;
     public static volatile boolean closePortsOnStopOption;
     public static synchronized void loadClientOptions(java.nio.file.Path);
+    public static synchronized void migrateLegacySpecConfig(java.nio.file.Path);
     public static synchronized void saveClientOptions();
     public <init>(java.nio.file.Path,java.util.logging.Logger,java.lang.Object);
     public void start();
@@ -153,6 +154,7 @@
     public static volatile java.lang.String protocolOption;
     public static volatile boolean closePortsOnStopOption;
     public static synchronized void loadClientOptions(java.nio.file.Path);
+    public static synchronized void migrateLegacySpecConfig(java.nio.file.Path);
     public static synchronized void saveClientOptions();
     public void start();
     public void stop();
