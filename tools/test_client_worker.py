@@ -45,7 +45,7 @@ def install_vanilla_with_checksum_retry() -> None:
     attempts = 4
     for attempt in range(1, attempts + 1):
         try:
-            install_vanilla_with_checksum_retry()
+            minecraft_launcher_lib.install.install_minecraft_version(GAME_VERSION, str(GAME))
             return
         except InvalidChecksum as error:
             bad_file = Path(error.path)
