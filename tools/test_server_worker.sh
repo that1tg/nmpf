@@ -78,16 +78,6 @@ mkdir -p "$workdir/data" "$workdir/server" "$workdir/plugins" "$workdir/mods"
 proxy_jar="$workdir/$SERVER_DIRECTORY/$(basename "${jars[0]}")"
 cp "${jars[0]}" "$proxy_jar"
 
-if [[ "$SERVER_TYPE" == "FORGE" && "$SERVER_VERSION" == "1.7.2" ]]; then
-  : "${LEGACY_FORGE_DIR:?LEGACY_FORGE_DIR is required for Forge 1.7.2}"
-  legacy_forge_jars=("$LEGACY_FORGE_DIR"/*.jar)
-  if (( ${#legacy_forge_jars[@]} != 1 )); then
-    echo "::error title=$SERVER_NAME::Expected exactly one Forge 1.7.2 compatibility JAR; found ${#legacy_forge_jars[@]}."
-    exit 1
-  fi
-  cp "${legacy_forge_jars[0]}" "$proxy_jar"
-  echo "::notice title=$SERVER_NAME::Using the minimized Java 7-bytecode Forge 1.7.2 artifact."
-fi
 
 if [[ "$SERVER_TYPE" == "FORGE" && "$SERVER_VERSION" == "1.7.2" ]]; then
   # Forge 1.7.2 predates the Java 8u20 Collections.sort behavior change.
@@ -107,21 +97,6 @@ if [[ "$SERVER_TYPE" == "FORGE" && "$SERVER_VERSION" == "1.7.2" ]]; then
     exit 1
   fi
   echo "::notice title=$SERVER_NAME::Using LegacyJavaFixer for Forge 1.7.2's upstream Java 8 sorting bug."
-fi
-if [[ "$SERVER_TYPE" == "BUNGEECORD" && "$SERVER_VERSION" =~ ^[0-9]+$ ]] &&
-   (( SERVER_VERSION < 821 )); then
-  : "${LEGACY_BUNGEE_DIR:?LEGACY_BUNGEE_DIR is required for legacy BungeeCord builds}"
-  legacy_bungee_jars=("$LEGACY_BUNGEE_DIR"/*.jar)
-  if (( ${#legacy_bungee_jars[@]} != 1 )); then
-    echo "::error title=$SERVER_NAME::Expected exactly one legacy BungeeCord JAR; found ${#legacy_bungee_jars[@]}."
-    exit 1
-  fi
-  cp "${legacy_bungee_jars[0]}" "$proxy_jar"
-  if ! unzip -p "$proxy_jar" plugin.yml | cmp - <(unzip -p "$proxy_jar" bungee.yml); then
-    echo "::error title=$SERVER_NAME::Legacy BungeeCord JAR has mismatched plugin.yml and bungee.yml descriptors."
-    exit 1
-  fi
-  echo "::notice title=$SERVER_NAME::Using the separately built legacy BungeeCord compatibility JAR."
 fi
 
 if [[ "$SERVER_TYPE" == "PAPER" && "$SERVER_VERSION" =~ ^1\.12\.[01]$ ]]; then
@@ -378,7 +353,7 @@ if [[ "$SERVER_TYPE" == "VELOCITY" || "$SERVER_TYPE" == "BUNGEECORD" || "$SERVER
       proxy_args=(-e "VELOCITY_VERSION=$SERVER_VERSION")
       ;;
     BUNGEECORD)
-      if [[ "$SERVER_VERSION" == "821" || "$SERVER_VERSION" == "219" ]]; then
+      if [[ "$SERVER_VERSION" == "821" ]]; then
         : "${BUNGEE_COMMIT:?BUNGEE_COMMIT is required for this historical BungeeCord build}"
         # Archived Jenkins binaries are unavailable/unreliable. Rebuild the
         # exact upstream source revision pinned by the version selector.
@@ -418,23 +393,6 @@ if [[ "$SERVER_TYPE" == "VELOCITY" || "$SERVER_TYPE" == "BUNGEECORD" || "$SERVER
             exit 1
           fi
           bungee_jar="$bungee_source/bootstrap/target/BungeeCord.jar"
-        else
-          # Build #219 predates the bootstrap module; its runnable shaded jar
-          # is produced by the proxy module. Replace its 2012-era Lombok
-          # annotation processor, which cannot generate the API members with
-          # current Java 8 toolchains, while keeping the source unchanged.
-          if ! grep -Fq '<version>0.11.6</version>' "$bungee_source/pom.xml"; then
-            echo "::error title=$SERVER_NAME::The pinned BungeeCord #219 POM no longer has the expected Lombok 0.11.6 baseline."
-            exit 1
-          fi
-          sed -i 's#<version>0.11.6</version>#<version>1.18.36</version>#g' "$bungee_source/pom.xml"
-          if ! (cd "$bungee_source" && mvn --batch-mode --no-transfer-progress \
-            -DskipTests -Dmaven.javadoc.skip=true -Dbuild.number=219 \
-            -pl proxy -am package); then
-            echo "::error title=$SERVER_NAME::Could not rebuild BungeeCord #219 from its pinned source commit."
-            exit 1
-          fi
-          bungee_jar="$bungee_source/proxy/target/BungeeCord-shaded.jar"
         fi
         if [[ ! -s "$bungee_jar" ]] || ! unzip -tq "$bungee_jar" >/dev/null; then
           echo "::error title=$SERVER_NAME::The rebuilt BungeeCord #$SERVER_VERSION artifact is missing or invalid."
