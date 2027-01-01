@@ -82,6 +82,7 @@ jobs:
       - name: Compress universal JAR
         run: |
           python -m pip install --disable-pip-version-check zopfli==0.2.3.post1
+          python3 tools/test_compress_jars.py
           python tools/compress_jars.py "build/libs/NMPF-${{ steps.version.outputs.value }}.jar"
 
       - uses: actions/upload-artifact@v4
