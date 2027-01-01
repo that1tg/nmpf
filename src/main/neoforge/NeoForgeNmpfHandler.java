@@ -47,8 +47,14 @@ public final class NeoForgeNmpfHandler {
         registerClientScreen(container);
         NeoForge.EVENT_BUS.addListener((ServerStartedEvent event)->startServer(event));
         NeoForge.EVENT_BUS.addListener((ServerStoppingEvent event)->stopServer());
-        NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent event)->
-                NmpfBootstrap.registerBrigadierDispatcher(event.getDispatcher()));
+        NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent event)->{
+            try {
+                Object dispatcher = event.getClass().getMethod("getDispatcher").invoke(event);
+                NmpfBootstrap.registerBrigadierDispatcher(dispatcher);
+            } catch (Exception error) {
+                System.err.println("[NMPF] Could not register /nmpf: " + error.getMessage());
+            }
+        });
     }
 
     private void registerClientConfigReloadListener() {

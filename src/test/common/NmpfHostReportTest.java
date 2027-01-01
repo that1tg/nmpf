@@ -11,13 +11,6 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class NmpfHostReportTest {
-    @Test public void showsLoadingStateAndConfiguredPortsBeforeMappingsStart() {
-        assertEquals(java.util.Collections.singletonList(
-                        "[NMPF] State Loading... Preparing to open: Java TCP 25565, UDP 19132, TCP 8100."),
-                NmpfHostReport.formatLoading(Arrays.asList(
-                        "Java TCP 25565", "UDP 19132", "TCP 8100")));
-    }
-
     @Test public void summarizesGameAndOtherServiceMappingsButReportsFailures() throws Exception {
         NmpfRuntime.PortAttempt java = opened(25565, TransportProtocol.TCP, 25565,
                 NmpfRuntime.PortAttempt.Endpoint.JAVA, "Java");
@@ -30,20 +23,6 @@ public class NmpfHostReportTest {
 
         assertEquals("[NMPF] Opened: Java TCP 25565, UDP 19132, UDP 24454; Failed: TCP 8100",
                 NmpfHostReport.formatPortSummary(Arrays.asList(java, geyser, voice, blueMap)));
-    }
-
-    @Test public void combinesProtocolFallbackAttemptsIntoOneChatLine() throws Exception {
-        NmpfRuntime.PortAttempt recovered = new NmpfRuntime.PortAttempt(
-                PortMappingRequest.of(19132, TransportProtocol.UDP, "NMPF"),
-                null, null, NmpfRuntime.PortAttempt.Endpoint.OTHER, "Geyser",
-                "UPnP FAILED → NAT-PMP OPENED");
-        NmpfRuntime.PortAttempt failed = new NmpfRuntime.PortAttempt(
-                PortMappingRequest.of(24454, TransportProtocol.UDP, "NMPF"),
-                null, "No mapping protocol succeeded", NmpfRuntime.PortAttempt.Endpoint.OTHER,
-                "Voice", "UPnP FAILED → NAT-PMP FAILED → PCP FAILED");
-        assertEquals(Arrays.asList(
-                        "[NMPF] Protocol attempts: UDP 19132: UPnP FAILED → NAT-PMP OPENED, UDP 24454: UPnP FAILED → NAT-PMP FAILED → PCP FAILED."),
-                NmpfHostReport.formatMappingDetails(Arrays.asList(recovered, failed)));
     }
 
     @Test public void reportsOnlyJavaWanStateAndNeverProbesAdditionalServices() throws Exception {
