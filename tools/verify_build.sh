@@ -251,8 +251,12 @@ grep -Fq 'nmpf-client.toml' <<< "$runtime_options_code" || {
   echo "Runtime does not migrate the legacy Forge/NeoForge client config file."
   exit 1
 }
-grep -Fq 'UDP 19132 Geyser' <<< "$runtime_options_code" || {
-  echo "Geyser UDP is not configured as a named external service."
+grep -Fq '19132,24454' <<< "$runtime_options_code" || {
+  echo "The generic UDP defaults must include UDP 19132 and UDP 24454."
+  exit 1
+}
+grep -Fq '8100' <<< "$runtime_options_code" || {
+  echo "The generic TCP defaults must include TCP 8100."
   exit 1
 }
 grep -Fq 'descriptor: (Ljava/nio/file/Path;Ljava/util/logging/Logger;Ljava/lang/Object;)V' <<< "$runtime_options_code" || {
