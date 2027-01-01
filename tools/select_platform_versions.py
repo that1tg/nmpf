@@ -410,14 +410,11 @@ def forge_versions() -> tuple[list[dict], dict, dict | None]:
             "image": forge_image,
             "directory": "mods",
         }
-        # The modern Forge descriptor declares Minecraft 1.13+; a separate
-        # legacy entrypoint supports Forge 1.7.x. Versions in the gap are not
-        # compatible with this universal JAR.
-        # Forge 1.7.2's bundled LaunchWrapper 1.9 mutates its tweaker
-        # list while iterating and aborts before Minecraft reaches mod loading.
-        # The oldest runnable legacy server stream is therefore Forge 1.7.10.
+        # Forge 1.7.2+ uses the legacy cpw.mods entrypoint; Forge 1.13+
+        # uses the modern net.minecraftforge entrypoint. Forge 1.8-1.12
+        # remains outside the universal JAR's current descriptor/API coverage.
         supported_forge = (
-            (game_version.startswith("1.7.") and version_at_least(game_version, "1.7.10"))
+            (game_version.startswith("1.7.") and version_at_least(game_version, "1.7.2"))
             or version_at_least(game_version, "1.13")
         )
         if channel.lower() == "recommended" and is_release_id(game_version) and supported_forge:
@@ -745,6 +742,20 @@ def bungee_records() -> tuple[list[dict], dict | None]:
             snapshots.append(record)
         else:
             stable.append(record)
+
+    # Preserve the oldest supported BungeeCord build as an explicit
+    # integration target. Jenkins confirms build #219 completed successfully.
+    stable.append({
+        "identity": "build-219",
+        "version": "219",
+        "server_url": (
+            "https://hub.spigotmc.org/jenkins/job/BungeeCord/219/"
+            "artifact/proxy/target/BungeeCord.jar"
+        ),
+        "image": "itzg/mc-proxy:java8",
+        "directory": "plugins",
+        "_published": "2013-03-03T02:40:12Z",
+    })
 
     stable.sort(key=lambda item: item["_published"])
     snapshots.sort(key=lambda item: item["_published"])
